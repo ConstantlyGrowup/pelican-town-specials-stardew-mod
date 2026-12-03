@@ -131,6 +131,20 @@ def validate_draft(draft: DraftRecord) -> ValidationReport:
                 details={"status": status_name},
             )
         )
+    elif (
+        status_name in needs_visuals
+        and draft.visuals is not None
+        and draft.visuals.icon_16_asset_id is None
+    ):
+        issues.append(
+            ValidationIssue(
+                code="PTS_VALIDATION_REQUIRED_FIELD_MISSING",
+                severity=ValidationSeverity.ERROR,
+                path="visuals.icon16AssetId",
+                message=f"icon16AssetId is required for status {status_name}.",
+                details={"status": status_name},
+            )
+        )
 
     return ValidationReport(
         valid=not any(issue.severity is ValidationSeverity.ERROR for issue in issues),

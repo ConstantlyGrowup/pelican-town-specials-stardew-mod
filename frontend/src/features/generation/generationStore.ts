@@ -36,6 +36,7 @@ export type GenerationState = {
   attemptId: string | null;
   currentStage: GenerationStage | null;
   succeededStages: GenerationStage[];
+  skippedStages: GenerationStage[];
   totalStages: number | null;
   error: GenerationErrorEnvelope | null;
   /** Timing from the latest terminal SUCCEEDED attempt, never browser time. */
@@ -48,6 +49,7 @@ export type GenerationState = {
    * Empty when no instruction was submitted this round.
    */
   regenerationInstructions: string;
+  generatePreview: boolean | null;
 };
 
 type InternalState = GenerationState & {
@@ -87,11 +89,13 @@ function getState(draftId: string): InternalState {
       attemptId: null,
       currentStage: null,
       succeededStages: [],
+      skippedStages: [],
       totalStages: null,
       error: null,
       timing: null,
       trialUsage: null,
       regenerationInstructions: "",
+      generatePreview: null,
     };
     state = { ...idle, controller: null, _snapshot: idle };
     states.set(draftId, state);
@@ -108,6 +112,7 @@ function setState(draftId: string, patch: Partial<GenerationState>) {
     currentStage:
       patch.currentStage !== undefined ? patch.currentStage : state.currentStage,
     succeededStages: patch.succeededStages ?? state.succeededStages,
+    skippedStages: patch.skippedStages ?? state.skippedStages,
     totalStages:
       patch.totalStages !== undefined ? patch.totalStages : state.totalStages,
     error: patch.error !== undefined ? patch.error : state.error,
@@ -118,6 +123,8 @@ function setState(draftId: string, patch: Partial<GenerationState>) {
       patch.regenerationInstructions !== undefined
         ? patch.regenerationInstructions
         : state.regenerationInstructions,
+    generatePreview:
+      patch.generatePreview !== undefined ? patch.generatePreview : state.generatePreview,
   };
   states.set(draftId, { ...next, controller: state.controller, _snapshot: next });
   emit();
@@ -218,6 +225,9 @@ export function hydrateGeneration(
       attemptId: attempt.attemptId,
       currentStage: attempt.currentStage ?? null,
       succeededStages,
+      skippedStages: attempt.stages
+        .filter((stage) => stage.status === "SKIPPED")
+        .map((stage) => stage.stage),
       totalStages,
       error: null,
       // A new active attempt must never inherit the last successful duration.
@@ -225,6 +235,7 @@ export function hydrateGeneration(
       // Active progress never carries a confirmed result fact.
       trialUsage: null,
       regenerationInstructions: attempt.regenerationInstructions ?? "",
+      generatePreview: attempt.generatePreview ?? null,
     };
     states.set(draftId, { ...streaming, controller: null, _snapshot: streaming });
     emit();
@@ -253,11 +264,13 @@ export function hydrateGeneration(
       attemptId: null,
       currentStage: null,
       succeededStages: [],
+      skippedStages: [],
       totalStages: null,
       error: null,
       timing: null,
       trialUsage: null,
       regenerationInstructions: "",
+      generatePreview: null,
     });
   }
 }
@@ -342,11 +355,15 @@ export function applyTerminalSnapshot(
     attemptId: attempt.attemptId,
     currentStage: null,
     succeededStages: current.succeededStages,
+    skippedStages: attempt.stages
+      .filter((stage) => stage.status === "SKIPPED")
+      .map((stage) => stage.stage),
     totalStages: current.totalStages,
     error,
     timing: timingFromAttempt(attempt),
     trialUsage: trialUsageFromAttempt(attempt),
     regenerationInstructions: instructionsFromAttempt,
+    generatePreview: attempt.generatePreview ?? current.generatePreview,
   };
   states.set(draftId, { ...terminal, controller: null, _snapshot: terminal });
   emit();
@@ -374,6 +391,7 @@ export type GenerationStartOptions = {
   restart?: boolean;
   /** M13 Task 59: this round's regeneration instruction (optional). */
   regenerationInstructions?: string;
+  generatePreview?: boolean;
 };
 
 export function beginGeneration(
@@ -391,11 +409,13 @@ export function beginGeneration(
     attemptId: null,
     currentStage: null,
     succeededStages: [],
+    skippedStages: [],
     totalStages: null,
     error: null,
     timing: null,
     trialUsage: null,
     regenerationInstructions: trimmedInstructions,
+    generatePreview: options.generatePreview ?? null,
   };
   states.set(draftId, {
     ...streaming,
@@ -412,6 +432,7 @@ export function beginGeneration(
           signal: controller.signal,
           restart: options.restart === true,
           regenerationInstructions: trimmedInstructions || undefined,
+          generatePreview: options.generatePreview,
         },
         (event) => {
           handleEvent(draftId, controller, event, onSuccess);
@@ -485,6 +506,14 @@ function handleEvent(
         currentStage: event.stage,
         totalStages: event.total,
         trialUsage: null,
+      });
+      break;
+    case "stage.skipped":
+      setState(draftId, {
+        attemptId: event.attemptId,
+        skippedStages: current.skippedStages.includes(event.stage)
+          ? current.skippedStages
+          : [...current.skippedStages, event.stage],
       });
       break;
     case "stage.succeeded":

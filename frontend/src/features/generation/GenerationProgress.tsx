@@ -4,6 +4,8 @@ import type { GenerationStage } from "../../api/ndjson";
 type GenerationProgressProps = {
   currentStage: GenerationStage | null;
   succeededStages: GenerationStage[];
+  skippedStages?: GenerationStage[];
+  blueprint?: boolean;
   totalStages: number | null;
   preparingLabel?: string;
   onCancel?: () => void;
@@ -20,6 +22,9 @@ const GENERATION_STAGES: GenerationStage[] = [
   "RESULT_VALIDATION",
   "ATOMIC_PROMOTION",
 ];
+const GUS_STAGES: ReadonlySet<GenerationStage> = new Set([
+  "DISH_ANALYSIS", "GAMEPLAY_DESIGN", "INGREDIENT_MAPPING",
+]);
 
 /**
  * Progress UI driven purely by real stage events. The completed count is the
@@ -29,6 +34,8 @@ const GENERATION_STAGES: GenerationStage[] = [
 export function GenerationProgress({
   currentStage,
   succeededStages,
+  skippedStages = [],
+  blueprint = false,
   totalStages,
   preparingLabel,
   onCancel,
@@ -36,6 +43,9 @@ export function GenerationProgress({
   const copy = useCopy();
   const completed = succeededStages.length;
   const total = totalStages;
+  const activeStages = GENERATION_STAGES.filter(
+    (stage) => !skippedStages.includes(stage) && !(blueprint && GUS_STAGES.has(stage)),
+  );
   const stageCountText =
     total === null
       ? null
@@ -62,7 +72,7 @@ export function GenerationProgress({
         {stageCountText && <p className="generation-count">{stageCountText}</p>}
       </div>
       <ol className="generation-stage-list">
-        {GENERATION_STAGES.map((stage) => {
+        {activeStages.map((stage) => {
           const done = succeededStages.includes(stage);
           const current = currentStage === stage;
           return (

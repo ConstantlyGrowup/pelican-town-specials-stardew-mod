@@ -63,6 +63,10 @@ def stage_succeeded(
     )
 
 
+def stage_skipped(attempt_id: UUID, stage: GenerationStage) -> GenerationEvent:
+    return GenerationEvent(type="stage.skipped", attemptId=attempt_id, stage=stage)
+
+
 def attempt_succeeded(
     attempt_id: UUID,
     draft_revision: int,

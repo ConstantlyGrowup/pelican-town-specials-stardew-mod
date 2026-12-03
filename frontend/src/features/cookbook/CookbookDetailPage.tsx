@@ -1,8 +1,8 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { apiClient, assetUrl } from "../../api/client";
-import { DownloadableImage } from "../../components/DownloadableImage";
+import { apiClient } from "../../api/client";
+import { DishVisuals } from "../../components/DishVisuals";
 import { GameObjectIcon, GameUiIcon, SpecificIcon } from "../../components/ui/GameAssetIcon";
 import { PixelModal } from "../../components/ui/PixelModal";
 import type { components } from "../../api/generated/schema";
@@ -98,8 +98,6 @@ export function CookbookDetailPage() {
   }
 
   const dish = query.data;
-  const previewUrl = assetUrl(dish.visuals.previewAssetId);
-  const iconUrl = assetUrl(dish.visuals.icon16AssetId);
 
   return (
     <main className="cookbook-detail-page">
@@ -115,32 +113,13 @@ export function CookbookDetailPage() {
 
       <div className="detail-layout">
         <section className="paper-panel detail-visual-panel" aria-label={copy.previewResourceAria.replace("{name}", dish.displayName)}>
-          {previewUrl ? (
-            <div className="detail-preview">
-              <DownloadableImage
-                src={previewUrl}
-                alt={copy.previewImageAlt.replace("{name}", dish.displayName)}
-                downloadName={`${dish.displayName}${copy.previewDownloadSuffix}`}
-                style={{ maxWidth: "100%", height: "auto", display: "block" }}
-              />
-            </div>
-          ) : (
-            <div className="detail-preview detail-preview-placeholder" aria-label={copy.noPreviewPlaceholder}>
-              <span aria-hidden="true">✣</span>
-            </div>
-          )}
-          {iconUrl && (
-            <div className="detail-icon-row">
-              <img
-                src={iconUrl}
-                alt={copy.iconImageAlt.replace("{name}", dish.displayName)}
-                width={64}
-                height={64}
-                style={{ imageRendering: "pixelated", display: "block" }}
-              />
-              <span>{copy.iconMeta16}</span>
-            </div>
-          )}
+          <DishVisuals
+            name={dish.displayName}
+            originalId={dish.originalImageAssetId}
+            previewId={dish.visuals.previewAssetId}
+            iconId={dish.visuals.icon16AssetId}
+            frameClass="detail-preview"
+          />
         </section>
 
         <article className="paper-panel detail-info-panel">

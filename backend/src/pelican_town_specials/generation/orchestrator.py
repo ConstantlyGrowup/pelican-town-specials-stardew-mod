@@ -146,11 +146,20 @@ from .events import (
     attempt_failed,
     attempt_started,
     attempt_succeeded,
+    stage_skipped,
     stage_started,
     stage_succeeded,
 )
 
 STAGE_ORDER = tuple(GenerationStage)
+_PREVIEW_STAGE = GenerationStage.PREVIEW_ART_GENERATION_AND_COMPOSITION
+_ICON_STAGE = GenerationStage.ICON_GENERATION_AND_NORMALIZATION
+
+
+def _ask_gus_stages(generate_preview: bool) -> tuple[GenerationStage, ...]:
+    return STAGE_ORDER if generate_preview else tuple(
+        stage for stage in STAGE_ORDER if stage is not _PREVIEW_STAGE
+    )
 
 _ASK_GUS_PROMPT_VERSION = "ask-gus-v3"
 _ANALYSIS_PROMPT_VERSION = "analysis-v1"
@@ -813,6 +822,7 @@ class GenerationCommand(StrictModel):
     kind: GenerationAttemptKind
     request_id: UUID = Field(alias="requestId")
     restart: bool = False
+    generate_preview: bool = False
     # M13 Task 59: this round's user-written regeneration instruction. Only a
     # FULL_REGENERATE request may carry it; the draft's original contextText
     # is never overwritten and the two stay separate.
@@ -834,6 +844,17 @@ class GenerationCommand(StrictModel):
                 "regenerationInstructions is only valid for FULL_REGENERATE"
             )
         return self
+
+
+def _saved_blueprint_icon(draft: DraftRecord, command: GenerationCommand) -> UUID | None:
+    if (
+        draft.mode is DraftMode.BLUEPRINT
+        and command.kind is GenerationAttemptKind.BLUEPRINT_PREVIEW
+        and command.generate_preview
+        and draft.visuals is not None
+    ):
+        return draft.visuals.icon_16_asset_id
+    return None
 
 
 GatewayFactory = Callable[[], ModelGateway]
@@ -1024,7 +1045,9 @@ class GenerationOrchestrator:
             action = DraftAction.GENERATION_CANCELLED
         elif draft.status is DraftStatus.REGENERATING:
             action = DraftAction.REGENERATION_CANCELLED
-        elif draft.status is DraftStatus.STALE_PREVIEW:
+        elif draft.status in (DraftStatus.STALE_PREVIEW, DraftStatus.REVIEWABLE) and (
+            draft.mode is DraftMode.BLUEPRINT
+        ):
             rolled = draft
         else:
             return False
@@ -1126,6 +1149,8 @@ class GenerationOrchestrator:
             or checkpoint.language is not draft.source.language
             or checkpoint.catalog_version != self._catalog.version
             or checkpoint.protocol_version != CHECKPOINT_PROTOCOL_VERSION
+            or checkpoint.generate_preview != attempt.generate_preview
+            or (not checkpoint.generate_preview and checkpoint.preview_asset_id is not None)
         ):
             return False
         try:
@@ -1140,10 +1165,11 @@ class GenerationOrchestrator:
             context_text=draft.source.context_text,
             language=draft.source.language,
             regeneration_instructions=attempt.regeneration_instructions,
+            generate_preview=attempt.generate_preview,
         )
         if checkpoint.input_fingerprint != expected_fingerprint:
             return False
-        stage_order = STAGE_ORDER
+        stage_order = _ask_gus_stages(attempt.generate_preview)
         try:
             positions = [
                 stage_order.index(stage) for stage in checkpoint.completed_stages
@@ -1206,6 +1232,7 @@ class GenerationOrchestrator:
         draft: DraftRecord,
         *,
         regeneration_instructions: str | None = None,
+        generate_preview: bool,
     ) -> str | None:
         try:
             source = self._assets.stat(draft.source.original_image_asset_id)
@@ -1219,6 +1246,7 @@ class GenerationOrchestrator:
             context_text=draft.source.context_text,
             language=draft.source.language,
             regeneration_instructions=regeneration_instructions,
+            generate_preview=generate_preview,
         )
 
     def _record_telemetry(self, event: TelemetryEvent) -> None:
@@ -1339,17 +1367,15 @@ class GenerationOrchestrator:
                 raise _illegal_state_error()
             staged = transition(draft, DraftAction.START_FULL_REGENERATION)
         elif command.kind is GenerationAttemptKind.BLUEPRINT_PREVIEW:
-            if draft.status is not DraftStatus.STALE_PREVIEW:
+            if draft.status is not DraftStatus.STALE_PREVIEW and not (
+                draft.status is DraftStatus.REVIEWABLE
+                and _saved_blueprint_icon(draft, command) is not None
+            ):
                 raise _illegal_state_error()
             staged = draft
         else:
             raise _illegal_state_error()
 
-        stage_order = (
-            BLUEPRINT_STAGE_ORDER
-            if draft.mode is DraftMode.BLUEPRINT
-            else STAGE_ORDER
-        )
         checkpoint: GenerationCheckpoint | None = None
         if command.restart:
             # An explicit full-regenerate request starts a fresh candidate and
@@ -1361,12 +1387,30 @@ class GenerationOrchestrator:
                 previous = self._attempts.get(draft.last_attempt_id)
             except (FileNotFoundError, OSError, ValueError, TypeError):
                 previous = None
-            if previous is not None:
+            if previous is not None and previous.kind is command.kind:
                 checkpoint = self.compatible_checkpoint(draft, previous)
+                if (
+                    previous.source_revision == draft.revision
+                    and previous.status in {AttemptStatus.FAILED, AttemptStatus.INTERRUPTED}
+                ):
+                    command = command.model_copy(
+                        update={"generate_preview": previous.generate_preview}
+                    )
                 if checkpoint is None:
                     # A stale/corrupt/incompatible checkpoint is a safe cache
                     # miss. Clear only its metadata; never guess at assets.
                     self._attempts.delete_checkpoint(previous.attempt_id)
+
+        if draft.mode is DraftMode.BLUEPRINT:
+            stage_order = BLUEPRINT_STAGE_ORDER
+            skipped_stage = (
+                _ICON_STAGE if _saved_blueprint_icon(draft, command) is not None else None
+            )
+            active_stages = tuple(stage for stage in stage_order if stage is not skipped_stage)
+        else:
+            stage_order = STAGE_ORDER
+            skipped_stage = None if command.generate_preview else _PREVIEW_STAGE
+            active_stages = _ask_gus_stages(command.generate_preview)
 
         staged = staged.model_copy(update={"active_attempt_id": attempt_id})
         self._drafts.control_write(
@@ -1376,8 +1420,8 @@ class GenerationOrchestrator:
             command,
             attempt_id,
             draft.revision,
-            total_stages=len(stage_order),
             stage_order=stage_order,
+            skipped_stage=skipped_stage,
             completed_stages=(checkpoint.completed_stages if checkpoint else []),
         )
         self._attempts.save(attempt)
@@ -1402,16 +1446,18 @@ class GenerationOrchestrator:
                 self._attempts.delete_checkpoint(previous_checkpoint_attempt)
             self._restore_checkpoint_state(state, checkpoint)
         try:
+            if skipped_stage is not None:
+                yield stage_skipped(attempt_id, skipped_stage)
             try:
                 self._reserve_for_cached_resume(state, checkpoint)
             except AppError as exc:
                 yield await self._finish_failed(state, staged, exc, attempt_id)
                 return
-            for ordinal, stage in enumerate(stage_order, start=1):
+            for ordinal, stage in enumerate(active_stages, start=1):
                 if self._registry.is_cancelled(attempt_id):
                     yield await self._finish_cancelled(state, staged)
                     return
-                yield stage_started(attempt_id, stage, ordinal, len(stage_order))
+                yield stage_started(attempt_id, stage, ordinal, len(active_stages))
                 if (
                     checkpoint is not None
                     and stage in checkpoint.completed_stages
@@ -1425,7 +1471,7 @@ class GenerationOrchestrator:
                     # Replayed stage events let a refreshed client hydrate the
                     # saved progress without implying another Provider call.
                     yield stage_succeeded(
-                        attempt_id, stage, ordinal, len(stage_order)
+                        attempt_id, stage, ordinal, len(active_stages)
                     )
                     continue
                 try:
@@ -1449,7 +1495,7 @@ class GenerationOrchestrator:
                         state, staged, _unexpected_error(exc), attempt_id
                     )
                     return
-                yield stage_succeeded(attempt_id, stage, ordinal, len(stage_order))
+                yield stage_succeeded(attempt_id, stage, ordinal, len(active_stages))
         except asyncio.CancelledError:
             # Explicit /cancel (task.cancel) or a cancellation landing at a
             # yield boundary: roll back and emit the cancelled terminal event.
@@ -1566,6 +1612,7 @@ class GenerationOrchestrator:
         fingerprint = self._source_fingerprint(
             state.draft,
             regeneration_instructions=state.command.regeneration_instructions,
+            generate_preview=state.command.generate_preview,
         )
         if fingerprint is None:
             return
@@ -1591,6 +1638,7 @@ class GenerationOrchestrator:
             language=state.draft.source.language,
             catalogVersion=self._catalog.version,
             protocolVersion=CHECKPOINT_PROTOCOL_VERSION,
+            generate_preview=state.command.generate_preview,
             completedStages=completed_stages,
             candidate=state.candidate,
             analysis=state.analysis,
@@ -1621,9 +1669,10 @@ class GenerationOrchestrator:
         network_stages = {
             GenerationStage.DISH_ANALYSIS,
             GenerationStage.GAMEPLAY_DESIGN,
-            GenerationStage.ICON_GENERATION_AND_NORMALIZATION,
-            GenerationStage.PREVIEW_ART_GENERATION_AND_COMPOSITION,
+            _ICON_STAGE,
         }
+        if state.command.generate_preview:
+            network_stages.add(_PREVIEW_STAGE)
         if network_stages.issubset(set(checkpoint.completed_stages)):
             # Gateway selection is local and side-effect free apart from the
             # intended trial reservation; no Provider request is made here.
@@ -2250,6 +2299,18 @@ class GenerationOrchestrator:
         draft = state.draft
         if stage is GenerationStage.INPUT_VALIDATION:
             self._assets.stat(draft.source.original_image_asset_id)
+            icon_id = _saved_blueprint_icon(draft, state.command)
+            if icon_id is not None:
+                assert draft.visuals is not None
+                state.icon_16 = self._assets.stat(icon_id)
+                if state.icon_16.kind is not AssetKind.ICON_16:
+                    raise _validation_error()
+                source = self._assets.stat(draft.visuals.icon_source_asset_id or icon_id)
+                with self._assets.open(source) as handle:
+                    state.icon_source = GeneratedImage(
+                        data=handle.read(), media_type=ImageMediaType(source.media_type.value)
+                    )
+                state.icon_source_asset_id = source.asset_id
         elif stage is GenerationStage.DISH_ANALYSIS:
             vision_data, vision_media = _prepare_vision_input(
                 _read_source_image(self._assets, draft)
@@ -2399,6 +2460,15 @@ class GenerationOrchestrator:
             icon_source_ref = self._assets.stat(state.icon_source_asset_id)
             with self._assets.open(icon_source_ref) as handle:
                 icon_source = handle.read()
+            if icon_source_ref.kind is AssetKind.ICON_16:
+                # Enlarge a saved pixel icon only for the model reference.
+                # Nearest-neighbor scaling preserves the drawing.
+                reference = io.BytesIO()
+                with Image.open(io.BytesIO(icon_source)) as bitmap:
+                    bitmap.resize((1024, 1024), Image.Resampling.NEAREST).save(
+                        reference, format="PNG"
+                    )
+                icon_source = reference.getvalue()
             state.provider_started = True
             generated_preview = await gateway.generate_image(
                 ImageGenerationRequest(
@@ -2441,6 +2511,13 @@ class GenerationOrchestrator:
                 visuals=_build_visual_spec(state, next_revision),
             )
         elif stage is GenerationStage.RESULT_VALIDATION:
+            if draft.mode is DraftMode.ASK_GUS and not state.command.generate_preview:
+                next_revision = draft.revision + 1
+                self._update_candidate(
+                    state,
+                    revision=next_revision,
+                    visuals=_build_visual_spec(state, next_revision),
+                )
             report = validate_draft(state.candidate)
             if any(
                 issue.severity is ValidationSeverity.ERROR for issue in report.issues
@@ -2482,8 +2559,8 @@ class GenerationOrchestrator:
         attempt_id: UUID,
         source_revision: int,
         *,
-        total_stages: int,
         stage_order: tuple[GenerationStage, ...],
+        skipped_stage: GenerationStage | None,
         completed_stages: list[GenerationStage],
     ) -> GenerationAttempt:
         now = utc_now()
@@ -2492,6 +2569,11 @@ class GenerationOrchestrator:
         first_pending_seen = False
         current_stage: GenerationStage | None = None
         for stage in stage_order:
+            if stage is skipped_stage:
+                stages.append(
+                    StageAttempt(stage=stage, status=StageStatus.SKIPPED, retry_count=0)
+                )
+                continue
             if stage in completed:
                 stages.append(
                     StageAttempt(
@@ -2528,7 +2610,8 @@ class GenerationOrchestrator:
             status=AttemptStatus.RUNNING,
             current_stage=current_stage,
             stages=stages,
-            total_stages=total_stages,
+            total_stages=len(stage_order) - int(skipped_stage is not None),
+            generate_preview=skipped_stage is not _PREVIEW_STAGE,
             candidate_record_path=None,
             regenerationInstructions=command.regeneration_instructions,
             started_at=now,
@@ -2545,7 +2628,12 @@ class GenerationOrchestrator:
             action = DraftAction.PREVIEW_UPDATED
         else:
             action = DraftAction.REGENERATION_SUCCEEDED
-        target_status = transition(state.staged, action).status
+        target_status = (
+            DraftStatus.REVIEWABLE
+            if action is DraftAction.PREVIEW_UPDATED
+            and state.staged.status is DraftStatus.REVIEWABLE
+            else transition(state.staged, action).status
+        )
         if state.draft.mode is DraftMode.BLUEPRINT:
             # Blueprint generation never rewrites user provenance to AGENT_ASSIGNED
             # and never enables cache eligibility; it records which visual prompt
@@ -2625,8 +2713,21 @@ class GenerationOrchestrator:
             else staged
         )
         if state.command.kind is GenerationAttemptKind.BLUEPRINT_PREVIEW:
-            # A failed preview keeps the draft in STALE_PREVIEW: user fields and
-            # the old visual assets remain, only the attempt state is cleared.
+            # Keep the saved blueprint and its existing assets on failure.
+            if (
+                promoted is not None
+                and staged.status is DraftStatus.REVIEWABLE
+                and staged.visuals is not None
+            ):
+                # Promotion already advanced the revision. Keep the saved
+                # icon current so the user can still archive the blueprint.
+                rollback_source = rollback_source.model_copy(
+                    update={
+                        "visuals": staged.visuals.model_copy(
+                            update={"source_revision": rollback_source.revision}
+                        )
+                    }
+                )
             rolled = rollback_source.model_copy(
                 update={
                     "last_attempt_id": attempt_id,
@@ -2713,7 +2814,7 @@ class GenerationOrchestrator:
         self._release_trial_reservation(state)
         self._invalidate_checkpoints(state.draft.draft_id)
         if state.command.kind is GenerationAttemptKind.BLUEPRINT_PREVIEW:
-            # A cancelled preview keeps the draft in STALE_PREVIEW.
+            # Keep the blueprint's pre-generation state on cancel.
             rolled = staged.model_copy(
                 update={
                     "last_attempt_id": state.attempt_id,
@@ -2892,10 +2993,9 @@ def _build_visual_spec(state: _RunState, source_revision: int) -> VisualSpec:
     assert state.visual_brief is not None
     assert state.icon_source_asset_id is not None
     assert state.icon_16 is not None
-    assert state.preview is not None
     return VisualSpec(
         visualBrief=state.visual_brief,
-        previewAssetId=state.preview.asset_id,
+        previewAssetId=state.preview.asset_id if state.preview is not None else None,
         iconSourceAssetId=state.icon_source_asset_id,
         icon16AssetId=state.icon_16.asset_id,
         sourceRevision=source_revision,

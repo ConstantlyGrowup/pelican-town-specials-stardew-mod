@@ -6,6 +6,10 @@ import { expect, test, type Page, type Route } from "@playwright/test";
  */
 
 const CSRF = "e2e-csrf-token";
+const ORIGINAL_PHOTO = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
+  "base64",
+);
 
 type Draft = Record<string, unknown>;
 
@@ -142,6 +146,9 @@ function blueprintDraft(overrides: Record<string, unknown> = {}): Draft {
 }
 
 async function installApiRoutes(page: Page, state: RouteState): Promise<void> {
+  await page.route("/api/v1/assets/asset-1", (route) =>
+    route.fulfill({ status: 200, contentType: "image/png", body: ORIGINAL_PHOTO }),
+  );
   await page.route("/session/bootstrap", (route: Route) => {
     void route.fulfill({ status: 204, headers: { "X-PTS-CSRF": CSRF } });
   });

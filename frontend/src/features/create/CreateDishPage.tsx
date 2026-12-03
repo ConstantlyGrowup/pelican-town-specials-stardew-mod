@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { apiClient, assetUrl } from "../../api/client";
 import { uploadImage } from "../../api/uploadImage";
 import type { components } from "../../api/generated/schema";
+import { PreviewOptionToggle } from "../../components/PreviewOptionToggle";
 import { SpecificIcon } from "../../components/ui/GameAssetIcon";
 import { useCopy, useLocale } from "../../i18n/locale";
 
@@ -18,6 +19,7 @@ export function CreateDishPage() {
   const navigate = useNavigate();
   const [assetId, setAssetId] = useState<string | null>(null);
   const [mode, setMode] = useState<DraftMode>("ASK_GUS");
+  const [generatePreview, setGeneratePreview] = useState(false);
   const [contextText, setContextText] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<CreateMessageKey | null>(null);
@@ -61,7 +63,10 @@ export function CreateDishPage() {
       setError("createFailed");
       return;
     }
-    navigate(`/drafts/${data.draftId}`);
+    navigate(
+      `/drafts/${data.draftId}`,
+      mode === "ASK_GUS" ? { state: { generatePreview } } : undefined,
+    );
   }
 
   return (
@@ -145,6 +150,13 @@ export function CreateDishPage() {
               <span className="status-icon" aria-hidden="true">!</span>
               <span>{copy.blueprintFromOriginalOnly}</span>
             </div>
+          )}
+          {mode === "ASK_GUS" && (
+            <PreviewOptionToggle
+              checked={generatePreview}
+              onChange={setGeneratePreview}
+              disabled={busy}
+            />
           )}
 
           <div className="field">

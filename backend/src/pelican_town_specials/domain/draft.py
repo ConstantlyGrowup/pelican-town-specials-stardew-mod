@@ -180,6 +180,8 @@ class GenerationAttempt(StrictModel):
     stages: list[StageAttempt] = Field(min_length=1)
     total_stages: int = Field(default=1, ge=1)
     candidate_record_path: str | None = None
+    # Attempts persisted before T3C always included the preview.
+    generate_preview: bool = Field(default_factory=lambda: True)
     # M13 Task 59: the current round's regeneration instruction, so a refresh
     # can rehydrate the user's wording. Old attempts default to null.
     regeneration_instructions: str | None = Field(
@@ -215,6 +217,7 @@ class GenerationAttemptPublic(StrictModel):
     current_stage: GenerationStage | None = None
     stages: list[StageAttempt] = Field(min_length=1)
     total_stages: int = Field(default=1, ge=1)
+    generate_preview: bool = Field(default_factory=lambda: True)
     started_at: datetime
     finished_at: datetime | None = None
     error: ErrorSummary | None = None

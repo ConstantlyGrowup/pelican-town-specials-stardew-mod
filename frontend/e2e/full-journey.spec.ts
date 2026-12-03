@@ -309,30 +309,36 @@ type JourneyState = {
   localVisualsCount?: number;
 };
 
-function nextAskGusDraft(current: Draft | undefined, count: number): Draft {
+function nextAskGusDraft(current: Draft | undefined, count: number, generatePreview: boolean): Draft {
   const revision = (current?.revision as number | undefined) ?? 1;
-  if (count <= 1) {
-    return askGusDraft({
-      status: "REVIEWABLE",
-      revision: Math.max(2, revision),
-      presentation: askGusDraft().presentation,
-    });
-  }
+  const nextRevision = count <= 1 ? Math.max(2, revision) : revision + 1;
   return askGusDraft({
     status: "REVIEWABLE",
-    revision: revision + 1,
+    revision: nextRevision,
+    source: current?.source ?? source,
     presentation: {
       ...(askGusDraft().presentation as Record<string, unknown>),
-      displayName: "南瓜奶油汤",
+      displayName: count <= 1 ? "南瓜汤" : "南瓜奶油汤",
+    },
+    visuals: {
+      previewAssetId: generatePreview ? "gus-preview" : null,
+      icon16AssetId: "gus-icon",
+      sourceRevision: nextRevision,
     },
   });
 }
 
-function nextBlueprintDraft(current: Draft | undefined): Draft {
+function nextBlueprintDraft(current: Draft | undefined, generatePreview = false): Draft {
   const revision = (current?.revision as number | undefined) ?? 2;
   return blueprintDraft({
     status: "REVIEWABLE",
     revision: Math.max(3, revision),
+    source: current?.source ?? source,
+    visuals: {
+      previewAssetId: generatePreview ? "blueprint-preview" : null,
+      icon16AssetId: "blueprint-icon",
+      sourceRevision: Math.max(3, revision),
+    },
   });
 }
 
@@ -431,6 +437,14 @@ async function installApiRoutes(page: Page, state: JourneyState): Promise<void> 
     });
   });
 
+  await page.route("/api/v1/assets/*", (route: Route) => {
+    if (route.request().method() === "GET") {
+      void route.fulfill({ status: 200, contentType: "image/png", body: PNG_BYTES });
+    } else {
+      void route.fallback();
+    }
+  });
+
   await page.route("/api/v1/drafts/**", (route: Route) => {
     const url = new URL(route.request().url());
     const segments = url.pathname.split("/");
@@ -466,7 +480,7 @@ async function installApiRoutes(page: Page, state: JourneyState): Promise<void> 
 
     if (method === "POST") {
       if (action === "blueprint" && segments[6] === "local-visuals") {
-        // Tech Pack T3: 0-token local preview — no generation slot, no stream.
+        // Saving a pixel icon uses neither a generation slot nor a stream.
         state.localVisualsCount = (state.localVisualsCount ?? 0) + 1;
         const updated = nextBlueprintDraft(state.drafts[draftId]);
         state.drafts[draftId] = updated;
@@ -474,13 +488,14 @@ async function installApiRoutes(page: Page, state: JourneyState): Promise<void> 
         return;
       }
       if (action === "generate") {
+        const request = route.request().postDataJSON() as { generatePreview?: boolean } | null;
         const count = (state.generateCount[draftId] ?? 0) + 1;
         state.generateCount[draftId] = count;
         const current = state.drafts[draftId];
         const updated =
           draftId === "ask-gus"
-            ? nextAskGusDraft(current, count)
-            : nextBlueprintDraft(current);
+            ? nextAskGusDraft(current, count, request?.generatePreview === true)
+            : nextBlueprintDraft(current, true);
         state.drafts[draftId] = updated;
         const revision = updated.revision as number;
         void route.fulfill({
@@ -499,11 +514,17 @@ async function installApiRoutes(page: Page, state: JourneyState): Promise<void> 
       }
       if (action === "archive") {
         const dishId = draftId === "ask-gus" ? "dish-1" : "dish-2";
-        const dish = dishView(
-          draftId === "ask-gus"
-            ? { dishId, displayName: "南瓜汤", internalName: "PumpkinSoup" }
-            : { dishId, displayName: "南瓜浓汤", internalName: "PumpkinSoup2" },
-        );
+        const current = state.drafts[draftId];
+        const visuals = current.visuals as { previewAssetId: string | null; icon16AssetId: string };
+        const dish = dishView({
+          dishId,
+          displayName: draftId === "ask-gus" ? "南瓜汤" : "南瓜浓汤",
+          internalName: draftId === "ask-gus" ? "PumpkinSoup" : "PumpkinSoup2",
+          originalImageAssetId: (current.source as typeof source).originalImageAssetId,
+          previewAssetId: visuals.previewAssetId,
+          icon16AssetId: visuals.icon16AssetId,
+          visuals,
+        });
         state.dishes[dishId] = dish;
         void route.fulfill({
           status: 201,
@@ -641,6 +662,17 @@ test.describe("full journey", () => {
     // 2. Upload a photo and create an Ask Gus draft.
     await page.goto("/create");
     await expect(page.getByRole("heading", { name: "创建一道菜" })).toBeVisible();
+    const previewOption = page.getByRole("checkbox", { name: "生成星露谷属性预览图" });
+    await expect(previewOption).not.toBeChecked();
+    const previewHelp = page.getByRole("button", { name: "了解属性预览图" });
+    await previewHelp.focus();
+    await expect(page.getByRole("tooltip")).toBeVisible();
+    await expect(page.getByRole("tooltip")).toContainText("16×16");
+    await previewHelp.press("Escape");
+    await expect(page.getByRole("tooltip")).toBeHidden();
+    await previewHelp.hover();
+    await expect(page.getByRole("tooltip")).toBeVisible();
+    await previewOption.check();
     await page.setInputFiles("#dishPhoto", {
       name: "photo.png",
       mimeType: "image/png",
@@ -654,6 +686,8 @@ test.describe("full journey", () => {
     await expect(page.getByRole("button", { name: "开始生成" })).toBeVisible();
     await page.getByRole("button", { name: "开始生成" }).click();
     await expect(page.getByRole("heading", { name: "南瓜汤" })).toBeVisible();
+    await expect(page.getByRole("img", { name: "南瓜汤预览" })).toBeVisible();
+    await expect(page.getByRole("img", { name: "南瓜汤的实物原图" })).toBeVisible();
     await expect(page.getByRole("button", { name: "接受并加入收集品" })).toBeVisible();
 
     // Ask Gus must offer only full regeneration: no partial redo controls.
@@ -661,7 +695,9 @@ test.describe("full journey", () => {
     await expect(page.getByRole("button", { name: "保存修改" })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "更新预览" })).toHaveCount(0);
 
-    // 4. Full regeneration replaces the result.
+    // 4. Full regeneration starts with an unchecked preview option.
+    await expect(previewOption).not.toBeChecked();
+    await previewOption.check();
     await page.getByRole("button", { name: "完整重新生成" }).click();
     await expect(page.getByRole("heading", { name: "南瓜奶油汤" })).toBeVisible();
     await expect(page.getByText(/版本：3/)).toBeVisible();
@@ -688,18 +724,24 @@ test.describe("full journey", () => {
     await expect(page).toHaveURL(/\/drafts\/blueprint/);
     await expect(page.getByRole("heading", { name: "鹈鹕镇料理制图台" })).toBeVisible();
     await expect(page.getByRole("button", { name: /AI 辅助更新预览/ })).toBeVisible();
-    // 0-token path: draw on the 16x16 pixel canvas and compose the preview locally.
+    // 0-token path: draw and save only the pixel icon.
     await page.locator('.pixel-cell[data-x="5"][data-y="6"]').click();
-    await page.getByRole("button", { name: /应用像素图标并生成本地预览/ }).click();
+    await page.getByRole("button", { name: /保存像素图标并就绪/ }).click();
     await expect(page.getByRole("button", { name: "接受并加入收集品" })).toBeVisible();
+    await expect(page.getByRole("button", { name: /AI 生成星露谷属性预览图/ })).toBeVisible();
     expect(state.localVisualsCount).toBe(1);
     expect(state.generateCount["blueprint"] ?? 0).toBe(0);
     await page.getByRole("button", { name: "接受并加入收集品" }).click();
     await expect(page).toHaveURL(/\/cookbook\/dish-2/);
+    await expect(page.getByRole("img", { name: "南瓜浓汤的实物原图" })).toBeVisible();
+    await expect(page.getByRole("img", { name: "南瓜浓汤预览" })).toHaveCount(0);
 
     // 8. Multi-select both dishes and pack the menu.
     await page.goto("/cookbook");
     await expect(page.getByRole("heading", { name: "收集品" })).toBeVisible();
+    await page.getByRole("button", { name: /南瓜浓汤/ }).click();
+    await expect(page.getByRole("img", { name: "南瓜浓汤的实物原图" })).toBeVisible();
+    await expect(page.getByRole("img", { name: "南瓜浓汤预览" })).toHaveCount(0);
     const checkboxes = page.getByRole("checkbox");
     await expect(checkboxes).toHaveCount(2);
     await checkboxes.nth(0).check();

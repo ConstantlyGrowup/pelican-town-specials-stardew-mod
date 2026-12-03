@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useForm, useFormState } from "react-hook-form";
 import { useNavigate, useParams } from "react-router-dom";
 import { apiClient, assetUrl, getCsrfToken } from "../../api/client";
-import { DownloadableImage } from "../../components/DownloadableImage";
+import { DishVisuals } from "../../components/DishVisuals";
 import { PixelModal } from "../../components/ui/PixelModal";
 import type { components } from "../../api/generated/schema";
 import { useCopy, useLocale } from "../../i18n/locale";
@@ -111,7 +111,7 @@ export function BlueprintEditorPage() {
 
   async function onTakeoverPersonal() {
     if (await setPersonalPreference()) {
-      generation.begin();
+      beginVisualGeneration();
     }
   }
 
@@ -457,15 +457,17 @@ export function BlueprintEditorPage() {
   }
 
   const previewStale = stale || draft.status === "STALE_PREVIEW";
+  const iconUrl = assetUrl(draft.visuals?.icon16AssetId);
+  const canAddPreview = Boolean(iconUrl) && (
+    previewStale || (draft.status === "REVIEWABLE" && !draft.visuals?.previewAssetId)
+  );
   const canGenerate =
+    canAddPreview ||
     previewStale ||
     draft.status === "DRAFT" ||
     draft.status === "READY" ||
     draft.status === "FAILED";
-  // A REVIEWABLE blueprint has no supported generation action (it must be
-  // edited into STALE_PREVIEW first), so it must never expose a retry entry.
-  const canRetry = canGenerate;
-  const generationLabel = previewStale
+  const generationLabel = canAddPreview ? copy.generateBlueprintAttributePreview : previewStale
     ? copy.updatePreview
     : draft.status === "FAILED"
       ? copy.retryGeneration
@@ -473,16 +475,19 @@ export function BlueprintEditorPage() {
   const generationStreamingLabel = previewStale
     ? copy.updatingPreview
     : copy.generatingPreview;
-  const generationHint = previewStale
+  const generationHint = canAddPreview ? copy.blueprintAttributePreviewHint : previewStale
     ? copy.updatePreviewHint
     : copy.generatePreviewHint;
-  const previewUrl = assetUrl(draft.visuals?.previewAssetId);
-  const iconUrl = assetUrl(draft.visuals?.icon16AssetId);
+  const visualName = draft.presentation?.displayName ?? copy.draftTitle;
   const canApplyLocal =
     draft.status !== "ARCHIVED" &&
     draft.status !== "DISCARDED" &&
     draft.status !== "GENERATING" &&
     draft.status !== "REGENERATING";
+
+  function beginVisualGeneration() {
+    generation.begin(undefined, canAddPreview ? true : undefined);
+  }
 
   return (
     <main className="blueprint-page" data-theme="blueprint">
@@ -525,45 +530,18 @@ export function BlueprintEditorPage() {
 
       <div className="blueprint-layout">
         <aside className="blueprint-sidebar">
-      {(previewUrl || iconUrl) && (
         <section
           className={`paper-panel preview-frame${previewStale ? " stale-preview" : ""}`}
-          aria-label={copy.previewResourceAria.replace(
-            "{name}",
-            draft.presentation?.displayName ?? copy.draftTitle,
-          )}
+          aria-label={copy.previewResourceAria.replace("{name}", visualName)}
         >
-          {previewUrl && (
-            <DownloadableImage
-              src={previewUrl}
-              alt={copy.previewImageAlt.replace(
-                "{name}",
-                draft.presentation?.displayName ?? copy.draftTitle,
-              )}
-              downloadName={`${draft.presentation?.displayName ?? copy.draftTitle}${copy.previewDownloadSuffix}`}
-              style={{ maxWidth: "100%", height: "auto", display: "block" }}
-            />
-          )}
-          {iconUrl && (
-            <img
-              src={iconUrl}
-              alt={copy.iconImageAlt.replace(
-                "{name}",
-                draft.presentation?.displayName ?? copy.draftTitle,
-              )}
-              width={32}
-              height={32}
-              style={{ imageRendering: "pixelated", display: "block" }}
-            />
-          )}
+          <DishVisuals
+            name={visualName}
+            originalId={draft.source.originalImageAssetId}
+            previewId={draft.visuals?.previewAssetId}
+            iconId={draft.visuals?.icon16AssetId}
+            frameClass="blueprint-dish-visual"
+          />
         </section>
-      )}
-          {!previewUrl && !iconUrl && (
-            <section className="paper-panel preview-frame preview-frame-empty" aria-label={copy.noPreviewAssets}>
-              <span aria-hidden="true">?</span>
-              <p>{copy.firstPreviewHint}</p>
-            </section>
-          )}
           <div className="blueprint-status-card">
             <span className="status-icon" aria-hidden="true">ⓘ</span>
             <span>{copy.saveThenUpdateHint}</span>
@@ -593,7 +571,7 @@ export function BlueprintEditorPage() {
                   <button
                     className="btn btn-ai-assist"
                     type="button"
-                    onClick={generation.begin}
+                    onClick={beginVisualGeneration}
                     disabled={generation.phase === "streaming" || busy}
                   >
                     {generation.phase === "streaming"
@@ -612,6 +590,8 @@ export function BlueprintEditorPage() {
         <GenerationProgress
           currentStage={generation.currentStage}
           succeededStages={generation.succeededStages}
+          skippedStages={generation.skippedStages}
+          blueprint
           totalStages={generation.totalStages}
           preparingLabel={copy.updatingPreview}
           onCancel={generation.cancel}
@@ -620,9 +600,9 @@ export function BlueprintEditorPage() {
       {generation.phase === "error" && generation.error && (
         <GenerationError
           error={generation.error}
-          onRetry={canRetry ? generation.begin : undefined}
-          onTakeover={canRetry ? onTakeoverPersonal : undefined}
-          onConfigure={canRetry ? onConfigurePersonal : undefined}
+          onRetry={canGenerate ? beginVisualGeneration : undefined}
+          onTakeover={canGenerate ? onTakeoverPersonal : undefined}
+          onConfigure={canGenerate ? onConfigurePersonal : undefined}
           onDiscard={() => setConfirmingDiscard(true)}
           actionPending={busy || preferenceBusy}
         />

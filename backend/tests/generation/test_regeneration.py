@@ -110,6 +110,7 @@ def _regen_with_instructions(
         draftId=draft.draft_id,
         kind=GenerationAttemptKind.FULL_REGENERATE,
         requestId=uuid4(),
+        generate_preview=True,
         regenerationInstructions=instructions,
     )
 

@@ -2,7 +2,7 @@ import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useSyncExternalStore, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { apiClient, assetUrl } from "../../api/client";
-import { DownloadableImage } from "../../components/DownloadableImage";
+import { DishVisuals } from "../../components/DishVisuals";
 import { DishSlot } from "../../components/ui/DishSlot";
 import { PixelModal } from "../../components/ui/PixelModal";
 import { GameUiIcon } from "../../components/ui/GameAssetIcon";
@@ -102,6 +102,7 @@ export function CookbookPage() {
       queryKey: ["cookbook", dish.dishId],
       queryFn: () => loadCookbookDish(dish.dishId),
       staleTime: 5 * 60 * 1000,
+      enabled: dish.icon16AssetId === undefined,
     })),
   });
   const detailById = new Map<string, CookbookDishDetail>();
@@ -114,10 +115,6 @@ export function CookbookPage() {
   const activeDish =
     pageDishes.find((dish) => dish.dishId === activeDishId) ?? pageDishes[0];
   const activeDetail = activeDish ? detailById.get(activeDish.dishId) : undefined;
-  const activeDetailIndex = activeDish
-    ? pageDishes.findIndex((dish) => dish.dishId === activeDish.dishId)
-    : -1;
-  const activeDetailLoading = activeDetailIndex >= 0 && Boolean(detailQueries[activeDetailIndex]?.isLoading);
 
   // The batch delete reuses the per-dish tombstone endpoint sequentially so
   // the cascade (visuals, source drafts) keeps its single-dish guarantees;
@@ -189,7 +186,7 @@ export function CookbookPage() {
               <li key={dish.dishId} className="cookbook-slot-item">
                 <DishSlot
                   label={dish.displayName}
-                  imageUrl={assetUrl(detailById.get(dish.dishId)?.visuals.icon16AssetId)}
+                  imageUrl={assetUrl(dish.icon16AssetId ?? detailById.get(dish.dishId)?.visuals.icon16AssetId)}
                   meta={dish.categoryLabel}
                   selected={selectedIds.has(dish.dishId)}
                   active={activeDish?.dishId === dish.dishId}
@@ -245,22 +242,14 @@ export function CookbookPage() {
           <p className="eyebrow">{copy.eyebrowSelectedPreview}</p>
           {activeDish ? (
             <>
-              {activeDetail?.visuals.previewAssetId ? (
-                <div className="detail-preview">
-                  <DownloadableImage
-                    src={assetUrl(activeDetail.visuals.previewAssetId) ?? ""}
-                    alt={copy.previewImageAlt.replace("{name}", activeDish.displayName)}
-                    downloadName={`${activeDish.displayName}${copy.previewDownloadSuffix}`}
-                  />
-                </div>
-              ) : (
-                <div className="detail-preview detail-preview-placeholder">
-                  <GameUiIcon name="dish" size={64} alt={copy.dishIconAlt} />
-                  <small>
-                    {activeDetailLoading ? copy.loadingPreview : copy.noPreviewYet}
-                  </small>
-                </div>
-              )}
+              <DishVisuals
+                name={activeDish.displayName}
+                originalId={activeDish.originalImageAssetId ?? activeDetail?.originalImageAssetId}
+                previewId={activeDish.previewAssetId ?? activeDetail?.visuals.previewAssetId}
+                iconId={activeDish.icon16AssetId ?? activeDetail?.visuals.icon16AssetId}
+                frameClass="detail-preview"
+                iconBadge
+              />
               <div className="detail-title-row">
                 <div>
                   <p className="detail-display-name">{activeDish.displayName}</p>

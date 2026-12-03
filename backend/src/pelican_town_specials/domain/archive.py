@@ -14,7 +14,14 @@ from pydantic import (
 )
 from pydantic.alias_generators import to_camel
 
-from .common import ImmutableDict, ImmutableList, StrictModel, ensure_utc, ensure_uuid4
+from .common import (
+    ImmutableDict,
+    ImmutableList,
+    Language,
+    StrictModel,
+    ensure_utc,
+    ensure_uuid4,
+)
 from .dish import GameplaySpec, PresentationSpec, Provenance, VisualSpec
 
 
@@ -26,6 +33,20 @@ def _validate_uuid4_public_boundary(value: object) -> object:
     if isinstance(value, UUID):
         return ensure_uuid4(value)
     return value
+
+
+class ArchiveSource(StrictModel):
+    """The original photo and language, without the user's draft instructions."""
+
+    model_config = ConfigDict(frozen=True)
+
+    original_image_asset_id: UUID
+    language: Language
+
+    @field_validator("original_image_asset_id", mode="before")
+    @classmethod
+    def _validate_original_image_asset_id(cls, value: UUID) -> UUID:
+        return ensure_uuid4(value)
 
 
 class ArchivedDish(StrictModel):
@@ -47,6 +68,7 @@ class ArchivedDish(StrictModel):
     content_hash: str
     internal_provenance: Provenance
     source_draft_id: UUID
+    source: ArchiveSource | None = None
 
     def model_copy(
         self,
@@ -160,6 +182,9 @@ class CookbookDishSummary(StrictModel):
     category_label: str = Field(min_length=1, max_length=40)
     description: str = Field(min_length=1, max_length=400)
     tags: list[str] = Field(default_factory=list, max_length=12)
+    original_image_asset_id: UUID | None = None
+    preview_asset_id: UUID | None = None
+    icon_16_asset_id: UUID | None = None
 
     @field_validator("dish_id", mode="before")
     @classmethod
@@ -176,7 +201,9 @@ class CookbookDishSummary(StrictModel):
         return _serialize_utc_datetime(value)
 
     @classmethod
-    def from_archived_dish(cls, archive: ArchivedDish) -> CookbookDishSummary:
+    def from_archived_dish(
+        cls, archive: ArchivedDish, *, original_image_asset_id: UUID | None = None
+    ) -> CookbookDishSummary:
         return cls(
             dish_id=archive.dish_id,
             archived_at=archive.archived_at,
@@ -184,44 +211,30 @@ class CookbookDishSummary(StrictModel):
             category_label=archive.presentation.category_label,
             description=archive.presentation.description,
             tags=list(archive.presentation.tags),
+            original_image_asset_id=(
+                original_image_asset_id
+                or (archive.source.original_image_asset_id if archive.source else None)
+            ),
+            preview_asset_id=archive.visuals.preview_asset_id,
+            icon_16_asset_id=archive.visuals.icon_16_asset_id,
         )
 
 
-class CookbookDishDetail(StrictModel):
-    dish_id: UUID
-    archived_at: datetime
-    display_name: str = Field(min_length=1, max_length=60)
+class CookbookDishDetail(CookbookDishSummary):
     internal_name: str = Field(min_length=3, max_length=48)
-    category_label: str = Field(min_length=1, max_length=40)
-    description: str = Field(min_length=1, max_length=400)
-    tags: list[str] = Field(default_factory=list, max_length=12)
     gameplay: GameplaySpec
     visuals: CookbookVisuals
 
-    @field_validator("dish_id", mode="before")
     @classmethod
-    def _validate_dish_id(cls, value: object) -> object:
-        return _validate_uuid4_public_boundary(value)
-
-    @field_validator("archived_at", mode="before")
-    @classmethod
-    def _validate_detail_archived_at(cls, value: datetime) -> datetime:
-        return ensure_utc(value)
-
-    @field_serializer("archived_at", when_used="json")
-    def _serialize_archived_at(self, value: datetime) -> str:
-        return _serialize_utc_datetime(value)
-
-    @classmethod
-    def from_archived_dish(cls, archive: ArchivedDish) -> CookbookDishDetail:
+    def from_archived_dish(
+        cls, archive: ArchivedDish, *, original_image_asset_id: UUID | None = None
+    ) -> CookbookDishDetail:
+        summary = CookbookDishSummary.from_archived_dish(
+            archive, original_image_asset_id=original_image_asset_id
+        )
         return cls(
-            dish_id=archive.dish_id,
-            archived_at=archive.archived_at,
-            display_name=archive.presentation.display_name,
+            **summary.model_dump(),
             internal_name=archive.presentation.internal_name,
-            category_label=archive.presentation.category_label,
-            description=archive.presentation.description,
-            tags=list(archive.presentation.tags),
             gameplay=archive.gameplay,
             visuals=CookbookVisuals.from_visuals(archive.visuals),
         )

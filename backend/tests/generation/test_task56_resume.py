@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import pytest
+
 from pelican_town_specials.application.generation import GenerationService
 from pelican_town_specials.domain.common import GenerationStage
 from pelican_town_specials.domain.draft import (
@@ -30,22 +32,28 @@ def _new_orchestrator(harness: GenerationHarness) -> GenerationOrchestrator:
     )
 
 
+@pytest.mark.parametrize("generate_preview", [False, True])
 async def test_provider_failure_persists_checkpoint_and_resumes_only_unfinished_stages(
     harness: GenerationHarness,
     ready_draft,
+    generate_preview: bool,
 ) -> None:
     harness.gateway.fail_stage = GenerationStage.ICON_GENERATION_AND_NORMALIZATION
 
     events = [
-        event async for event in harness.orchestrator.run(initial_command(ready_draft))
+        event async for event in harness.orchestrator.run(
+            initial_command(ready_draft, generate_preview=generate_preview)
+        )
     ]
     attempt_id = events[0].attempt_id
     assert attempt_id is not None
     attempt = harness.attempt_repository.get(attempt_id)
     assert attempt.status is AttemptStatus.FAILED
+    assert attempt.generate_preview is generate_preview
 
     checkpoint = harness.attempt_repository.get_checkpoint(attempt_id)
     assert checkpoint is not None
+    assert checkpoint.generate_preview is generate_preview
     assert checkpoint.draft_id == ready_draft.draft_id
     assert checkpoint.source_revision == ready_draft.revision
     assert checkpoint.completed_stages == [
@@ -71,11 +79,16 @@ async def test_provider_failure_persists_checkpoint_and_resumes_only_unfinished_
     restarted = _new_orchestrator(harness)
     restored = restarted.drafts.get(ready_draft.draft_id)
     retry_events = [
-        event async for event in restarted.run(initial_command(restored))
+        event async for event in restarted.run(
+            initial_command(restored, generate_preview=not generate_preview)
+        )
     ]
 
     assert retry_events[-1].type == "attempt.succeeded"
-    assert harness.gateway.calls == ["image", "image"]
+    assert harness.gateway.calls == ["image"] * (2 if generate_preview else 1)
+    result = restarted.drafts.get(restored.draft_id)
+    assert result.visuals is not None
+    assert (result.visuals.preview_asset_id is not None) is generate_preview
 
 
 async def test_explicit_restart_ignores_saved_checkpoint_for_full_regeneration(
@@ -99,11 +112,14 @@ async def test_explicit_restart_ignores_saved_checkpoint_for_full_regeneration(
         kind=GenerationAttemptKind.FULL_REGENERATE,
         requestId=full_regen_command(draft).request_id,
         restart=True,
+        generate_preview=False,
     )
     events = [event async for event in harness.orchestrator.run(command)]
 
     assert events[-1].type == "attempt.succeeded"
-    assert harness.gateway.calls == ["analyze", "design", "image", "image"]
+    assert harness.gateway.calls == ["analyze", "design", "image"]
+    result = harness.orchestrator.drafts.get(draft.draft_id)
+    assert result.visuals is not None and result.visuals.preview_asset_id is None
 
 
 def _regen_command(
@@ -115,6 +131,7 @@ def _regen_command(
         draftId=draft.draft_id,
         kind=GenerationAttemptKind.FULL_REGENERATE,
         requestId=uuid4(),
+        generate_preview=True,
         regenerationInstructions=instructions,
     )
 

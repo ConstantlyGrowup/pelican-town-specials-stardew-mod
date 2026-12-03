@@ -314,6 +314,7 @@ def create_app(
                     DraftStatus.GENERATING,
                     DraftStatus.REGENERATING,
                     DraftStatus.STALE_PREVIEW,
+                    DraftStatus.REVIEWABLE,
                 )
             ):
                 resolved_generation_service.recover_interrupted(draft.draft_id)

@@ -81,6 +81,7 @@ def _initial_command(draft: DraftRecord) -> GenerationCommand:
     return GenerationCommand(
         draftId=draft.draft_id,
         kind=GenerationAttemptKind.INITIAL,
+        generate_preview=True,
         requestId=uuid4(),
     )
 

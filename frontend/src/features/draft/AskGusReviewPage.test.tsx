@@ -901,8 +901,8 @@ describe("ask gus review", () => {
     expect(new URL(generateUrls[0]).searchParams.get("restart")).toBe("true");
     expect(new URL(generateUrls[1]).searchParams.get("restart")).toBeNull();
     expect(generateBodies).toEqual([
-      { regenerationInstructions: "鱼片切厚一点" },
-      { regenerationInstructions: "鱼片切厚一点" },
+      { regenerationInstructions: "鱼片切厚一点", generatePreview: false },
+      { regenerationInstructions: "鱼片切厚一点", generatePreview: false },
     ]);
   });
 
@@ -1079,6 +1079,7 @@ describe("M13 Task 59 regeneration instructions", () => {
     await waitFor(() => expect(bodies).toHaveLength(1));
     expect(bodies[0]).toEqual({
       regenerationInstructions: "鱼片切厚一点，摆成扇形。",
+      generatePreview: false,
     });
     // The instruction stays in the box after the failed round.
     expect(input).toHaveValue("  鱼片切厚一点，摆成扇形。  ");
@@ -1111,7 +1112,10 @@ describe("M13 Task 59 regeneration instructions", () => {
     fireEvent.click(screen.getByRole("button", { name: copy.fullRegenerate }));
 
     await waitFor(() => expect(bodies).toHaveLength(2));
-    expect(bodies).toEqual([{ regenerationInstructions: "鱼片切厚一点" }, {}]);
+    expect(bodies).toEqual([
+      { regenerationInstructions: "鱼片切厚一点", generatePreview: false },
+      { generatePreview: false },
+    ]);
   });
 
   it("keeps new input when historical successful progress arrives later", async () => {
@@ -1164,7 +1168,7 @@ describe("M13 Task 59 regeneration instructions", () => {
     );
 
     await waitFor(() => expect(bodies).toHaveLength(1));
-    expect(bodies[0]).toEqual({});
+    expect(bodies[0]).toEqual({ generatePreview: false });
   });
 
   it("continues a failed instructed round without restart and resends its body", async () => {
@@ -1209,8 +1213,8 @@ describe("M13 Task 59 regeneration instructions", () => {
     expect(new URL(urls[0]).searchParams.get("restart")).toBe("true");
     expect(new URL(urls[1]).searchParams.get("restart")).toBeNull();
     expect(bodies).toEqual([
-      { regenerationInstructions: "鱼片切厚一点" },
-      { regenerationInstructions: "鱼片切厚一点" },
+      { regenerationInstructions: "鱼片切厚一点", generatePreview: false },
+      { regenerationInstructions: "鱼片切厚一点", generatePreview: false },
     ]);
     expect(input).toHaveValue("鱼片切厚一点");
   });

@@ -70,6 +70,8 @@ class GenerationCheckpoint(StrictModel):
         default_factory=list,
         alias="completedStages",
     )
+    # Old checkpoint files were written with the preview implicit.
+    generate_preview: bool = True
     candidate: DraftRecord
     analysis: DishAnalysis | None = None
     core: GeneratedDishCore | None = None
@@ -156,6 +158,7 @@ def input_fingerprint(
     context_text: str | None,
     language: Language,
     regeneration_instructions: str | None = None,
+    generate_preview: bool = True,
 ) -> str:
     """Return a stable identity for the user input used by a checkpoint.
 
@@ -165,7 +168,7 @@ def input_fingerprint(
     generated under different requirements.
     """
 
-    payload = {
+    payload: dict[str, str | bool | None] = {
         "draftId": str(draft_id),
         "mode": mode.value,
         "originalAssetId": str(original_asset_id),
@@ -174,6 +177,9 @@ def input_fingerprint(
         "language": language.value,
         "regenerationInstructions": regeneration_instructions,
     }
+    if not generate_preview:
+        # Keep the identity of pre-T3C full-preview checkpoints readable.
+        payload["generatePreview"] = False
     encoded = json.dumps(
         payload,
         ensure_ascii=False,

@@ -1,8 +1,9 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
-import { apiClient, assetUrl, getCsrfToken } from "../../api/client";
-import { DownloadableImage } from "../../components/DownloadableImage";
+import { useLocation, useNavigate, useParams } from "react-router-dom";
+import { apiClient, getCsrfToken } from "../../api/client";
+import { DishVisuals } from "../../components/DishVisuals";
+import { PreviewOptionToggle } from "../../components/PreviewOptionToggle";
 import { GameObjectIcon } from "../../components/ui/GameAssetIcon";
 import { PixelModal } from "../../components/ui/PixelModal";
 import type { components } from "../../api/generated/schema";
@@ -33,6 +34,8 @@ export function AskGusReviewPage() {
   const { draftId } = useParams<{ draftId: string }>();
   const copy = useCopy();
   const navigate = useNavigate();
+  const { state: createChoice } = useLocation();
+  const initialPreview = createChoice?.generatePreview === true;
   const queryClient = useQueryClient();
   const [busy, setBusy] = useState(false);
   const [preferenceBusy, setPreferenceBusy] = useState(false);
@@ -42,6 +45,7 @@ export function AskGusReviewPage() {
   // is restored from the latest FAILED attempt (refresh / failed round) and
   // cleared when a round starts without one.
   const [regenerationInstructions, setRegenerationInstructions] = useState("");
+  const [regenerationPreview, setRegenerationPreview] = useState(false);
 
   const query = useQuery({
     queryKey: ["draft", draftId],
@@ -100,6 +104,7 @@ export function AskGusReviewPage() {
       // in the controlled textarea would silently reuse it on the next
       // explicit full regeneration.
       setRegenerationInstructions("");
+      setRegenerationPreview(false);
       startedRoundDraftRef.current = null;
       restoredRoundRef.current = true;
     }
@@ -108,7 +113,7 @@ export function AskGusReviewPage() {
   function onRegenerate() {
     const instructions = regenerationInstructions.trim();
     startedRoundDraftRef.current = draftId ?? null;
-    generation.restart(instructions || undefined);
+    generation.restart(instructions || undefined, regenerationPreview);
     // This round owns its instruction from now on: do not re-restore an old
     // failed attempt's wording when the new round finishes.
     restoredRoundRef.current = true;
@@ -136,7 +141,10 @@ export function AskGusReviewPage() {
     // Keep the same checkpoint after a recoverable provider failure. The
     // explicit full-regenerate action below remains the restart=true path.
     startedRoundDraftRef.current = draftId ?? null;
-    generation.begin(instructions || undefined);
+    generation.begin(
+      instructions || undefined,
+      generation.generatePreview ?? initialPreview,
+    );
     restoredRoundRef.current = true;
   }
 
@@ -154,11 +162,11 @@ export function AskGusReviewPage() {
 
   /** Retry a failed round with the same wording (empty keeps old behavior). */
   function onRetry() {
-    if (generation.phase === "error") {
+    if (generation.phase === "error" || generation.phase === "cancelled") {
       retryCurrentRound();
       return;
     }
-    generation.begin();
+    generation.begin(undefined, initialPreview);
   }
 
   async function onArchive() {
@@ -233,8 +241,6 @@ export function AskGusReviewPage() {
   const running =
     draft.status === "GENERATING" || draft.status === "REGENERATING";
   const terminal = draft.status === "ARCHIVED" || draft.status === "DISCARDED";
-  const previewUrl = assetUrl(draft.visuals?.previewAssetId);
-  const iconUrl = assetUrl(draft.visuals?.icon16AssetId);
   const visualName = draft.presentation?.displayName ?? copy.draftTitle;
   const waitingForResult = !draft.presentation && !terminal;
 
@@ -272,6 +278,7 @@ export function AskGusReviewPage() {
         <GenerationProgress
           currentStage={generation.currentStage}
           succeededStages={generation.succeededStages}
+          skippedStages={generation.skippedStages}
           totalStages={generation.totalStages}
           preparingLabel={copy.preparingNewResult}
           onCancel={generation.cancel}
@@ -310,29 +317,13 @@ export function AskGusReviewPage() {
 
       <div className="gus-layout">
         <section className="gus-preview" aria-label={copy.previewResourceAria.replace("{name}", visualName)}>
-          <div className="gus-preview__main">
-            {previewUrl ? (
-              <DownloadableImage
-                src={previewUrl}
-                alt={copy.previewImageAlt.replace("{name}", visualName)}
-                downloadName={`${visualName}${copy.previewDownloadSuffix}`}
-                style={{ maxWidth: "100%", height: "auto", display: "block" }}
-              />
-            ) : (
-              <img src="/assets/ui/unknown-dish.png" alt={copy.waitingPreviewAlt} />
-            )}
-          </div>
-          {iconUrl && (
-            <div className="gus-preview__icon">
-              <img
-                src={iconUrl}
-                alt={copy.iconImageAlt.replace("{name}", visualName)}
-                width={64}
-                height={64}
-              />
-              <span>{copy.iconMeta16}</span>
-            </div>
-          )}
+          <DishVisuals
+            name={visualName}
+            originalId={draft.source.originalImageAssetId}
+            previewId={draft.visuals?.previewAssetId}
+            iconId={draft.visuals?.icon16AssetId}
+            frameClass="gus-preview__main"
+          />
         </section>
 
       <section className={`paper-panel gus-result-panel${waitingForResult ? " is-waiting" : ""}`}>
@@ -400,7 +391,7 @@ export function AskGusReviewPage() {
         <button
           className="btn btn-primary"
           type="button"
-          onClick={generation.begin}
+          onClick={onRetry}
           disabled={streaming || busy}
         >
           {draft.status === "FAILED" ? copy.retryGeneration : copy.startGeneration}
@@ -428,6 +419,11 @@ export function AskGusReviewPage() {
               {copy.regenerationInstructionsHint}
             </small>
           </div>
+          <PreviewOptionToggle
+            checked={regenerationPreview}
+            onChange={setRegenerationPreview}
+            disabled={busy || streaming}
+          />
           <div className="gus-actions__row">
             <button
               className="btn btn-primary"

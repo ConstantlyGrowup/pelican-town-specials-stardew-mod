@@ -40,8 +40,8 @@ class _ClosingStreamingResponse(StreamingResponse):
                 await aclose()
 
 
-class RegenerationInstructionsRequest(StrictModel):
-    """Optional body of the full-regeneration request (M13 Task 59).
+class StartGenerationRequest(StrictModel):
+    """Choose the optional preview for a new round of generation.
 
     ``regenerationInstructions`` is the user's free-text requirement for the
     next complete regeneration round. It is capped at 500 characters after
@@ -50,6 +50,7 @@ class RegenerationInstructionsRequest(StrictModel):
     historical clients' restart behavior unchanged.
     """
 
+    generate_preview: bool = False
     regeneration_instructions: str | None = Field(
         default=None,
         alias="regenerationInstructions",
@@ -72,37 +73,23 @@ class RegenerationInstructionsRequest(StrictModel):
         stripped = value.strip()
         return stripped or None
 
-    @classmethod
-    def instructions_of(
-        cls,
-        body: RegenerationInstructionsRequest | None,
-    ) -> str | None:
-        if body is None or body.regeneration_instructions is None:
-            return None
-        stripped = body.regeneration_instructions.strip()
-        return stripped or None
-
-
 @router.post("/drafts/{draft_id}/generate")
 def generate_draft(
     draft_id: UUID,
     request: Request,
     restart: bool = Query(default=False),
-    body: RegenerationInstructionsRequest | None = None,
+    body: StartGenerationRequest | None = None,
 ) -> StreamingResponse:
     """Start Ask Gus generation and stream NDJSON GenerationEvent lines.
 
-    The optional JSON body carries the user's regeneration instruction for an
-    explicit full regeneration (M13 Task 59); an absent or empty body keeps
-    the historical behavior. The instruction is trimmed, capped at 500
-    characters, and never written into the draft's original contextText.
+    Ask Gus previews are opt-in. The optional regeneration instruction is
+    trimmed, capped at 500 characters, and kept separate from contextText.
     """
     stream = _service(request).begin_generation(
         draft_id,
         restart=restart,
-        regeneration_instructions=RegenerationInstructionsRequest.instructions_of(
-            body
-        ),
+        generate_preview=body.generate_preview if body is not None else False,
+        regeneration_instructions=body.regeneration_instructions if body else None,
     )
     return _ClosingStreamingResponse(stream, media_type="application/x-ndjson")
 

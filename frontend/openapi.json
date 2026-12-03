@@ -801,7 +801,7 @@
     "/api/v1/drafts/{draft_id}/generate": {
       "post": {
         "summary": "Generate Draft",
-        "description": "Start Ask Gus generation and stream NDJSON GenerationEvent lines.\n\nThe optional JSON body carries the user's regeneration instruction for an\nexplicit full regeneration (M13 Task 59); an absent or empty body keeps\nthe historical behavior. The instruction is trimmed, capped at 500\ncharacters, and never written into the draft's original contextText.",
+        "description": "Start Ask Gus generation and stream NDJSON GenerationEvent lines.\n\nAsk Gus previews are opt-in. The optional regeneration instruction is\ntrimmed, capped at 500 characters, and kept separate from contextText.",
         "operationId": "generate_draft_api_v1_drafts__draft_id__generate_post",
         "parameters": [
           {
@@ -831,7 +831,7 @@
               "schema": {
                 "anyOf": [
                   {
-                    "$ref": "#/components/schemas/RegenerationInstructionsRequest"
+                    "$ref": "#/components/schemas/StartGenerationRequest"
                   },
                   {
                     "type": "null"
@@ -2094,12 +2094,6 @@
             "minLength": 1,
             "title": "Displayname"
           },
-          "internalName": {
-            "type": "string",
-            "maxLength": 48,
-            "minLength": 3,
-            "title": "Internalname"
-          },
           "categoryLabel": {
             "type": "string",
             "maxLength": 40,
@@ -2120,6 +2114,48 @@
             "maxItems": 12,
             "title": "Tags"
           },
+          "originalImageAssetId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Originalimageassetid"
+          },
+          "previewAssetId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previewassetid"
+          },
+          "icon16AssetId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Icon16Assetid"
+          },
+          "internalName": {
+            "type": "string",
+            "maxLength": 48,
+            "minLength": 3,
+            "title": "Internalname"
+          },
           "gameplay": {
             "$ref": "#/components/schemas/GameplaySpec"
           },
@@ -2133,9 +2169,9 @@
           "dishId",
           "archivedAt",
           "displayName",
-          "internalName",
           "categoryLabel",
           "description",
+          "internalName",
           "gameplay",
           "visuals"
         ],
@@ -2177,6 +2213,42 @@
             "type": "array",
             "maxItems": 12,
             "title": "Tags"
+          },
+          "originalImageAssetId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Originalimageassetid"
+          },
+          "previewAssetId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previewassetid"
+          },
+          "icon16AssetId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Icon16Assetid"
           }
         },
         "additionalProperties": false,
@@ -3062,6 +3134,10 @@
             "minimum": 1.0,
             "title": "Totalstages",
             "default": 1
+          },
+          "generatePreview": {
+            "type": "boolean",
+            "title": "Generatepreview"
           },
           "startedAt": {
             "type": "string",
@@ -3990,26 +4066,6 @@
         ],
         "title": "RecoverySpec"
       },
-      "RegenerationInstructionsRequest": {
-        "properties": {
-          "regenerationInstructions": {
-            "anyOf": [
-              {
-                "type": "string",
-                "maxLength": 500
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Regenerationinstructions"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "title": "RegenerationInstructionsRequest",
-        "description": "Optional body of the full-regeneration request (M13 Task 59).\n\n``regenerationInstructions`` is the user's free-text requirement for the\nnext complete regeneration round. It is capped at 500 characters after\ntrimming and never replaces the draft's original ``contextText``; an\nempty body (or one with only whitespace) means \"no instruction\", keeping\nhistorical clients' restart behavior unchanged."
-      },
       "SemanticIngredient": {
         "properties": {
           "name": {
@@ -4151,6 +4207,31 @@
           "SKIPPED"
         ],
         "title": "StageStatus"
+      },
+      "StartGenerationRequest": {
+        "properties": {
+          "generatePreview": {
+            "type": "boolean",
+            "title": "Generatepreview",
+            "default": false
+          },
+          "regenerationInstructions": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Regenerationinstructions"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "StartGenerationRequest",
+        "description": "Choose the optional preview for a new round of generation.\n\n``regenerationInstructions`` is the user's free-text requirement for the\nnext complete regeneration round. It is capped at 500 characters after\ntrimming and never replaces the draft's original ``contextText``; an\nempty body (or one with only whitespace) means \"no instruction\", keeping\nhistorical clients' restart behavior unchanged."
       },
       "TrialPreferenceUpdate": {
         "properties": {

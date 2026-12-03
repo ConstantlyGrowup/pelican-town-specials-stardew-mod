@@ -637,6 +637,7 @@ async def test_trial_success_commits_once_for_each_generation_mode(
         draftId=draft.draft_id,
         kind=kind,
         requestId=uuid4(),
+        generate_preview=mode is DraftMode.ASK_GUS,
     )
 
     events = [event async for event in orchestrator.run(command)]
@@ -674,6 +675,12 @@ async def test_trial_success_commits_once_for_each_generation_mode(
             GenerationAttemptKind.BLUEPRINT_PREVIEW,
             DraftStatus.STALE_PREVIEW,
         ),
+        (
+            DraftMode.BLUEPRINT,
+            DraftStatus.REVIEWABLE,
+            GenerationAttemptKind.BLUEPRINT_PREVIEW,
+            DraftStatus.REVIEWABLE,
+        ),
     ],
 )
 async def test_trial_accounting_failure_after_promotion_rolls_back_draft(
@@ -698,6 +705,25 @@ async def test_trial_accounting_failure_after_promotion_rolls_back_draft(
             )
         }
     )
+    preview_only = mode is DraftMode.BLUEPRINT and status is DraftStatus.REVIEWABLE
+    if preview_only:
+        icon = orchestrator.assets.put(
+            _png_bytes(size=16, color="navy"),
+            AssetMetadata(
+                kind=AssetKind.ICON_16, media_type=MediaType.PNG,
+                file_extension=".png", width=16, height=16,
+            ),
+        )
+        assert draft.visuals is not None
+        draft = draft.model_copy(
+            update={"visuals": draft.visuals.model_copy(
+                update={
+                    "preview_asset_id": None,
+                    "icon_source_asset_id": icon.asset_id,
+                    "icon_16_asset_id": icon.asset_id,
+                }
+            )},
+        )
     draft = orchestrator.drafts.save(draft, expected_revision=None)
     original_content = draft.model_dump(
         include={"analysis", "presentation", "gameplay", "visuals", "provenance"}
@@ -706,6 +732,7 @@ async def test_trial_accounting_failure_after_promotion_rolls_back_draft(
         draftId=draft.draft_id,
         kind=kind,
         requestId=uuid4(),
+        generate_preview=mode is DraftMode.ASK_GUS or preview_only,
     )
 
     events = [event async for event in orchestrator.run(command)]
@@ -725,6 +752,8 @@ async def test_trial_accounting_failure_after_promotion_rolls_back_draft(
     assert restored.last_error is not None
     assert restored.last_error.code == "PTS_TRIAL_SERVICE_UNAVAILABLE"
     assert "trial-state.json" not in restored.last_error.message
+    if preview_only:
+        original_content["visuals"]["source_revision"] = restored.revision
     assert restored.model_dump(
         include={"analysis", "presentation", "gameplay", "visuals", "provenance"}
     ) == original_content

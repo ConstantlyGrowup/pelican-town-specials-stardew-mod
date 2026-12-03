@@ -18,7 +18,7 @@ from pelican_town_specials.catalog.gameplay_rules import (
     validate_gameplay,
 )
 from pelican_town_specials.catalog.repository import VanillaCatalog
-from pelican_town_specials.domain.archive import ArchivedDish
+from pelican_town_specials.domain.archive import ArchivedDish, ArchiveSource
 from pelican_town_specials.domain.assets import AssetKind, MediaType, SourceInput
 from pelican_town_specials.domain.common import (
     DraftMode,
@@ -52,11 +52,8 @@ from pelican_town_specials.domain.validation import (
     validate_draft,
 )
 from pelican_town_specials.generation.attempt_registry import AttemptRegistry
-from pelican_town_specials.images.local_preview_compositor import (
+from pelican_town_specials.images.icon_pipeline import (
     ICON_SIZE,
-    PREVIEW_HEIGHT,
-    PREVIEW_WIDTH,
-    compose_local_blueprint_preview,
     validate_exact_icon_16,
 )
 from pelican_town_specials.persistence.asset_store import (
@@ -109,10 +106,8 @@ _PATCH_USER_ASSIGNED_GAMEPLAY = frozenset(
 _TERMINAL_OR_FAILED = frozenset(
     {DraftStatus.ARCHIVED, DraftStatus.DISCARDED, DraftStatus.FAILED}
 )
-_LOCAL_VISUALS_PROMPT_VERSION = "local-pixel-studio-v1"
-_LOCAL_VISUALS_BRIEF = (
-    "User-drawn 16x16 pixel icon with a locally composed parchment preview card."
-)
+_LOCAL_VISUALS_PROMPT_VERSION = "local-pixel-icon-only-v2"
+_LOCAL_VISUALS_BRIEF = "User-drawn 16x16 pixel icon."
 _LOCAL_VISUALS_BLOCKED_STATUSES = frozenset(
     {
         DraftStatus.GENERATING,
@@ -122,7 +117,6 @@ _LOCAL_VISUALS_BLOCKED_STATUSES = frozenset(
     }
 )
 _LOCAL_VISUALS_AUTHORITY = {
-    "visuals.preview_asset_id": FieldAuthority.USER_ASSIGNED,
     "visuals.icon_source_asset_id": FieldAuthority.USER_ASSIGNED,
     "visuals.icon_16_asset_id": FieldAuthority.USER_ASSIGNED,
     "visuals.source_revision": FieldAuthority.SYSTEM_GENERATED,
@@ -802,7 +796,7 @@ class DraftService:
             return existing
 
         draft = self.get_draft(draft_id)
-        if draft.status is not DraftStatus.REVIEWABLE:
+        if draft.status is not DraftStatus.REVIEWABLE or draft.active_attempt_id is not None:
             raise self._illegal_transition_error(draft)
         self._validate_archive_eligibility(draft)
         assert draft.presentation is not None
@@ -820,6 +814,10 @@ class DraftService:
             content_hash=self._content_hash(draft),
             internal_provenance=draft.provenance,
             source_draft_id=draft_id,
+            source=ArchiveSource(
+                original_image_asset_id=draft.source.original_image_asset_id,
+                language=draft.source.language,
+            ),
         )
         try:
             archive = self._archives.add_immutable(
@@ -847,7 +845,7 @@ class DraftService:
         draft_id: UUID,
         request: BlueprintLocalVisualsRequest,
     ) -> DraftRecord:
-        """Make a blueprint reviewable with a user-drawn icon and a local preview.
+        """Make a blueprint reviewable with its user-drawn pixel icon.
 
         Runs fully offline: no generation slot, no trial or provider access and
         no outbound request. The draft must hold complete presentation and
@@ -880,15 +878,6 @@ class DraftService:
         icon_bytes = validate_exact_icon_16(
             _decode_icon_base64(request.icon_16_png_base64)
         )
-        cover_bytes = self._read_asset_bytes(draft.source.original_image_asset_id)
-        preview_bytes = compose_local_blueprint_preview(
-            cover_bytes,
-            icon_bytes,
-            draft.presentation,
-            draft.gameplay,
-            request.language,
-        )
-
         next_revision = draft.revision + 1
         icon_ref = self._assets.put(
             icon_bytes,
@@ -901,21 +890,10 @@ class DraftService:
                 sourceRevision=next_revision,
             ),
         )
-        preview_ref = self._assets.put(
-            preview_bytes,
-            AssetMetadata(
-                kind=AssetKind.PREVIEW,
-                mediaType=MediaType.PNG,
-                fileExtension=".png",
-                width=PREVIEW_WIDTH,
-                height=PREVIEW_HEIGHT,
-                sourceRevision=next_revision,
-            ),
-        )
         visuals = VisualSpec(
             visualBrief=_LOCAL_VISUALS_BRIEF,
             generatedArtAssetId=None,
-            previewAssetId=preview_ref.asset_id,
+            previewAssetId=None,
             iconSourceAssetId=icon_ref.asset_id,
             icon16AssetId=icon_ref.asset_id,
             sourceRevision=next_revision,
@@ -927,7 +905,11 @@ class DraftService:
                 "image_model": None,
                 "cache_eligibility": False,
                 "authority_by_field": {
-                    **draft.provenance.authority_by_field,
+                    **{
+                        field: authority
+                        for field, authority in draft.provenance.authority_by_field.items()
+                        if field != "visuals.preview_asset_id"
+                    },
                     **_LOCAL_VISUALS_AUTHORITY,
                 },
                 "prompt_versions": {
@@ -994,21 +976,37 @@ class DraftService:
         )
         return self._drafts.save(record, expected_revision=None)
 
-    def _clone_cover(self, archive: ArchivedDish) -> tuple[UUID, Language]:
-        language = Language.ZH_CN
+    def _archive_source(self, archive: ArchivedDish) -> ArchiveSource | None:
+        if archive.source is not None:
+            return archive.source
         try:
-            source_draft = self._drafts.get(archive.source_draft_id)
+            source = self._drafts.get(archive.source_draft_id).source
         except (FileNotFoundError, OSError, ValueError):
-            source_draft = None
-        if source_draft is not None:
-            language = source_draft.source.language
-            original_id = source_draft.source.original_image_asset_id
+            return None
+        return ArchiveSource(
+            original_image_asset_id=source.original_image_asset_id,
+            language=source.language,
+        )
+
+    def find_archived_source(self, archive: ArchivedDish) -> ArchiveSource | None:
+        source = self._archive_source(archive)
+        if source is None:
+            return None
+        try:
+            ref = self._assets.stat(source.original_image_asset_id)
+        except (AssetNotFoundError, OSError, ValueError):
+            return None
+        return source if ref.kind is AssetKind.ORIGINAL_IMAGE else None
+
+    def _clone_cover(self, archive: ArchivedDish) -> tuple[UUID, Language]:
+        source = self._archive_source(archive)
+        if source is not None:
             try:
-                ref = self._assets.stat(original_id)
-            except (AssetNotFoundError, ValueError):
+                ref = self._assets.stat(source.original_image_asset_id)
+            except (AssetNotFoundError, OSError, ValueError):
                 ref = None
             if ref is not None and ref.kind is AssetKind.ORIGINAL_IMAGE:
-                return original_id, language
+                return source.original_image_asset_id, source.language
 
         preview_id = archive.visuals.preview_asset_id
         if preview_id is None:
@@ -1031,16 +1029,7 @@ class DraftService:
                 height=preview_ref.height,
             ),
         )
-        return cover_ref.asset_id, language
-
-    def _read_asset_bytes(self, asset_id: UUID) -> bytes:
-        try:
-            with self._assets.open(asset_id) as handle:
-                return handle.read()
-        except AssetNotFoundError as exc:
-            raise self._source_image_missing_error() from exc
-        except (OSError, ValueError) as exc:
-            raise self._asset_unavailable_error() from exc
+        return cover_ref.asset_id, source.language if source is not None else Language.ZH_CN
 
     def _validate_gameplay_for(self, draft: DraftRecord) -> ValidationReport:
         assert draft.gameplay is not None
@@ -1120,6 +1109,8 @@ class DraftService:
             referenced.update(self._draft_asset_ids(other))
         for archive in self._archives.list_active():
             referenced.update(self._visual_asset_ids(archive.visuals))
+            if archive.source is not None:
+                referenced.add(archive.source.original_image_asset_id)
         # A failed generation retains its checkpoint assets until the existing
         # orphan-GC policy reclaims them.  Include checkpoints from other
         # drafts so deduplicated icons are never removed while still eligible
@@ -1151,7 +1142,8 @@ class DraftService:
             raise self._archive_validation_error(
                 "visuals.sourceRevision must match the draft revision"
             )
-        self._require_visual_asset(draft, "preview_asset_id", AssetKind.PREVIEW)
+        if draft.visuals.preview_asset_id is not None:
+            self._require_visual_asset(draft, "preview_asset_id", AssetKind.PREVIEW)
         self._require_visual_asset(draft, "icon_16_asset_id", AssetKind.ICON_16)
 
         draft_report = validate_draft(draft)

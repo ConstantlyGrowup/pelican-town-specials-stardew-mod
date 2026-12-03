@@ -20,7 +20,9 @@ from pelican_town_specials.api.app import create_app
 from pelican_town_specials.api.security import SecurityConfig, SecurityState
 from pelican_town_specials.application.trial import TrialAccessService
 from pelican_town_specials.catalog.repository import VanillaCatalog
-from pelican_town_specials.persistence.repositories import ArchiveRepository
+from pelican_town_specials.domain.assets import AssetKind, MediaType
+from pelican_town_specials.persistence.asset_store import AssetMetadata, FileAssetStore
+from pelican_town_specials.persistence.repositories import DraftRepository
 from pelican_town_specials.persistence.secret_store import WindowsEnvironmentSecretStore
 from pelican_town_specials.persistence.workspace import WorkspacePaths
 
@@ -230,19 +232,21 @@ def test_zero_token_blueprint_runs_to_exported_mod_without_any_key_or_trial(
         assert body["revision"] == patched.json()["revision"] + 1
         visuals = body["visuals"]
         assert visuals["sourceRevision"] == body["revision"]
-        assert visuals["promptVersion"] == "local-pixel-studio-v1"
+        assert visuals["promptVersion"] == "local-pixel-icon-only-v2"
         assert visuals["icon16AssetId"] == visuals["iconSourceAssetId"]
-        assert visuals["previewAssetId"] is not None
+        assert visuals["previewAssetId"] is None
         assert body["provenance"]["generationSource"] == "USER_AUTHORED"
         assert body["provenance"]["imageModel"] is None
         assert body["provenance"]["cacheEligibility"] is False
+        assert len(list(studio.workspace.assets_dir.rglob("*.png"))) == 2
 
-        preview = studio.client.get(
-            f"/api/v1/assets/{visuals['previewAssetId']}", headers=studio.headers
+        icon = studio.client.get(
+            f"/api/v1/assets/{visuals['icon16AssetId']}", headers=studio.headers
         )
-        assert preview.status_code == 200
-        with Image.open(io.BytesIO(preview.content)) as image:
-            assert image.size == (960, 720)
+        assert icon.status_code == 200
+        with Image.open(io.BytesIO(icon.content)) as image:
+            assert image.size == (16, 16)
+            assert image.mode == "RGBA"
 
         archived = _archive(studio, body["draftId"], "zero-token-archive")
         assert archived.status_code == 201, archived.text
@@ -399,9 +403,27 @@ def test_local_visuals_requires_saved_fields_and_current_revision(studio: Studio
     assert stale.status_code == 409
 
 
-def _archived_dish(studio: Studio) -> tuple[str, dict[str, Any]]:
+def _archived_dish(
+    studio: Studio, *, with_preview: bool = False
+) -> tuple[str, dict[str, Any]]:
     patched = _patch(studio, _create_blueprint(studio)).json()
     applied = _local_visuals(studio, patched).json()
+    if with_preview:
+        asset = FileAssetStore(studio.workspace).put(
+            _png((48, 48), (230, 200, 150, 255)),
+            AssetMetadata(
+                kind=AssetKind.PREVIEW, media_type=MediaType.PNG,
+                file_extension=".png", width=48, height=48,
+            ),
+        )
+        drafts = DraftRepository(studio.workspace)
+        draft = drafts.get(UUID(applied["draftId"]))
+        assert draft.visuals is not None
+        updated = draft.model_copy(
+            update={"visuals": draft.visuals.model_copy(update={"preview_asset_id": asset.asset_id})}
+        )
+        drafts.control_write(updated, expected_revision=draft.revision, expected_attempt_id=None)
+        applied["visuals"]["previewAssetId"] = str(asset.asset_id)
     archived = _archive(studio, applied["draftId"], f"clone-src-{applied['draftId']}")
     assert archived.status_code == 201, archived.text
     return archived.json()["dishId"], applied
@@ -458,20 +480,29 @@ def test_clone_blueprint_creates_independent_reviewable_draft(studio: Studio) ->
     assert detail.json()["displayName"] == "桂花乌龙奶茶"
     for asset_id in (
         source_draft["visuals"]["icon16AssetId"],
-        source_draft["visuals"]["previewAssetId"],
+        source_draft["source"]["originalImageAssetId"],
     ):
         asset = studio.client.get(f"/api/v1/assets/{asset_id}", headers=studio.headers)
         assert asset.status_code == 200
 
 
-def test_clone_falls_back_to_preview_when_original_photo_is_gone(studio: Studio) -> None:
+def test_two_image_archive_keeps_original_photo_after_source_draft_is_gone(studio: Studio) -> None:
     dish_id, source_draft = _archived_dish(studio)
-    archive = ArchiveRepository(studio.workspace).get(UUID(dish_id))
-    # Simulate a missing source draft (e.g. a record lost before an upgrade).
-    draft_dir = studio.workspace.drafts_dir / source_draft["draftId"]
-    for path in sorted(draft_dir.rglob("*"), reverse=True):
-        path.unlink() if path.is_file() else path.rmdir()
-    draft_dir.rmdir()
+    DraftRepository(studio.workspace).delete(UUID(source_draft["draftId"]))
+    original_id = source_draft["source"]["originalImageAssetId"]
+
+    cloned = studio.client.post(
+        f"/api/v1/cookbook/{dish_id}/clone-blueprint", headers=studio.mutation
+    )
+    detail = studio.client.get(f"/api/v1/cookbook/{dish_id}", headers=studio.headers)
+    assert detail.json()["originalImageAssetId"] == original_id
+    assert cloned.status_code == 201, cloned.text
+    assert cloned.json()["source"]["originalImageAssetId"] == original_id
+
+
+def test_clone_falls_back_to_preview_when_original_photo_is_gone(studio: Studio) -> None:
+    dish_id, source_draft = _archived_dish(studio, with_preview=True)
+    FileAssetStore(studio.workspace).delete(UUID(source_draft["source"]["originalImageAssetId"]))
 
     cloned = studio.client.post(
         f"/api/v1/cookbook/{dish_id}/clone-blueprint", headers=studio.mutation
@@ -482,7 +513,7 @@ def test_clone_falls_back_to_preview_when_original_photo_is_gone(studio: Studio)
     assert cover_id != source_draft["source"]["originalImageAssetId"]
     cover = studio.client.get(f"/api/v1/assets/{cover_id}", headers=studio.headers)
     preview = studio.client.get(
-        f"/api/v1/assets/{archive.visuals.preview_asset_id}", headers=studio.headers
+        f"/api/v1/assets/{source_draft['visuals']['previewAssetId']}", headers=studio.headers
     )
     assert cover.content == preview.content
 

@@ -355,10 +355,8 @@ export interface paths {
          * Generate Draft
          * @description Start Ask Gus generation and stream NDJSON GenerationEvent lines.
          *
-         *     The optional JSON body carries the user's regeneration instruction for an
-         *     explicit full regeneration (M13 Task 59); an absent or empty body keeps
-         *     the historical behavior. The instruction is trimmed, capped at 500
-         *     characters, and never written into the draft's original contextText.
+         *     Ask Gus previews are opt-in. The optional regeneration instruction is
+         *     trimmed, capped at 500 characters, and kept separate from contextText.
          */
         post: operations["generate_draft_api_v1_drafts__draft_id__generate_post"];
         delete?: never;
@@ -909,14 +907,20 @@ export interface components {
             archivedAt: string;
             /** Displayname */
             displayName: string;
-            /** Internalname */
-            internalName: string;
             /** Categorylabel */
             categoryLabel: string;
             /** Description */
             description: string;
             /** Tags */
             tags?: string[];
+            /** Originalimageassetid */
+            originalImageAssetId?: string | null;
+            /** Previewassetid */
+            previewAssetId?: string | null;
+            /** Icon16Assetid */
+            icon16AssetId?: string | null;
+            /** Internalname */
+            internalName: string;
             gameplay: components["schemas"]["GameplaySpec"];
             visuals: components["schemas"]["CookbookVisuals"];
         };
@@ -937,6 +941,12 @@ export interface components {
             description: string;
             /** Tags */
             tags?: string[];
+            /** Originalimageassetid */
+            originalImageAssetId?: string | null;
+            /** Previewassetid */
+            previewAssetId?: string | null;
+            /** Icon16Assetid */
+            icon16AssetId?: string | null;
         };
         /** CookbookVisuals */
         CookbookVisuals: {
@@ -1244,6 +1254,8 @@ export interface components {
              * @default 1
              */
             totalStages: number;
+            /** Generatepreview */
+            generatePreview?: boolean;
             /**
              * Startedat
              * Format: date-time
@@ -1613,20 +1625,6 @@ export interface components {
              */
             calculationVersion: string;
         };
-        /**
-         * RegenerationInstructionsRequest
-         * @description Optional body of the full-regeneration request (M13 Task 59).
-         *
-         *     ``regenerationInstructions`` is the user's free-text requirement for the
-         *     next complete regeneration round. It is capped at 500 characters after
-         *     trimming and never replaces the draft's original ``contextText``; an
-         *     empty body (or one with only whitespace) means "no instruction", keeping
-         *     historical clients' restart behavior unchanged.
-         */
-        RegenerationInstructionsRequest: {
-            /** Regenerationinstructions */
-            regenerationInstructions?: string | null;
-        };
         /** SemanticIngredient */
         SemanticIngredient: {
             /** Name */
@@ -1666,6 +1664,25 @@ export interface components {
          * @enum {string}
          */
         StageStatus: "PENDING" | "RUNNING" | "SUCCEEDED" | "FAILED" | "CANCELLED" | "SKIPPED";
+        /**
+         * StartGenerationRequest
+         * @description Choose the optional preview for a new round of generation.
+         *
+         *     ``regenerationInstructions`` is the user's free-text requirement for the
+         *     next complete regeneration round. It is capped at 500 characters after
+         *     trimming and never replaces the draft's original ``contextText``; an
+         *     empty body (or one with only whitespace) means "no instruction", keeping
+         *     historical clients' restart behavior unchanged.
+         */
+        StartGenerationRequest: {
+            /**
+             * Generatepreview
+             * @default false
+             */
+            generatePreview: boolean;
+            /** Regenerationinstructions */
+            regenerationInstructions?: string | null;
+        };
         /** TrialPreferenceUpdate */
         TrialPreferenceUpdate: {
             mode: components["schemas"]["TrialProviderPreference"];
@@ -2445,7 +2462,7 @@ export interface operations {
         };
         requestBody?: {
             content: {
-                "application/json": components["schemas"]["RegenerationInstructionsRequest"] | null;
+                "application/json": components["schemas"]["StartGenerationRequest"] | null;
             };
         };
         responses: {
