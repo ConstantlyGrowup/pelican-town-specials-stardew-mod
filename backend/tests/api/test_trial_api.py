@@ -21,6 +21,7 @@ from pelican_town_specials.application.trial import (
     TRIAL_GENERATION_LIMIT,
     TrialStatus,
 )
+from pelican_town_specials.persistence.secret_store import ProviderChannel
 
 _SENTINEL_KEY = "sk-test-trial"
 
@@ -115,7 +116,8 @@ def test_put_provider_settings_exits_trial() -> None:
         "/api/v1/settings/provider",
         json={
             "providerKind": "OPENAI_COMPATIBLE",
-            "baseUrl": "https://example.test/v1",
+            "chatBaseUrl": "https://example.test/v1",
+            "imageBaseUrl": "https://example.test/v1",
             "visionModel": "vision-model",
             "textModel": "text-model",
             "imageModel": "image-model",
@@ -134,22 +136,22 @@ def test_put_provider_key_exits_trial() -> None:
     app, _, secret_store, trial = _app(trial_service=FakeTrialService())
 
     response = TestClient(app).put(
-        "/api/v1/settings/provider/key",
+        "/api/v1/settings/provider/keys/image",
         json={"apiKey": _SENTINEL_KEY},
     )
 
     assert response.status_code == 200
-    assert secret_store.api_key is not None
+    assert secret_store.get_channel_api_key(ProviderChannel.IMAGE) is not None
     assert trial.disable_calls == 1
     assert _SENTINEL_KEY not in response.text
 
 
 def test_delete_provider_key_does_not_exit_trial() -> None:
     secret_store = FakeSecretStore()
-    secret_store.set_api_key(SecretStr(_SENTINEL_KEY))
+    secret_store.set_channel_api_key(ProviderChannel.CHAT, SecretStr(_SENTINEL_KEY))
     app, _, _, trial = _app(secret_store=secret_store, trial_service=FakeTrialService())
 
-    response = TestClient(app).delete("/api/v1/settings/provider/key")
+    response = TestClient(app).delete("/api/v1/settings/provider/keys/chat")
 
     assert response.status_code == 200
     assert trial.disable_calls == 0
@@ -198,7 +200,8 @@ def test_enable_then_save_personal_settings_exits_and_preserves_claims(
         "/api/v1/settings/provider",
         json={
             "providerKind": "OPENAI_COMPATIBLE",
-            "baseUrl": "https://example.test/v1",
+            "chatBaseUrl": "https://example.test/v1",
+            "imageBaseUrl": "https://example.test/v1",
             "visionModel": "vision-model",
             "textModel": "text-model",
             "imageModel": "image-model",
@@ -232,7 +235,11 @@ def test_missing_key_marks_trial_unavailable_without_crash(
     client = auth_client.client
     mutation = auth_client.mutation_headers
     # Force the injected service's key provider to simulate a missing resource.
-    monkeypatch.setattr(services.trial_service, "_key_provider", lambda: None)
+    monkeypatch.setattr(
+        services.trial_service,
+        "_key_provider",
+        lambda channel: _SENTINEL_KEY if channel is ProviderChannel.CHAT else None,
+    )
 
     status_response = client.get(
         "/api/v1/settings/provider/trial",

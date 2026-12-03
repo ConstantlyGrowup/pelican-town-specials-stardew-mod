@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState, type KeyboardEvent } from "react";
 import { useForm, useFormState } from "react-hook-form";
 import { apiClient } from "../../api/client";
-import type { components } from "../../api/generated/schema";
+import type { components, paths } from "../../api/generated/schema";
 import { useCopy, useLocale, useSetLocale } from "../../i18n/locale";
 import type { Language } from "../../i18n/copy";
 import {
@@ -13,7 +13,10 @@ import {
 } from "./providerForm";
 
 type ProviderKeyStatus = components["schemas"]["ProviderKeyStatus"];
+type ProviderChannel =
+  paths["/api/v1/settings/provider/keys/{channel}"]["put"]["parameters"]["path"]["channel"];
 type TrialStatus = components["schemas"]["TrialStatus"];
+const PROVIDER_SETTINGS_QUERY = ["provider-settings"] as const;
 
 // Transient status/error messages store a catalog key so a live message
 // re-localizes when the user switches the UI language (M7-T25-I18N-001).
@@ -40,9 +43,17 @@ export function SettingsPage() {
   ];
   const [saveMessage, setSaveMessage] = useState<SettingsMessageKey | null>(null);
   const [loadError, setLoadError] = useState<SettingsMessageKey | null>(null);
-  const keyInputRef = useRef<HTMLInputElement>(null);
-  const [keyStatus, setKeyStatus] = useState<ProviderKeyStatus | null>(null);
-  const [keyMessage, setKeyMessage] = useState<SettingsMessageKey | null>(null);
+  const chatKeyInput = useRef<HTMLInputElement>(null);
+  const imageKeyInput = useRef<HTMLInputElement>(null);
+  const keyInputs = { chat: chatKeyInput, image: imageKeyInput };
+  const [updatedKeyStatus, setUpdatedKeyStatus] = useState<
+    Partial<Record<ProviderChannel, boolean>>
+  >({});
+  const [keyMessages, setKeyMessages] = useState<
+    Partial<Record<ProviderChannel, SettingsMessageKey>>
+  >({});
+  const [keyBusy, setKeyBusy] = useState(false);
+  const [reuseSavedChatKey, setReuseSavedChatKey] = useState(false);
   // `null` means "still loading or the trial status endpoint failed"; the
   // panel simply stays quiet so a transient network failure never crashes the
   // Settings page or masks the personal provider form.
@@ -52,7 +63,8 @@ export function SettingsPage() {
 
   const form = useForm<ProviderSettingsValues>({
     defaultValues: {
-      baseUrl: "",
+      chatBaseUrl: "",
+      imageBaseUrl: "",
       visionModel: "",
       textModel: "",
       imageModel: "",
@@ -61,11 +73,13 @@ export function SettingsPage() {
       maxAutomaticRetries: 2,
     },
   });
-  const { register, handleSubmit, reset, setError, clearErrors } = form;
+  const { register, handleSubmit, reset, setError, clearErrors, getValues, setValue } =
+    form;
   const formState = useFormState({ control: form.control });
 
-  useQuery({
-    queryKey: ["provider-settings"],
+  const { data: providerSettings } = useQuery({
+    queryKey: PROVIDER_SETTINGS_QUERY,
+    refetchOnWindowFocus: false,
     queryFn: async () => {
       const { data, error } = await apiClient.GET("/api/v1/settings/provider");
       if (error || !data) {
@@ -74,13 +88,19 @@ export function SettingsPage() {
       }
       setLoadError(null);
       reset(fromView(data));
-      setKeyStatus({
-        apiKeyConfigured: data.apiKeyConfigured,
-        apiKeySource: data.apiKeySource,
-      });
       return data;
     },
   });
+  const chatKeyConfigured = updatedKeyStatus.chat ?? providerSettings?.chatApiKeyConfigured ?? false;
+  const imageKeyConfigured = updatedKeyStatus.image ?? providerSettings?.imageApiKeyConfigured ?? false;
+  const personalConfigured =
+    chatKeyConfigured &&
+    imageKeyConfigured &&
+    Boolean(
+      providerSettings?.visionModel.trim() &&
+      providerSettings.textModel.trim() &&
+      providerSettings.imageModel.trim(),
+    );
 
   useQuery({
     queryKey: ["trial-status"],
@@ -169,48 +189,136 @@ export function SettingsPage() {
       return;
     }
     clearErrors();
-    const { error } = await apiClient.PUT("/api/v1/settings/provider", {
+    const { data, error } = await apiClient.PUT("/api/v1/settings/provider", {
       body: toUpdate(parsed.data),
     });
-    if (error) {
+    if (error || !data) {
       setSaveMessage("saveFailed");
       return;
     }
+    reset(fromView(data));
+    queryClient.setQueryData(PROVIDER_SETTINGS_QUERY, data);
+    setUpdatedKeyStatus({});
     setSaveMessage("settingsSaved");
-    await queryClient.invalidateQueries({ queryKey: ["provider-settings"] });
     // Saving personal provider params auto-exits trial mode (T30-TRIAL-004).
     await queryClient.invalidateQueries({ queryKey: ["trial-status"] });
   }
 
-  async function onSaveKey() {
-    const keyValue = keyInputRef.current?.value ?? "";
-    if (!keyValue) {
-      return;
+  function onReuseChatSettings() {
+    setValue("imageBaseUrl", getValues("chatBaseUrl"), { shouldDirty: true });
+    clearErrors("imageBaseUrl");
+    const typedKey = chatKeyInput.current?.value.trim() ?? "";
+    const useStoredKey = !typedKey && chatKeyConfigured;
+    if (imageKeyInput.current && (typedKey || useStoredKey)) {
+      imageKeyInput.current.value = typedKey;
     }
-    const { data, error } = await apiClient.PUT("/api/v1/settings/provider/key", {
-      body: { apiKey: keyValue },
-    });
-    if (error || !data) {
-      setKeyMessage("saveFailed");
-      return;
-    }
-    setKeyStatus(data);
-    if (keyInputRef.current) {
-      keyInputRef.current.value = "";
-    }
-    setKeyMessage("settingsSaved");
-    // Saving a personal API key also auto-exits trial mode (T30-TRIAL-004).
-    await queryClient.invalidateQueries({ queryKey: ["trial-status"] });
+    setReuseSavedChatKey(useStoredKey);
+    setKeyMessages((previous) => ({ ...previous, image: undefined }));
   }
 
-  async function onDeleteKey() {
-    const { data, error } = await apiClient.DELETE("/api/v1/settings/provider/key");
-    if (error || !data) {
-      setKeyMessage("deleteFailed");
+  function updateKeyStatus(channel: ProviderChannel, status: ProviderKeyStatus) {
+    setUpdatedKeyStatus((previous) => ({ ...previous, [channel]: status.apiKeyConfigured }));
+    setKeyMessages((previous) => ({ ...previous, [channel]: "settingsSaved" }));
+  }
+
+  async function onSaveKey(channel: ProviderChannel) {
+    const input = keyInputs[channel].current;
+    const keyValue = input?.value ?? "";
+    const copyStoredKey = channel === "image" && reuseSavedChatKey && !keyValue;
+    if (keyBusy || (!keyValue.trim() && !copyStoredKey)) {
       return;
     }
-    setKeyStatus(data);
-    setKeyMessage("settingsSaved");
+    setKeyBusy(true);
+    try {
+      const { data, error } = copyStoredKey
+        ? await apiClient.POST("/api/v1/settings/provider/keys/image/reuse-chat")
+        : await apiClient.PUT("/api/v1/settings/provider/keys/{channel}", {
+            params: { path: { channel } },
+            body: { apiKey: keyValue },
+          });
+      if (error || !data) {
+        setKeyMessages((previous) => ({ ...previous, [channel]: "saveFailed" }));
+        return;
+      }
+      updateKeyStatus(channel, data);
+      if (input && input.value === keyValue) {
+        input.value = "";
+      }
+      if (channel === "image") {
+        setReuseSavedChatKey(false);
+      }
+      await queryClient.invalidateQueries({ queryKey: ["trial-status"] });
+    } catch {
+      setKeyMessages((previous) => ({ ...previous, [channel]: "saveFailed" }));
+    } finally {
+      setKeyBusy(false);
+    }
+  }
+
+  async function onDeleteKey(channel: ProviderChannel) {
+    setKeyBusy(true);
+    try {
+      const { data, error } = await apiClient.DELETE("/api/v1/settings/provider/keys/{channel}", {
+        params: { path: { channel } },
+      });
+      if (error || !data) {
+        setKeyMessages((previous) => ({ ...previous, [channel]: "deleteFailed" }));
+        return;
+      }
+      updateKeyStatus(channel, data);
+      setReuseSavedChatKey(false);
+    } catch {
+      setKeyMessages((previous) => ({ ...previous, [channel]: "deleteFailed" }));
+    } finally {
+      setKeyBusy(false);
+    }
+  }
+
+  const channels = [
+    {
+      channel: "chat",
+      title: copy.chatChannelTitle,
+      fields: [
+        ["chatBaseUrl", copy.chatBaseUrlLabel, "url"],
+        ["visionModel", copy.visionModelLabel, "text"],
+        ["textModel", copy.textModelLabel, "text"],
+        ["chatTimeoutSeconds", copy.chatTimeoutLabel, "number"],
+      ],
+      keyConfigured: chatKeyConfigured,
+      keyLabel: copy.chatApiKeyLabel,
+      saveLabel: copy.saveChatApiKey,
+      deleteLabel: copy.deleteChatApiKey,
+    },
+    {
+      channel: "image",
+      title: copy.imageChannelTitle,
+      fields: [
+        ["imageBaseUrl", copy.imageBaseUrlLabel, "url"],
+        ["imageModel", copy.imageModelLabel, "text"],
+        ["imageTimeoutSeconds", copy.imageTimeoutLabel, "number"],
+      ],
+      keyConfigured: imageKeyConfigured,
+      keyLabel: copy.imageApiKeyLabel,
+      saveLabel: copy.saveImageApiKey,
+      deleteLabel: copy.deleteImageApiKey,
+    },
+  ] as const;
+
+  function renderField(name: keyof ProviderSettingsValues, label: string, type: string) {
+    const error = formState.errors[name]?.message;
+    return (
+      <div className="field" key={name}>
+        <label htmlFor={name}>{label}</label>
+        <input
+          id={name}
+          type={type}
+          aria-invalid={Boolean(error)}
+          aria-describedby={error ? `${name}-error` : undefined}
+          {...register(name, { valueAsNumber: type === "number" })}
+        />
+        {error && <span id={`${name}-error`} className="error" role="alert">{error}</span>}
+      </div>
+    );
   }
 
   return (
@@ -225,122 +333,100 @@ export function SettingsPage() {
       </div>
       {loadError && <div className="status-banner status-error">{copy[loadError]}</div>}
 
-      <form onSubmit={handleSubmit(onSave)} className="paper-panel settings-form">
-        <div className="panel-section-heading">
-          <div>
-            <p className="eyebrow">{copy.eyebrowModelRouting}</p>
-            <h2>{copy.providerParamsTitle}</h2>
-          </div>
-          <span className="field-counter">{copy.localOnly}</span>
+      <form onSubmit={handleSubmit(onSave)} noValidate>
+        {channels.map(({
+          channel, title, fields, keyConfigured, keyLabel, saveLabel, deleteLabel,
+        }) => {
+          const keyId = `${channel}ApiKey`;
+          const keyMessage = keyMessages[channel];
+          const copyStoredKeyOnSave = channel === "image" && reuseSavedChatKey;
+          return (
+            <section
+              key={channel}
+              className="paper-panel settings-channel"
+              aria-labelledby={`${channel}-channel-title`}
+            >
+              <div className="panel-section-heading">
+                <h2 id={`${channel}-channel-title`}>{title}</h2>
+              </div>
+              {channel === "image" && (
+                <button
+                  className="btn btn-ghost settings-reuse-button"
+                  type="button"
+                  onClick={onReuseChatSettings}
+                  disabled={keyBusy || formState.isSubmitting}
+                >
+                  {copy.reuseChatSettings}
+                </button>
+              )}
+              <div className="settings-form">
+                {fields.map(([name, label, type]) => renderField(name, label, type))}
+              </div>
+              <div className="field settings-key-field">
+                <label htmlFor={keyId}>{keyLabel}</label>
+                <span
+                  id={`${keyId}-status`}
+                  className={`settings-key-status${keyConfigured ? " is-configured" : ""}`}
+                >
+                  {keyConfigured ? copy.apiKeyConfigured : copy.apiKeyNotConfigured}
+                </span>
+                <input
+                  id={keyId}
+                  type="password"
+                  ref={keyInputs[channel]}
+                  placeholder={copy.apiKeyPlaceholder}
+                  autoComplete="new-password"
+                  aria-describedby={
+                    `${keyId}-status${copyStoredKeyOnSave ? " image-key-reuse-status" : ""}`
+                  }
+                  onChange={() => {
+                    if (channel === "image") setReuseSavedChatKey(false);
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") {
+                      event.preventDefault();
+                      if (!formState.isSubmitting) void onSaveKey(channel);
+                    }
+                  }}
+                />
+              </div>
+              {copyStoredKeyOnSave && (
+                <p id="image-key-reuse-status" role="status">{copy.reuseChatKeyPending}</p>
+              )}
+              {keyMessage && <p role="status">{copy[keyMessage]}</p>}
+              <div className="settings-key-actions">
+                <button
+                  className="btn btn-primary"
+                  type="button"
+                  onClick={() => void onSaveKey(channel)}
+                  disabled={keyBusy || formState.isSubmitting}
+                >
+                  {saveLabel}
+                </button>
+                <button
+                  className="btn btn-danger"
+                  type="button"
+                  onClick={() => void onDeleteKey(channel)}
+                  disabled={keyBusy || formState.isSubmitting}
+                >
+                  {deleteLabel}
+                </button>
+              </div>
+            </section>
+          );
+        })}
+        <div className="paper-panel settings-provider-actions">
+          {renderField("maxAutomaticRetries", copy.maxRetriesLabel, "number")}
+          {saveMessage && <p role="status">{copy[saveMessage]}</p>}
+          <button
+            className="btn btn-primary"
+            type="submit"
+            disabled={formState.isSubmitting || keyBusy}
+          >
+            {copy.saveSettings}
+          </button>
         </div>
-        <div className="field">
-          <label htmlFor="baseUrl">{copy.baseUrlLabel}</label>
-          <input id="baseUrl" {...register("baseUrl")} />
-          {formState.errors.baseUrl && (
-            <span className="error" role="alert">
-              {formState.errors.baseUrl.message}
-            </span>
-          )}
-        </div>
-        <div className="field">
-          <label htmlFor="visionModel">{copy.visionModelLabel}</label>
-          <input id="visionModel" {...register("visionModel")} />
-          {formState.errors.visionModel && (
-            <span className="error" role="alert">
-              {formState.errors.visionModel.message}
-            </span>
-          )}
-        </div>
-        <div className="field">
-          <label htmlFor="textModel">{copy.textModelLabel}</label>
-          <input id="textModel" {...register("textModel")} />
-          {formState.errors.textModel && (
-            <span className="error" role="alert">
-              {formState.errors.textModel.message}
-            </span>
-          )}
-        </div>
-        <div className="field">
-          <label htmlFor="imageModel">{copy.imageModelLabel}</label>
-          <input id="imageModel" {...register("imageModel")} />
-          {formState.errors.imageModel && (
-            <span className="error" role="alert">
-              {formState.errors.imageModel.message}
-            </span>
-          )}
-        </div>
-        <div className="field">
-          <label htmlFor="chatTimeoutSeconds">{copy.chatTimeoutLabel}</label>
-          <input
-            id="chatTimeoutSeconds"
-            type="number"
-            {...register("chatTimeoutSeconds", { valueAsNumber: true })}
-          />
-          {formState.errors.chatTimeoutSeconds && (
-            <span className="error" role="alert">
-              {formState.errors.chatTimeoutSeconds.message}
-            </span>
-          )}
-        </div>
-        <div className="field">
-          <label htmlFor="imageTimeoutSeconds">{copy.imageTimeoutLabel}</label>
-          <input
-            id="imageTimeoutSeconds"
-            type="number"
-            {...register("imageTimeoutSeconds", { valueAsNumber: true })}
-          />
-          {formState.errors.imageTimeoutSeconds && (
-            <span className="error" role="alert">
-              {formState.errors.imageTimeoutSeconds.message}
-            </span>
-          )}
-        </div>
-        <div className="field">
-          <label htmlFor="maxAutomaticRetries">{copy.maxRetriesLabel}</label>
-          <input
-            id="maxAutomaticRetries"
-            type="number"
-            {...register("maxAutomaticRetries", { valueAsNumber: true })}
-          />
-          {formState.errors.maxAutomaticRetries && (
-            <span className="error" role="alert">
-              {formState.errors.maxAutomaticRetries.message}
-            </span>
-          )}
-        </div>
-        {saveMessage && <p role="status">{copy[saveMessage]}</p>}
-        <button className="btn btn-primary" type="submit" disabled={formState.isSubmitting}>
-          {copy.saveSettings}
-        </button>
       </form>
-
-      <section className="paper-panel settings-key-panel" aria-label={copy.apiKeyStatusLabel}>
-        <div className="panel-section-heading">
-          <div>
-            <p className="eyebrow">{copy.eyebrowSecret}</p>
-            <h2>{copy.apiKeyStatusLabel}</h2>
-          </div>
-          <span className="settings-key-status">
-            {keyStatus?.apiKeyConfigured ? copy.apiKeyConfigured : copy.apiKeyNotConfigured}
-          </span>
-        </div>
-        <div className="field">
-          <label htmlFor="apiKey">{copy.apiKeyStatusLabel}</label>
-          <input
-            id="apiKey"
-            type="password"
-            ref={keyInputRef}
-            placeholder={copy.apiKeyPlaceholder}
-          />
-        </div>
-        {keyMessage && <p role="status">{copy[keyMessage]}</p>}
-        <button className="btn btn-primary" type="button" onClick={onSaveKey}>
-          {copy.saveApiKey}
-        </button>
-        <button className="btn btn-danger" type="button" onClick={onDeleteKey}>
-          {copy.deleteApiKey}
-        </button>
-      </section>
 
       <section
         className="paper-panel settings-language-panel"
@@ -435,11 +521,11 @@ export function SettingsPage() {
               {(trialStatus.providerPreference ?? "TRIAL_FIRST") === "PERSONAL" ? (
                 <p
                   className={`status-banner ${
-                    keyStatus?.apiKeyConfigured ? "status-info" : "status-warning"
+                    personalConfigured ? "status-info" : "status-warning"
                   }`}
                   role="status"
                 >
-                  {keyStatus?.apiKeyConfigured
+                  {personalConfigured
                     ? copy.personalPreferenceConfiguredStatus
                     : copy.personalPreferenceNeedsConfigurationStatus}
                 </p>
@@ -461,7 +547,7 @@ export function SettingsPage() {
                   {copy.trialExitButton}
                 </button>
               </>
-            ) : keyStatus?.apiKeyConfigured ? (
+            ) : personalConfigured ? (
               <p className="status-banner status-info" role="status">
                 {trialStatus.remaining > 0
                   ? copy.trialConfiguredPriorityStatus.replace(

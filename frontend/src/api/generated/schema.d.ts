@@ -115,7 +115,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/settings/provider/key": {
+    "/api/v1/settings/provider/keys/{channel}": {
         parameters: {
             query?: never;
             header?: never;
@@ -124,10 +124,27 @@ export interface paths {
         };
         get?: never;
         /** Put Provider Key */
-        put: operations["put_provider_key_api_v1_settings_provider_key_put"];
+        put: operations["put_provider_key_api_v1_settings_provider_keys__channel__put"];
         post?: never;
         /** Delete Provider Key */
-        delete: operations["delete_provider_key_api_v1_settings_provider_key_delete"];
+        delete: operations["delete_provider_key_api_v1_settings_provider_keys__channel__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/settings/provider/keys/image/reuse-chat": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reuse Chat Provider Key */
+        post: operations["reuse_chat_provider_key_api_v1_settings_provider_keys_image_reuse_chat_post"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -1359,10 +1376,15 @@ export interface components {
             /** @default OPENAI_COMPATIBLE */
             providerKind: components["schemas"]["ProviderKind"];
             /**
-             * Baseurl
+             * Chatbaseurl
              * @default https://totokens.cc/v1
              */
-            baseUrl: string;
+            chatBaseUrl: string;
+            /**
+             * Imagebaseurl
+             * @default https://totokens.cc/v1
+             */
+            imageBaseUrl: string;
             /** Visionmodel */
             visionModel: string;
             /** Textmodel */
@@ -1390,10 +1412,15 @@ export interface components {
             /** @default OPENAI_COMPATIBLE */
             providerKind: components["schemas"]["ProviderKind"];
             /**
-             * Baseurl
+             * Chatbaseurl
              * @default https://totokens.cc/v1
              */
-            baseUrl: string;
+            chatBaseUrl: string;
+            /**
+             * Imagebaseurl
+             * @default https://totokens.cc/v1
+             */
+            imageBaseUrl: string;
             /**
              * Visionmodel
              * @default gpt-5.6-terra
@@ -1424,9 +1451,12 @@ export interface components {
              * @default 2
              */
             maxAutomaticRetries: number;
-            /** Apikeyconfigured */
-            apiKeyConfigured: boolean;
-            apiKeySource: components["schemas"]["ApiKeySource"];
+            /** Chatapikeyconfigured */
+            chatApiKeyConfigured: boolean;
+            chatApiKeySource: components["schemas"]["ApiKeySource"];
+            /** Imageapikeyconfigured */
+            imageApiKeyConfigured: boolean;
+            imageApiKeySource: components["schemas"]["ApiKeySource"];
         };
         /**
          * RecipeUnlock
@@ -1768,11 +1798,13 @@ export interface operations {
             };
         };
     };
-    put_provider_key_api_v1_settings_provider_key_put: {
+    put_provider_key_api_v1_settings_provider_keys__channel__put: {
         parameters: {
             query?: never;
             header?: never;
-            path?: never;
+            path: {
+                channel: "chat" | "image";
+            };
             cookie?: never;
         };
         requestBody: {
@@ -1801,7 +1833,38 @@ export interface operations {
             };
         };
     };
-    delete_provider_key_api_v1_settings_provider_key_delete: {
+    delete_provider_key_api_v1_settings_provider_keys__channel__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                channel: "chat" | "image";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProviderKeyStatus"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reuse_chat_provider_key_api_v1_settings_provider_keys_image_reuse_chat_post: {
         parameters: {
             query?: never;
             header?: never;

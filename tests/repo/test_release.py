@@ -157,27 +157,17 @@ def test_minimal_write_permissions_and_no_secrets() -> None:
                 f"{path.name} must declare read-only permissions"
             )
 
-    # Task 30 trial-key forwarding contract (T30-TRIAL-006): build.yml declares
-    # the trial key as an optional workflow-call secret (so an unset repo secret
-    # keeps the gitignored trial resource absent and the trial safely reports
-    # unavailable), and both callers forward it on the reusable-pipeline call.
+    # Release-only trial key forwarding, including the legacy fallback.
     build = _text(BUILD)
+    release = _text(RELEASE)
+    ci = _text(CI)
     assert "workflow_call" in build, "build.yml must remain a reusable workflow"
-    assert "PTS_TRIAL_API_KEY" in build, (
-        "build.yml must declare the trial key secret"
-    )
-    assert "required: false" in build, (
-        "trial key secret must stay optional so an unset repo secret is safe"
-    )
-    assert "secrets.PTS_TRIAL_API_KEY" in build, (
-        "the injection step must read the forwarded trial key secret"
-    )
-    assert "PTS_TRIAL_API_KEY" not in _text(CI), (
-        "fast CI must not read or forward the trial key secret"
-    )
-    assert "PTS_TRIAL_API_KEY" in _text(RELEASE), (
-        "release.yml must forward the trial key secret to build.yml"
-    )
+    for secret in ("PTS_TRIAL_CHAT_API_KEY", "PTS_TRIAL_IMAGE_API_KEY", "PTS_TRIAL_API_KEY"):
+        declaration = build.split(f"      {secret}:\n", 1)[1].splitlines()
+        assert "required: false" in declaration[1]
+        assert f"secrets.{secret}" in build
+        assert f"secrets.{secret}" in release
+        assert secret not in ci
 
 
 def test_release_assets_checksum_and_notes_consistent() -> None:

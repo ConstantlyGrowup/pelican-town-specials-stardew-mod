@@ -8,8 +8,11 @@ from pydantic import SecretStr
 
 from pelican_town_specials.domain.errors import AppError
 from pelican_town_specials.persistence.secret_store import (
-    API_KEY_ENVIRONMENT_VARIABLE,
+    CHAT_API_KEY_ENV_VAR,
+    IMAGE_API_KEY_ENV_VAR,
+    LEGACY_API_KEY_ENV_VAR,
     ApiKeySource,
+    ProviderChannel,
     WindowsEnvironmentSecretStore,
 )
 
@@ -55,36 +58,36 @@ def test_get_prefers_process_value_over_current_user_value() -> None:
     process_value = _memory_secret()
     user_value = _memory_secret()
     adapter = FakeEnvironmentAdapter(
-        process={API_KEY_ENVIRONMENT_VARIABLE: process_value},
-        current_user={API_KEY_ENVIRONMENT_VARIABLE: user_value},
+        process={CHAT_API_KEY_ENV_VAR: process_value},
+        current_user={CHAT_API_KEY_ENV_VAR: user_value},
     )
     store = WindowsEnvironmentSecretStore(adapter)
 
-    result = store.get_api_key()
+    result = store.get_channel_api_key(ProviderChannel.CHAT)
 
     assert result is not None
     assert result.get_secret_value() == process_value
     assert str(result) == "**********"
-    assert store.get_source() is ApiKeySource.ENVIRONMENT
+    assert store.get_channel_source(ProviderChannel.CHAT) is ApiKeySource.ENVIRONMENT
 
 
 def test_get_falls_back_to_current_user_and_ignores_blank_values() -> None:
     user_value = _memory_secret()
     adapter = FakeEnvironmentAdapter(
-        process={API_KEY_ENVIRONMENT_VARIABLE: "  \t"},
-        current_user={API_KEY_ENVIRONMENT_VARIABLE: user_value},
+        process={CHAT_API_KEY_ENV_VAR: "  \t"},
+        current_user={CHAT_API_KEY_ENV_VAR: user_value},
     )
     store = WindowsEnvironmentSecretStore(adapter)
 
-    result = store.get_api_key()
+    result = store.get_channel_api_key(ProviderChannel.CHAT)
 
     assert result is not None
     assert result.get_secret_value() == user_value
-    assert store.get_source() is ApiKeySource.ENVIRONMENT
+    assert store.get_channel_source(ProviderChannel.CHAT) is ApiKeySource.ENVIRONMENT
 
-    adapter.current_user[API_KEY_ENVIRONMENT_VARIABLE] = "\n"
-    assert store.get_api_key() is None
-    assert store.get_source() is ApiKeySource.NONE
+    adapter.current_user[CHAT_API_KEY_ENV_VAR] = "\n"
+    assert store.get_channel_api_key(ProviderChannel.CHAT) is None
+    assert store.get_channel_source(ProviderChannel.CHAT) is ApiKeySource.NONE
 
 
 def test_set_writes_current_user_and_process_for_immediate_reads() -> None:
@@ -92,43 +95,43 @@ def test_set_writes_current_user_and_process_for_immediate_reads() -> None:
     adapter = FakeEnvironmentAdapter()
     store = WindowsEnvironmentSecretStore(adapter)
 
-    store.set_api_key(SecretStr(value))
+    store.set_channel_api_key(ProviderChannel.CHAT, SecretStr(value))
 
-    assert adapter.current_user[API_KEY_ENVIRONMENT_VARIABLE] == value
-    assert adapter.process[API_KEY_ENVIRONMENT_VARIABLE] == value
-    assert store.get_api_key() is not None
-    assert store.get_api_key().get_secret_value() == value  # type: ignore[union-attr]
+    assert adapter.current_user[CHAT_API_KEY_ENV_VAR] == value
+    assert adapter.process[CHAT_API_KEY_ENV_VAR] == value
+    assert store.get_channel_api_key(ProviderChannel.CHAT) is not None
+    assert store.get_channel_api_key(ProviderChannel.CHAT).get_secret_value() == value  # type: ignore[union-attr]
 
 
 def test_set_replaces_existing_values_in_both_stores() -> None:
     old_value = _memory_secret()
     new_value = _memory_secret()
     adapter = FakeEnvironmentAdapter(
-        process={API_KEY_ENVIRONMENT_VARIABLE: old_value},
-        current_user={API_KEY_ENVIRONMENT_VARIABLE: old_value},
+        process={CHAT_API_KEY_ENV_VAR: old_value},
+        current_user={CHAT_API_KEY_ENV_VAR: old_value},
     )
     store = WindowsEnvironmentSecretStore(adapter)
 
-    store.set_api_key(SecretStr(new_value))
+    store.set_channel_api_key(ProviderChannel.CHAT, SecretStr(new_value))
 
-    assert adapter.process[API_KEY_ENVIRONMENT_VARIABLE] == new_value
-    assert adapter.current_user[API_KEY_ENVIRONMENT_VARIABLE] == new_value
+    assert adapter.process[CHAT_API_KEY_ENV_VAR] == new_value
+    assert adapter.current_user[CHAT_API_KEY_ENV_VAR] == new_value
 
 
 def test_delete_clears_current_user_and_process() -> None:
     value = _memory_secret()
     adapter = FakeEnvironmentAdapter(
-        process={API_KEY_ENVIRONMENT_VARIABLE: value},
-        current_user={API_KEY_ENVIRONMENT_VARIABLE: value},
+        process={CHAT_API_KEY_ENV_VAR: value},
+        current_user={CHAT_API_KEY_ENV_VAR: value},
     )
     store = WindowsEnvironmentSecretStore(adapter)
 
-    store.delete_api_key()
+    store.delete_channel_api_key(ProviderChannel.CHAT)
 
-    assert API_KEY_ENVIRONMENT_VARIABLE not in adapter.process
-    assert API_KEY_ENVIRONMENT_VARIABLE not in adapter.current_user
-    assert store.get_api_key() is None
-    assert store.get_source() is ApiKeySource.NONE
+    assert CHAT_API_KEY_ENV_VAR not in adapter.process
+    assert CHAT_API_KEY_ENV_VAR not in adapter.current_user
+    assert store.get_channel_api_key(ProviderChannel.CHAT) is None
+    assert store.get_channel_source(ProviderChannel.CHAT) is ApiKeySource.NONE
 
 
 def test_environment_failures_become_safe_app_errors() -> None:
@@ -137,7 +140,7 @@ def test_environment_failures_become_safe_app_errors() -> None:
     store = WindowsEnvironmentSecretStore(adapter)
 
     with pytest.raises(AppError) as exc_info:
-        store.set_api_key(SecretStr(value))
+        store.set_channel_api_key(ProviderChannel.CHAT, SecretStr(value))
 
     error = exc_info.value
     assert error.code == "PTS_WORKSPACE_SECRET_STORE_UNAVAILABLE"
@@ -151,7 +154,79 @@ def test_fake_adapter_keeps_registry_isolated_on_non_windows() -> None:
     adapter = FakeEnvironmentAdapter()
     store = WindowsEnvironmentSecretStore(adapter)
 
-    store.set_api_key(SecretStr(_memory_secret()))
+    store.set_channel_api_key(ProviderChannel.CHAT, SecretStr(_memory_secret()))
 
     assert adapter.current_user
     assert adapter.process
+
+
+def test_channel_key_prefers_new_values_then_session_then_legacy() -> None:
+    adapter = FakeEnvironmentAdapter(
+        process={CHAT_API_KEY_ENV_VAR: "chat-process", LEGACY_API_KEY_ENV_VAR: "legacy-process"},
+        current_user={CHAT_API_KEY_ENV_VAR: "chat-user", LEGACY_API_KEY_ENV_VAR: "legacy-user"},
+    )
+    store = WindowsEnvironmentSecretStore(
+        adapter, session_values={ProviderChannel.CHAT: SecretStr("chat-session")}
+    )
+
+    def assert_chat(value: str, source: ApiKeySource) -> None:
+        assert store.get_channel_api_key(ProviderChannel.CHAT) == SecretStr(value)
+        assert store.get_channel_source(ProviderChannel.CHAT) is source
+
+    assert_chat("chat-process", ApiKeySource.ENVIRONMENT)
+    adapter.process.pop(CHAT_API_KEY_ENV_VAR)
+    assert_chat("chat-user", ApiKeySource.ENVIRONMENT)
+    adapter.current_user.pop(CHAT_API_KEY_ENV_VAR)
+    assert_chat("chat-session", ApiKeySource.SESSION)
+    assert store.get_channel_api_key(ProviderChannel.IMAGE) == SecretStr("legacy-process")
+    adapter.process.pop(LEGACY_API_KEY_ENV_VAR)
+    assert store.get_channel_api_key(ProviderChannel.IMAGE) == SecretStr("legacy-user")
+
+
+@pytest.mark.parametrize(("edited", "other"), [
+    (ProviderChannel.CHAT, ProviderChannel.IMAGE),
+    (ProviderChannel.IMAGE, ProviderChannel.CHAT),
+])
+def test_edit_and_delete_legacy_key_isolated_by_channel(
+    edited: ProviderChannel, other: ProviderChannel
+) -> None:
+    adapter = FakeEnvironmentAdapter(
+        process={LEGACY_API_KEY_ENV_VAR: "shared-process"},
+        current_user={LEGACY_API_KEY_ENV_VAR: "shared-user"},
+    )
+    store = WindowsEnvironmentSecretStore(adapter)
+    assert store.get_channel_api_key(edited) == store.get_channel_api_key(other)
+
+    store.set_channel_api_key(edited, SecretStr("replacement"))
+    assert store.get_channel_api_key(edited) == SecretStr("replacement")
+    assert store.get_channel_api_key(other) == SecretStr("shared-process")
+    store.delete_channel_api_key(edited)
+
+    assert store.get_channel_api_key(edited) is None
+    assert store.get_channel_source(edited) is ApiKeySource.NONE
+    assert store.get_channel_api_key(other) == SecretStr("shared-process")
+    assert LEGACY_API_KEY_ENV_VAR not in adapter.process
+    assert LEGACY_API_KEY_ENV_VAR not in adapter.current_user
+
+    # A new session sees the migrated Windows user value only on the other channel.
+    adapter.process.clear()
+    reloaded = WindowsEnvironmentSecretStore(adapter)
+    assert reloaded.get_channel_api_key(edited) is None
+    assert reloaded.get_channel_api_key(other) == SecretStr("shared-user")
+    reloaded.delete_channel_api_key(other)
+    assert not adapter.current_user
+
+
+def test_deleting_directly_after_upgrade_preserves_existing_other_key() -> None:
+    adapter = FakeEnvironmentAdapter(
+        current_user={
+            IMAGE_API_KEY_ENV_VAR: "dedicated-image",
+            LEGACY_API_KEY_ENV_VAR: "shared-user",
+        },
+    )
+    store = WindowsEnvironmentSecretStore(adapter)
+
+    store.delete_channel_api_key(ProviderChannel.CHAT)
+
+    assert store.get_channel_api_key(ProviderChannel.CHAT) is None
+    assert store.get_channel_api_key(ProviderChannel.IMAGE) == SecretStr("dedicated-image")

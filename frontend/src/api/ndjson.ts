@@ -17,10 +17,11 @@ export type GenerationErrorEnvelope = {
   retryable: boolean;
   requestId: string;
   recommendedAction: string;
-  /** Only redacted boolean details cross the frontend boundary. */
+  /** Allowlisted details used to render generation actions and messages. */
   details?: {
     personalProviderConfigured?: boolean;
     progressSaved?: boolean;
+    channel?: "chat" | "image";
   };
   [key: string]: unknown;
 };
@@ -60,6 +61,9 @@ function safeErrorDetails(
   }
   if (typeof record.progressSaved === "boolean") {
     details.progressSaved = record.progressSaved;
+  }
+  if (record.channel === "chat" || record.channel === "image") {
+    details.channel = record.channel;
   }
   return Object.keys(details).length > 0 ? details : undefined;
 }

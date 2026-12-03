@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import logging
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
@@ -25,6 +26,14 @@ LOG_FILE_PREFIX = "pts-structured"
 
 _LOGGER_NAME = "pelican_town_specials.observability"
 _LEGACY_LEVEL = "WARN"
+_sensitive_values: Callable[[], tuple[str, ...]] = tuple
+
+
+class _HttpLogRedaction(logging.Filter):
+    def filter(self, record: logging.LogRecord) -> bool:
+        record.msg = redact_text(record.getMessage(), sensitive_values=_sensitive_values())
+        record.args = ()
+        return True
 
 
 def _iso_now() -> str:
@@ -42,6 +51,7 @@ def configure_logging(
     backup_count: int = DEFAULT_BACKUP_COUNT,
     level: int = logging.INFO,
     max_days: int = DEFAULT_MAX_DAYS,
+    sensitive_values: Callable[[], tuple[str, ...]] = tuple,
 ) -> Path:
     """Install the redacting rotating handler on the observability logger.
 
@@ -53,6 +63,8 @@ def configure_logging(
     ``backup_count`` are trimmed so a previous run's accumulation never breaks
     the retention window or the total size bound.
     """
+    global _sensitive_values
+    _sensitive_values = sensitive_values
     log_dir.mkdir(parents=True, exist_ok=True)
     purge_expired_logs(log_dir, max_days=max_days)
     _trim_excess_rotated(log_dir, backup_count)
@@ -70,6 +82,10 @@ def configure_logging(
     logger.propagate = False
     logger.handlers.clear()
     logger.addHandler(handler)
+    if sensitive_values is not tuple:
+        http_logger = logging.getLogger("httpx")
+        if not any(isinstance(item, _HttpLogRedaction) for item in http_logger.filters):
+            http_logger.addFilter(_HttpLogRedaction())
     return log_path
 
 
@@ -111,12 +127,14 @@ def log_event(
         if value is not None:
             fields[key] = value
     fields.update(extra_fields)
-    redacted = redact_fields(fields)
+    redacted = redact_fields(fields, sensitive_values=_sensitive_values())
     line = json.dumps(redacted, ensure_ascii=False, separators=(",", ":"))
     logging.getLogger(_LOGGER_NAME).log(level, line)
 
 
-def read_log_lines(log_dir: Path) -> list[dict[str, Any]]:
+def read_log_lines(
+    log_dir: Path, *, sensitive_values: tuple[str, ...] = ()
+) -> list[dict[str, Any]]:
     """Parse and redact every non-expired structured log file under ``log_dir``.
 
     Expired files are purged first so stale records can never reach a
@@ -139,15 +157,15 @@ def read_log_lines(log_dir: Path) -> list[dict[str, Any]]:
             try:
                 payload = json.loads(raw)
             except json.JSONDecodeError:
-                records.append(_legacy_record(raw))
+                records.append(_legacy_record(raw, sensitive_values))
                 continue
             if isinstance(payload, dict):
-                records.append(redact_fields(payload))
+                records.append(redact_fields(payload, sensitive_values=sensitive_values))
     return records
 
 
-def _legacy_record(raw: str) -> dict[str, Any]:
-    redacted = redact_business_paths(redact_text(raw))
+def _legacy_record(raw: str, sensitive_values: tuple[str, ...]) -> dict[str, Any]:
+    redacted = redact_business_paths(redact_text(raw, sensitive_values=sensitive_values))
     # Non-JSON lines must still respect the field whitelist: the redacted raw
     # text is carried under the whitelisted ``usage`` field (namespaced as
     # ``legacyLine``) rather than a non-whitelisted ``message`` key.

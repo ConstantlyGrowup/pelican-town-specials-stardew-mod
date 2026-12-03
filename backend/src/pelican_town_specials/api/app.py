@@ -5,7 +5,7 @@ import logging
 import os
 import sys
 from collections.abc import AsyncIterator, Callable
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from pathlib import Path
 from typing import cast
 from uuid import UUID
@@ -51,7 +51,6 @@ from pelican_town_specials.application.exports import ExportService
 from pelican_town_specials.application.generation import GenerationService
 from pelican_town_specials.application.meta import MetaService
 from pelican_town_specials.application.settings import (
-    ProviderSettings,
     ProviderSettingsService,
     SecretStore,
 )
@@ -88,7 +87,10 @@ from pelican_town_specials.persistence.repositories import (
     ExportRepository,
     GenerationAttemptRepository,
 )
-from pelican_town_specials.persistence.secret_store import WindowsEnvironmentSecretStore
+from pelican_town_specials.persistence.secret_store import (
+    ProviderChannel,
+    WindowsEnvironmentSecretStore,
+)
 from pelican_town_specials.persistence.telemetry_state import TelemetryStateStore
 from pelican_town_specials.persistence.workspace import WorkspacePaths
 from pelican_town_specials.providers.contracts import ModelGateway
@@ -165,9 +167,25 @@ def create_app(
         resolved_telemetry_state_store = resolved_telemetry_service.state_store
     business_telemetry = cast(TelemetryRecorder, resolved_telemetry_service)
     resolved_secret_store = secret_store or WindowsEnvironmentSecretStore()
+    resolved_trial_service = trial_access_service or TrialAccessService(
+        workspace=resolved_workspace,
+        key_provider=FileTrialKeyProvider(_resolve_repo_root() / "resources" / "trial"),
+    )
+
+    def sensitive_values() -> tuple[str, ...]:
+        values = list(resolved_trial_service.sensitive_values())
+        for channel in ProviderChannel:
+            with suppress(AppError):
+                key = resolved_secret_store.get_channel_api_key(channel)
+                if key is not None:
+                    values.append(key.get_secret_value())
+        return tuple(values)
+
     logs_dir = resolved_workspace.app_state_dir / "logs"
-    configure_logging(logs_dir)
-    diagnostics_builder = DiagnosticsBuilder(workspace=resolved_workspace)
+    configure_logging(logs_dir, sensitive_values=sensitive_values)
+    diagnostics_builder = DiagnosticsBuilder(
+        workspace=resolved_workspace, sensitive_values=sensitive_values
+    )
 
     resolved_asset_store = asset_store or FileAssetStore(resolved_workspace)
     resolved_draft_repository = draft_repository or DraftRepository(resolved_workspace)
@@ -242,11 +260,6 @@ def create_app(
     resolved_provider_settings_service = ProviderSettingsService(
         resolved_workspace,
         resolved_secret_store,
-    )
-
-    resolved_trial_service = trial_access_service or TrialAccessService(
-        workspace=resolved_workspace,
-        key_provider=FileTrialKeyProvider(_resolve_trial_key_path()),
     )
 
     resolved_activity_tracker = activity_tracker or ActivityTracker()
@@ -490,13 +503,6 @@ def _resolve_repo_root() -> Path:
     return Path(__file__).resolve().parents[4]
 
 
-_TRIAL_KEY_RELATIVE_PATH = Path("resources") / "trial" / "trial_api_key.txt"
-
-
-def _resolve_trial_key_path() -> Path:
-    return _resolve_repo_root() / _TRIAL_KEY_RELATIVE_PATH
-
-
 def _resolve_telemetry_config_path() -> Path:
     return _resolve_repo_root() / _TELEMETRY_CONFIG_RELATIVE_PATH
 
@@ -519,7 +525,7 @@ def _default_open_folder() -> Callable[[Path], None] | None:
 def _personal_provider_configured(
     settings_service: ProviderSettingsService,
 ) -> Callable[[], bool]:
-    """True when the latest safe provider settings view has a configured key.
+    """True when both personal channels and their models are configured.
 
     The callback is evaluated lazily at the first provider call of each
     attempt so a freshly saved or deleted key is honored without any reload.
@@ -529,7 +535,7 @@ def _personal_provider_configured(
 
     def is_configured() -> bool:
         try:
-            return bool(settings_service.get().api_key_configured)
+            return settings_service.get_provider_settings().personal_provider_configured
         except Exception:  # noqa: BLE001 - configuration state must not leak through trial errors
             return False
 
@@ -544,12 +550,8 @@ def _gateway_factory(
     """Build a fresh provider gateway from the latest settings on each attempt."""
 
     def _build() -> ModelGateway:
-        view = settings_service.get()
-        settings = ProviderSettings.model_validate(
-            view.model_dump(exclude={"api_key_configured", "api_key_source"})
-        )
         return OpenAICompatibleGateway(
-            settings=settings,
+            settings=settings_service.load_provider_settings(),
             secret_store=secret_store,
         )
 
@@ -559,7 +561,7 @@ def _gateway_factory(
 def _trial_gateway_factory(
     trial_service: TrialAccessService,
 ) -> Callable[[], ModelGateway]:
-    """Build a gateway fixed to the frozen trial preset and the injected key.
+    """Build a gateway fixed to the frozen trial preset and injected keys.
 
     The gateway is wrapped in ``TrialSafeGateway`` so provider internals (the
     trial Base URL, model ID, or key echoes) can never reach the client: any
@@ -571,7 +573,8 @@ def _trial_gateway_factory(
             OpenAICompatibleGateway(
                 settings=trial_service.trial_provider_settings(),
                 secret_store=trial_service.trial_secret_store(),
-            )
+            ),
+            sensitive_values=trial_service.sensitive_values(),
         )
 
     return _build

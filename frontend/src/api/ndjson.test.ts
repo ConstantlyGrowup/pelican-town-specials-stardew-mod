@@ -109,6 +109,30 @@ describe("parseChunks", () => {
       expect(JSON.stringify(failed.error)).not.toContain("hidden.example");
     }
   });
+
+  it.each(["chat", "image", "https://hidden.example/v1"])(
+    "only accepts a known provider channel (%s)",
+    async (channel) => {
+      const [event] = await parseChunks([
+        JSON.stringify({
+          type: "attempt.failed",
+          attemptId: "a-1",
+          error: {
+            code: "PTS_PROVIDER_AUTH_FAILED",
+            message: "The provider key is missing.",
+            details: { channel, apiKey: "fixture-private-value" },
+          },
+        }) + "\n",
+      ]);
+
+      expect(event).toMatchObject({ type: "attempt.failed" });
+      if (event.type === "attempt.failed") {
+        expect(event.error.details).toEqual(
+          channel === "chat" || channel === "image" ? { channel } : undefined,
+        );
+      }
+    },
+  );
 });
 
 describe("streamGeneration", () => {

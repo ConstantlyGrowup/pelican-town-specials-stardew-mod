@@ -39,6 +39,7 @@ from pelican_town_specials.config import AppConfig
 from pelican_town_specials.domain.common import Language, StrictModel
 from pelican_town_specials.domain.errors import AppError
 from pelican_town_specials.persistence.secret_store import (
+    ProviderChannel,
     WindowsEnvironmentSecretStore,
 )
 from pelican_town_specials.providers.openai_compatible import (
@@ -1137,12 +1138,9 @@ class ExistingProviderVerifierGateway:
             _SettingsWorkspaceView(root / "app-state"),  # type: ignore[arg-type]
             secret_store,
         )
-        view = service.get_provider_settings()
-        if not view.api_key_configured or secret_store.get_api_key() is None:
-            raise Task67RunError("personal PTS_OPENAI_API_KEY is not configured")
-        settings = ProviderSettings.model_validate(
-            view.model_dump(exclude={"api_key_configured", "api_key_source"})
-        )
+        if secret_store.get_channel_api_key(ProviderChannel.CHAT) is None:
+            raise Task67RunError("personal chat API key is not configured")
+        settings = service.load_provider_settings()
         if not settings.text_model.strip():
             raise Task67RunError("personal text model is not configured")
         # The gateway's transport retry policy is disabled to preserve one HTTP

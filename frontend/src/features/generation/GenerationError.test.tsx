@@ -288,6 +288,22 @@ describe("GenerationError", () => {
     expect(screen.queryByText(catalogs["zh-CN"].errProviderAuthFailed)).toBeNull();
   });
 
+  it("identifies the affected channel in the localized key hint", () => {
+    window.localStorage.setItem(LOCALE_STORAGE_KEY, "en-US");
+    const copy = catalogs["en-US"];
+    render(
+      <LocaleProvider>
+        <GenerationError
+          error={envelope("PTS_PROVIDER_AUTH_FAILED", "密钥缺失。", { channel: "image" })}
+        />
+      </LocaleProvider>,
+    );
+
+    expect(screen.getByText(
+      copy.errProviderChannelKey.replace("{channel}", copy.imageChannelTitle),
+    )).toBeVisible();
+  });
+
   it("renders the retry entry only when onRetry is provided", () => {
     const onRetry = vi.fn();
     const { rerender } = render(

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Protocol, cast
+from typing import Literal, Protocol, cast
 
 from fastapi import APIRouter, Request
 from pydantic import SecretStr, field_validator
@@ -9,6 +9,7 @@ from pelican_town_specials.application.settings import (
     ProviderSettingsService,
     ProviderSettingsUpdate,
     ProviderSettingsView,
+    SecretStore,
 )
 from pelican_town_specials.application.trial import (
     TrialAccessService,
@@ -18,20 +19,19 @@ from pelican_town_specials.application.trial import (
 from pelican_town_specials.domain.common import StrictModel
 from pelican_town_specials.persistence.secret_store import (
     ApiKeySource,
+    ProviderChannel,
     SecretValue,
 )
 
 router = APIRouter()
 
 
-class ProviderKeyStore(Protocol):
-    def get_api_key(self) -> SecretValue | None: ...
+class ProviderKeyStore(SecretStore, Protocol):
+    def set_channel_api_key(self, channel: ProviderChannel, value: SecretValue) -> None: ...
 
-    def get_source(self) -> ApiKeySource: ...
+    def delete_channel_api_key(self, channel: ProviderChannel) -> None: ...
 
-    def set_api_key(self, value: SecretValue) -> None: ...
-
-    def delete_api_key(self) -> None: ...
+    def copy_chat_key_to_image(self) -> None: ...
 
 
 class ProviderKeyUpdate(StrictModel):
@@ -69,13 +69,13 @@ def _trial_service(request: Request) -> TrialAccessService:
     return cast(TrialAccessService, request.app.state.trial_service)
 
 
-def _key_status(secret_store: ProviderKeyStore) -> ProviderKeyStatus:
-    api_key = secret_store.get_api_key()
+def _key_status(
+    secret_store: ProviderKeyStore, channel: ProviderChannel
+) -> ProviderKeyStatus:
+    source = secret_store.get_channel_source(channel)
     return ProviderKeyStatus(
-        api_key_configured=(
-            api_key is not None and bool(api_key.get_secret_value().strip())
-        ),
-        api_key_source=secret_store.get_source(),
+        api_key_configured=source is not ApiKeySource.NONE,
+        api_key_source=source,
     )
 
 
@@ -104,30 +104,47 @@ def put_provider_settings(
 
 
 @router.put(
-    "/settings/provider/key",
+    "/settings/provider/keys/{channel}",
     response_model=ProviderKeyStatus,
     response_model_by_alias=True,
 )
 def put_provider_key(
+    channel: Literal["chat", "image"],
     update: ProviderKeyUpdate,
     request: Request,
 ) -> ProviderKeyStatus:
     secret_store = _secret_store(request)
-    secret_store.set_api_key(update.api_key)
+    provider_channel = ProviderChannel(channel.upper())
+    secret_store.set_channel_api_key(provider_channel, update.api_key)
     # R-05: saving an API key auto-exits trial mode.
     _trial_service(request).disable()
-    return _key_status(secret_store)
+    return _key_status(secret_store, provider_channel)
 
 
-@router.delete(
-    "/settings/provider/key",
+@router.post(
+    "/settings/provider/keys/image/reuse-chat",
     response_model=ProviderKeyStatus,
     response_model_by_alias=True,
 )
-def delete_provider_key(request: Request) -> ProviderKeyStatus:
+def reuse_chat_provider_key(request: Request) -> ProviderKeyStatus:
     secret_store = _secret_store(request)
-    secret_store.delete_api_key()
-    return _key_status(secret_store)
+    secret_store.copy_chat_key_to_image()
+    _trial_service(request).disable()
+    return _key_status(secret_store, ProviderChannel.IMAGE)
+
+
+@router.delete(
+    "/settings/provider/keys/{channel}",
+    response_model=ProviderKeyStatus,
+    response_model_by_alias=True,
+)
+def delete_provider_key(
+    channel: Literal["chat", "image"], request: Request
+) -> ProviderKeyStatus:
+    secret_store = _secret_store(request)
+    provider_channel = ProviderChannel(channel.upper())
+    secret_store.delete_channel_api_key(provider_channel)
+    return _key_status(secret_store, provider_channel)
 
 
 @router.get(

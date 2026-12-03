@@ -26,12 +26,13 @@ test.describe("Task21 keyboard and semantic smoke", () => {
     await expect(page.getByLabel("补充说明（可选）")).toBeAttached();
 
     await page.goto("/settings", { waitUntil: "networkidle" });
-    for (const label of ["Base URL", "视觉模型 ID", "文本模型 ID", "图像模型 ID", "API Key"]) {
-      if (label === "API Key") {
-        await expect(page.getByRole("textbox", { name: label })).toBeAttached();
-      } else {
-        await expect(page.getByLabel(label)).toBeAttached();
-      }
+    const chat = page.getByRole("region", { name: "对话与视觉通道" });
+    const image = page.getByRole("region", { name: "图像生成通道" });
+    for (const label of ["对话 Base URL", "视觉模型 ID", "文本模型 ID", "对话 API Key"]) {
+      await expect(chat.getByLabel(label)).toBeAttached();
+    }
+    for (const label of ["生图 Base URL", "图像模型 ID", "生图 API Key"]) {
+      await expect(image.getByLabel(label)).toBeAttached();
     }
   });
 

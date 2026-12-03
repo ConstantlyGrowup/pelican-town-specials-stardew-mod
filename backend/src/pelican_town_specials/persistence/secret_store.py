@@ -2,15 +2,29 @@ from __future__ import annotations
 
 import os
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from enum import StrEnum
+from threading import RLock
 from typing import Protocol
 
 from pydantic import SecretStr
 
 from pelican_town_specials.domain.errors import AppError
 
-API_KEY_ENVIRONMENT_VARIABLE = "PTS_OPENAI_API_KEY"
+CHAT_API_KEY_ENV_VAR = "PTS_OPENAI_CHAT_API_KEY"
+IMAGE_API_KEY_ENV_VAR = "PTS_OPENAI_IMAGE_API_KEY"
+LEGACY_API_KEY_ENV_VAR = "PTS_OPENAI_API_KEY"
+
+
+class ProviderChannel(StrEnum):
+    CHAT = "CHAT"
+    IMAGE = "IMAGE"
+
+
+_CHANNEL_VARIABLES = {
+    ProviderChannel.CHAT: CHAT_API_KEY_ENV_VAR,
+    ProviderChannel.IMAGE: IMAGE_API_KEY_ENV_VAR,
+}
 
 
 class ApiKeySource(StrEnum):
@@ -128,54 +142,99 @@ class WindowsEnvironmentSecretStore:
         self,
         adapter: EnvironmentAdapter | None = None,
         *,
-        session_value: SecretValue | None = None,
+        session_values: Mapping[ProviderChannel, SecretValue] | None = None,
     ) -> None:
         self._adapter = adapter or WindowsEnvironmentAdapter()
-        self._session_value = session_value
+        self._session_values = dict(session_values or {})
+        self._lock = RLock()
 
-    def get_api_key(self) -> SecretValue | None:
-        process_value = self._read_value(self._adapter.get_process)
-        if process_value is not None:
-            return SecretStr(process_value)
+    def get_channel_api_key(self, channel: ProviderChannel) -> SecretValue | None:
+        with self._lock:
+            value, _ = self._resolve(channel)
+            return value
 
-        user_value = self._read_value(self._adapter.get_current_user)
-        if user_value is not None:
-            return SecretStr(user_value)
+    def get_channel_source(self, channel: ProviderChannel) -> ApiKeySource:
+        with self._lock:
+            _, source = self._resolve(channel)
+            return source
 
-        return self._session_value
-
-    def set_api_key(self, value: SecretValue) -> None:
+    def set_channel_api_key(self, channel: ProviderChannel, value: SecretValue) -> None:
         plain_value = self._validated_value(value)
-        previous_process = self._read_raw(self._adapter.get_process)
-        previous_user = self._read_raw(self._adapter.get_current_user)
-        try:
-            self._adapter.set_process(API_KEY_ENVIRONMENT_VARIABLE, plain_value)
-            self._adapter.set_current_user(API_KEY_ENVIRONMENT_VARIABLE, plain_value)
-        except Exception as exc:
-            self._restore_process(previous_process)
-            self._restore_current_user(previous_user)
-            raise self._storage_error("无法保存本机配置，请检查当前用户权限。") from exc
+        with self._lock:
+            self._update_environment(
+                {_CHANNEL_VARIABLES[channel]: (plain_value, plain_value)},
+                "无法保存本机配置，请检查当前用户权限。",
+            )
 
-    def delete_api_key(self) -> None:
-        previous_process = self._read_raw(self._adapter.get_process)
-        previous_user = self._read_raw(self._adapter.get_current_user)
-        try:
-            self._adapter.delete_process(API_KEY_ENVIRONMENT_VARIABLE)
-            self._adapter.delete_current_user(API_KEY_ENVIRONMENT_VARIABLE)
-        except Exception as exc:
-            self._restore_process(previous_process)
-            self._restore_current_user(previous_user)
-            raise self._storage_error("无法删除本机配置，请检查当前用户权限。") from exc
-        self._session_value = None
+    def copy_chat_key_to_image(self) -> None:
+        with self._lock:
+            key = self.get_channel_api_key(ProviderChannel.CHAT)
+            if key is None:
+                raise AppError(
+                    code="PTS_PROVIDER_NOT_CONFIGURED",
+                    message="请先保存对话与视觉通道的 API Key。",
+                    http_status=422,
+                    details={"channel": "chat"},
+                    retryable=False,
+                )
+            self.set_channel_api_key(ProviderChannel.IMAGE, key)
 
-    def get_source(self) -> ApiKeySource:
-        if self._read_value(self._adapter.get_process) is not None:
-            return ApiKeySource.ENVIRONMENT
-        if self._read_value(self._adapter.get_current_user) is not None:
-            return ApiKeySource.ENVIRONMENT
-        if self._session_value is not None:
-            return ApiKeySource.SESSION
-        return ApiKeySource.NONE
+    def delete_channel_api_key(self, channel: ProviderChannel) -> None:
+        with self._lock:
+            legacy = self._environment_values(LEGACY_API_KEY_ENV_VAR)
+            changes: dict[str, tuple[str | None, str | None]] = {}
+            if any(value and value.strip() for value in legacy):
+                other = (
+                    ProviderChannel.IMAGE
+                    if channel is ProviderChannel.CHAT
+                    else ProviderChannel.CHAT
+                )
+                other_name = _CHANNEL_VARIABLES[other]
+                # Keep a key still inherited by the other channel in its
+                # original scope before removing the shared fallback.
+                process, user = self._environment_values(other_name)
+                if not self._session_key(other) and not (user and user.strip()):
+                    changes[other_name] = (
+                        process if process and process.strip() else legacy[0],
+                        legacy[1],
+                    )
+                changes[LEGACY_API_KEY_ENV_VAR] = (None, None)
+            changes[_CHANNEL_VARIABLES[channel]] = (None, None)
+            self._update_environment(
+                changes, "无法删除本机配置，请检查当前用户权限。"
+            )
+            self._session_values.pop(channel, None)
+
+    def _resolve(
+        self, channel: ProviderChannel
+    ) -> tuple[SecretValue | None, ApiKeySource]:
+        value = self._first_environment_value(_CHANNEL_VARIABLES[channel])
+        if value:
+            return SecretStr(value), ApiKeySource.ENVIRONMENT
+        session = self._session_key(channel)
+        if session:
+            return SecretStr(session), ApiKeySource.SESSION
+        legacy = self._first_environment_value(LEGACY_API_KEY_ENV_VAR)
+        if legacy:
+            return SecretStr(legacy), ApiKeySource.ENVIRONMENT
+        return None, ApiKeySource.NONE
+
+    def _session_key(self, channel: ProviderChannel) -> str:
+        session = self._session_values.get(channel)
+        return session.get_secret_value().strip() if session is not None else ""
+
+    def _first_environment_value(self, name: str) -> str:
+        process = self._read_raw(self._adapter.get_process, name)
+        if process and process.strip():
+            return process.strip()
+        user = self._read_raw(self._adapter.get_current_user, name)
+        return user.strip() if user else ""
+
+    def _environment_values(self, name: str) -> tuple[str | None, str | None]:
+        return (
+            self._read_raw(self._adapter.get_process, name),
+            self._read_raw(self._adapter.get_current_user, name),
+        )
 
     @staticmethod
     def _validated_value(value: SecretValue) -> str:
@@ -191,38 +250,43 @@ class WindowsEnvironmentSecretStore:
         return plain_value
 
     @classmethod
-    def _read_raw(cls, reader: EnvironmentReader) -> str | None:
+    def _read_raw(cls, reader: EnvironmentReader, name: str) -> str | None:
         try:
-            value = reader(API_KEY_ENVIRONMENT_VARIABLE)
+            value = reader(name)
         except Exception as exc:
             raise cls._storage_error("无法读取本机配置，请检查当前用户权限。") from exc
         return value if isinstance(value, str) else None
 
-    @classmethod
-    def _read_value(cls, reader: EnvironmentReader) -> str | None:
-        value = cls._read_raw(reader)
+    def _update_environment(
+        self, changes: Mapping[str, tuple[str | None, str | None]], message: str
+    ) -> None:
+        previous = {name: self._environment_values(name) for name in changes}
+        applied: list[tuple[str, int, str | None]] = []
+        try:
+            for name, values in changes.items():
+                for scope, (before, after) in enumerate(zip(previous[name], values)):
+                    if before != after:
+                        applied.append((name, scope, before))
+                        self._write_environment(name, scope, after)
+        except Exception as exc:
+            for name, scope, before in reversed(applied):
+                try:
+                    self._write_environment(name, scope, before)
+                except OSError:
+                    continue
+            raise self._storage_error(message) from exc
+
+    def _write_environment(self, name: str, scope: int, value: str | None) -> None:
+        if scope == 0:
+            write = self._adapter.set_process
+            delete = self._adapter.delete_process
+        else:
+            write = self._adapter.set_current_user
+            delete = self._adapter.delete_current_user
         if value is None:
-            return None
-        stripped_value = value.strip()
-        return stripped_value or None
-
-    def _restore_process(self, value: str | None) -> None:
-        try:
-            if value is None:
-                self._adapter.delete_process(API_KEY_ENVIRONMENT_VARIABLE)
-            else:
-                self._adapter.set_process(API_KEY_ENVIRONMENT_VARIABLE, value)
-        except OSError:
-            return
-
-    def _restore_current_user(self, value: str | None) -> None:
-        try:
-            if value is None:
-                self._adapter.delete_current_user(API_KEY_ENVIRONMENT_VARIABLE)
-            else:
-                self._adapter.set_current_user(API_KEY_ENVIRONMENT_VARIABLE, value)
-        except OSError:
-            return
+            delete(name)
+        else:
+            write(name, value)
 
     @staticmethod
     def _storage_error(message: str) -> AppError:

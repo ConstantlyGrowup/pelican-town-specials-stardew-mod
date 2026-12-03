@@ -1285,7 +1285,7 @@ def _build_live_gateway(
 
     gateway = OpenAICompatibleGateway(settings=settings, secret_store=secret_store)
     matcher_config = {
-        "base_url": settings.base_url,
+        "base_url": settings.chat_base_url,
         "text_model": settings.text_model,
         "prompt_version": "canonical-match-v1",
         "chat_timeout_seconds": settings.chat_timeout_seconds,

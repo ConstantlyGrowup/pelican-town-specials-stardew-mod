@@ -40,8 +40,14 @@ on:
         default: false
         type: boolean
     secrets:
+      PTS_TRIAL_CHAT_API_KEY:
+        description: Key for the bundled chat and vision trial channel.
+        required: false
+      PTS_TRIAL_IMAGE_API_KEY:
+        description: Key for the bundled image generation trial channel.
+        required: false
       PTS_TRIAL_API_KEY:
-        description: Trial API key injected into the gitignored resources/trial/trial_api_key.txt bundle resource.
+        description: Compatibility fallback for trial channels without a dedicated secret.
         required: false
 
 permissions:
@@ -112,14 +118,26 @@ jobs:
       - name: Playwright fake E2E
         run: pnpm --dir frontend e2e
 
-      - name: Inject trial API key resource
+      - name: Inject trial API key resources
         shell: pwsh
         run: |
-          if ($env:PTS_TRIAL_API_KEY) {
-            New-Item -ItemType Directory -Force resources/trial | Out-Null
-            Set-Content -Path resources/trial/trial_api_key.txt -Value $env:PTS_TRIAL_API_KEY -NoNewline -Encoding ascii
+          $trialKeys = @{
+            'trial_chat_api_key.txt' = $env:PTS_TRIAL_CHAT_API_KEY
+            'trial_image_api_key.txt' = $env:PTS_TRIAL_IMAGE_API_KEY
+          }
+          foreach ($file in $trialKeys.Keys) {
+            $key = $trialKeys[$file]
+            if ([string]::IsNullOrWhiteSpace($key)) {
+              $key = $env:PTS_TRIAL_API_KEY
+            }
+            if (-not [string]::IsNullOrWhiteSpace($key)) {
+              New-Item -ItemType Directory -Force resources/trial | Out-Null
+              Set-Content -LiteralPath (Join-Path 'resources/trial' $file) -Value $key -NoNewline -Encoding ascii
+            }
           }
         env:
+          PTS_TRIAL_CHAT_API_KEY: ${{ secrets.PTS_TRIAL_CHAT_API_KEY }}
+          PTS_TRIAL_IMAGE_API_KEY: ${{ secrets.PTS_TRIAL_IMAGE_API_KEY }}
           PTS_TRIAL_API_KEY: ${{ secrets.PTS_TRIAL_API_KEY }}
 
       - name: Build Windows bundle

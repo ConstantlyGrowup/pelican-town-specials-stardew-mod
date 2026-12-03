@@ -13,7 +13,7 @@ import json
 import platform
 import sys
 import zipfile
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from pathlib import Path
 
 from pelican_town_specials.persistence.workspace import WorkspacePaths
@@ -39,6 +39,7 @@ class DiagnosticsBuilder:
         api_version: str = API_VERSION,
         schema_version: int = 1,
         capabilities: Mapping[str, object] | None = None,
+        sensitive_values: Callable[[], tuple[str, ...]] = tuple,
     ) -> None:
         self._workspace = workspace
         self._logs_dir = logs_dir or workspace.app_state_dir / "logs"
@@ -47,9 +48,11 @@ class DiagnosticsBuilder:
         self._api_version = api_version
         self._schema_version = schema_version
         self._capabilities = dict(capabilities or {})
+        self._sensitive_values = sensitive_values
 
     def build(self, request_id: str) -> bytes:
-        records = self._scrub_logs(read_log_lines(self._logs_dir))
+        sensitive_values = self._sensitive_values()
+        records = read_log_lines(self._logs_dir, sensitive_values=sensitive_values)
         payloads = {
             "app.json": self._json(
                 {
@@ -61,11 +64,15 @@ class DiagnosticsBuilder:
                     "schemaVersion": redact_value(
                         "schemaVersion", self._schema_version
                     ),
-                    "requestId": redact_value("requestId", request_id),
+                    "requestId": redact_value(
+                        "requestId", request_id, sensitive_values=sensitive_values
+                    ),
                 }
             ),
             "os.json": self._json(self._os_summary()),
-            "capabilities.json": self._json(redact_json(self._capabilities)),
+            "capabilities.json": self._json(
+                redact_json(self._capabilities, sensitive_values=sensitive_values)
+            ),
             "errors.json": self._json(
                 [record for record in records if "errorCode" in record]
             ),
@@ -75,18 +82,6 @@ class DiagnosticsBuilder:
             "logs.json": self._json(records),
         }
         return self._to_zip(payloads)
-
-    @staticmethod
-    def _scrub_logs(
-        records: list[dict[str, object]],
-    ) -> list[dict[str, object]]:
-        scrubbed: list[dict[str, object]] = []
-        for record in records:
-            item: dict[str, object] = {}
-            for key, value in record.items():
-                item[key] = redact_value(key, value)
-            scrubbed.append(item)
-        return scrubbed
 
     @staticmethod
     def _os_summary() -> dict[str, str]:

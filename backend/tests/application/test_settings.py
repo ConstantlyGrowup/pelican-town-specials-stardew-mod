@@ -16,6 +16,7 @@ from pelican_town_specials.application.settings import (
     ProviderSettingsUpdate,
 )
 from pelican_town_specials.domain.errors import AppError
+from pelican_town_specials.persistence.secret_store import ProviderChannel
 from pelican_town_specials.persistence.workspace import WorkspacePaths
 
 
@@ -24,11 +25,11 @@ class FakeSecretStore:
     configured: bool = False
     source: ApiKeySource = ApiKeySource.NONE
 
-    def get_api_key(self) -> SecretStr | None:
+    def get_channel_api_key(self, channel: ProviderChannel) -> SecretStr | None:
         return SecretStr("memory-only-test-key") if self.configured else None
 
-    def get_source(self) -> ApiKeySource:
-        return self.source
+    def get_channel_source(self, channel: ProviderChannel) -> ApiKeySource:
+        return self.source if self.configured else ApiKeySource.NONE
 
 
 def _workspace(tmp_path: Path) -> WorkspacePaths:
@@ -37,7 +38,8 @@ def _workspace(tmp_path: Path) -> WorkspacePaths:
 
 def _update(**overrides: object) -> ProviderSettingsUpdate:
     values: dict[str, object] = {
-        "baseUrl": "https://example.test/v1///",
+        "chatBaseUrl": "https://example.test/v1///",
+        "imageBaseUrl": "https://images.test/v2///",
         "visionModel": "vision-model",
         "textModel": "text-model",
         "imageModel": "image-model",
@@ -58,15 +60,17 @@ def test_new_workspace_returns_safe_defaults_and_dynamic_key_state(
     result = service.get_provider_settings()
 
     assert result.provider_kind is ProviderKind.OPENAI_COMPATIBLE
-    assert result.base_url == "https://totokens.cc/v1"
+    assert result.chat_base_url == "https://totokens.cc/v1"
+    assert result.image_base_url == "https://totokens.cc/v1"
     assert result.vision_model == "gpt-5.6-terra"
     assert result.text_model == "gpt-5.6-terra"
     assert result.image_model == "gpt-image-2-max"
     assert result.chat_timeout_seconds == 120
     assert result.image_timeout_seconds == 300
     assert result.max_automatic_retries == 2
-    assert result.api_key_configured is True
-    assert result.api_key_source is ApiKeySource.ENVIRONMENT
+    assert result.chat_api_key_configured and result.image_api_key_configured
+    assert result.chat_api_key_source is ApiKeySource.ENVIRONMENT
+    assert result.image_api_key_source is ApiKeySource.ENVIRONMENT
     result_payload = json.dumps(
         result.model_dump(by_alias=True, mode="json"),
         ensure_ascii=False,
@@ -77,10 +81,36 @@ def test_new_workspace_returns_safe_defaults_and_dynamic_key_state(
 def test_provider_settings_default_to_sample_model_configuration() -> None:
     defaults = ProviderSettings()
 
-    assert defaults.base_url == "https://totokens.cc/v1"
+    assert defaults.chat_base_url == "https://totokens.cc/v1"
     assert defaults.vision_model == "gpt-5.6-terra"
     assert defaults.text_model == "gpt-5.6-terra"
     assert defaults.image_model == "gpt-image-2-max"
+
+
+def test_legacy_settings_load_both_urls_and_keep_saved_model_parameters(
+    tmp_path: Path,
+) -> None:
+    service = ProviderSettingsService(_workspace(tmp_path), FakeSecretStore())
+    legacy = {
+        "providerKind": "OPENAI_COMPATIBLE",
+        "baseUrl": "https://legacy.test/v1///",
+        "visionModel": "old-vision",
+        "textModel": "old-text",
+        "imageModel": "old-image",
+        "chatTimeoutSeconds": 42,
+        "imageTimeoutSeconds": 170,
+        "maxAutomaticRetries": 1,
+    }
+    service.settings_path.write_text(json.dumps(legacy), encoding="utf-8")
+
+    view = service.get_provider_settings()
+    assert view.chat_base_url == view.image_base_url == "https://legacy.test/v1"
+    assert view.vision_model == "old-vision"
+    assert view.text_model == "old-text"
+    assert view.image_model == "old-image"
+    assert view.chat_timeout_seconds == 42
+    assert view.image_timeout_seconds == 170
+    assert json.loads(service.settings_path.read_text(encoding="utf-8")) == legacy
 
 
 def test_update_requires_non_empty_model_ids_and_rejects_unknown_fields() -> None:
@@ -112,10 +142,10 @@ def test_update_rejects_values_outside_documented_ranges(
 
 
 def test_provider_kind_is_fixed_and_base_url_only_removes_trailing_slashes() -> None:
-    settings = ProviderSettings(baseUrl="https://example.test/v1///")
+    settings = ProviderSettings(chatBaseUrl="https://example.test/v1///")
 
     assert settings.provider_kind is ProviderKind.OPENAI_COMPATIBLE
-    assert settings.base_url == "https://example.test/v1"
+    assert settings.chat_base_url == "https://example.test/v1"
     with pytest.raises(ValidationError):
         ProviderSettings(providerKind="OTHER")
 
@@ -129,12 +159,11 @@ def test_save_is_reloadable_and_persists_only_non_secret_fields(tmp_path: Path) 
     reloaded = ProviderSettingsService(workspace, secrets).get_provider_settings()
     payload = json.loads((workspace.app_state_dir / "settings.json").read_text())
 
-    assert saved.base_url == "https://example.test/v1"
+    assert saved.chat_base_url == "https://example.test/v1"
+    assert saved.image_base_url == "https://images.test/v2"
     assert reloaded.model_dump(by_alias=True) == saved.model_dump(by_alias=True)
     assert payload["providerKind"] == "OPENAI_COMPATIBLE"
-    assert "apiKeyConfigured" not in payload
-    assert "apiKeySource" not in payload
-    assert "apiKey" not in json.dumps(payload, ensure_ascii=False)
+    assert not any("apikey" in name.lower() for name in payload)
     assert "memory-only-test-key" not in json.dumps(payload, ensure_ascii=False)
 
 

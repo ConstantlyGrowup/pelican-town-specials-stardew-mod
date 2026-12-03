@@ -152,19 +152,34 @@
         }
       }
     },
-    "/api/v1/settings/provider/key": {
+    "/api/v1/settings/provider/keys/{channel}": {
       "put": {
         "summary": "Put Provider Key",
-        "operationId": "put_provider_key_api_v1_settings_provider_key_put",
+        "operationId": "put_provider_key_api_v1_settings_provider_keys__channel__put",
+        "parameters": [
+          {
+            "name": "channel",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "chat",
+                "image"
+              ],
+              "type": "string",
+              "title": "Channel"
+            }
+          }
+        ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/ProviderKeyUpdate"
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "200": {
@@ -191,7 +206,50 @@
       },
       "delete": {
         "summary": "Delete Provider Key",
-        "operationId": "delete_provider_key_api_v1_settings_provider_key_delete",
+        "operationId": "delete_provider_key_api_v1_settings_provider_keys__channel__delete",
+        "parameters": [
+          {
+            "name": "channel",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "chat",
+                "image"
+              ],
+              "type": "string",
+              "title": "Channel"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProviderKeyStatus"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/settings/provider/keys/image/reuse-chat": {
+      "post": {
+        "summary": "Reuse Chat Provider Key",
+        "operationId": "reuse_chat_provider_key_api_v1_settings_provider_keys_image_reuse_chat_post",
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -3430,10 +3488,16 @@
             "$ref": "#/components/schemas/ProviderKind",
             "default": "OPENAI_COMPATIBLE"
           },
-          "baseUrl": {
+          "chatBaseUrl": {
             "type": "string",
             "minLength": 1,
-            "title": "Baseurl",
+            "title": "Chatbaseurl",
+            "default": "https://totokens.cc/v1"
+          },
+          "imageBaseUrl": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Imagebaseurl",
             "default": "https://totokens.cc/v1"
           },
           "visionModel": {
@@ -3492,10 +3556,16 @@
             "$ref": "#/components/schemas/ProviderKind",
             "default": "OPENAI_COMPATIBLE"
           },
-          "baseUrl": {
+          "chatBaseUrl": {
             "type": "string",
             "minLength": 1,
-            "title": "Baseurl",
+            "title": "Chatbaseurl",
+            "default": "https://totokens.cc/v1"
+          },
+          "imageBaseUrl": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Imagebaseurl",
             "default": "https://totokens.cc/v1"
           },
           "visionModel": {
@@ -3537,19 +3607,28 @@
             "title": "Maxautomaticretries",
             "default": 2
           },
-          "apiKeyConfigured": {
+          "chatApiKeyConfigured": {
             "type": "boolean",
-            "title": "Apikeyconfigured"
+            "title": "Chatapikeyconfigured"
           },
-          "apiKeySource": {
+          "chatApiKeySource": {
+            "$ref": "#/components/schemas/ApiKeySource"
+          },
+          "imageApiKeyConfigured": {
+            "type": "boolean",
+            "title": "Imageapikeyconfigured"
+          },
+          "imageApiKeySource": {
             "$ref": "#/components/schemas/ApiKeySource"
           }
         },
         "additionalProperties": false,
         "type": "object",
         "required": [
-          "apiKeyConfigured",
-          "apiKeySource"
+          "chatApiKeyConfigured",
+          "chatApiKeySource",
+          "imageApiKeyConfigured",
+          "imageApiKeySource"
         ],
         "title": "ProviderSettingsView"
       },

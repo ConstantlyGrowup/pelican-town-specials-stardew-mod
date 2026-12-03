@@ -503,7 +503,7 @@ async def test_configured_user_real_trial_service_prefers_then_falls_back(
     trial_workspace = WorkspacePaths.create(tmp_path / "trial-ws")
     trial_service = TrialAccessService(
         trial_workspace,
-        key_provider=lambda: "sk-test-trial",
+        key_provider=lambda _channel: "sk-test-trial",
         limit=2,
     )
     # R-09 needs no opt-in click: the fresh service is not enabled yet.

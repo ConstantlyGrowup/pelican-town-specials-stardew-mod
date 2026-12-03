@@ -2244,8 +2244,8 @@ input[type="checkbox"] {
   font-size: 30px;
 }
 
-.settings-form,
-.settings-key-panel {
+.settings-channel,
+.settings-provider-actions {
   margin-bottom: 16px;
 }
 
@@ -2255,24 +2255,38 @@ input[type="checkbox"] {
   gap: 0 16px;
 }
 
-.settings-form .panel-section-heading,
-.settings-form > :last-child,
-.settings-form > p[role="status"] {
-  grid-column: 1 / -1;
+.settings-reuse-button {
+  margin-bottom: 12px;
 }
 
-.settings-form .panel-section-heading {
-  width: 100%;
+.settings-key-field {
+  padding-top: 12px;
+  border-top: 2px solid var(--pts-paper-muted);
+}
+
+.settings-key-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.settings-reuse-button,
+.settings-key-actions .btn {
+  white-space: nowrap;
 }
 
 .settings-key-status {
+  align-self: flex-start;
   padding: 5px 8px;
-  color: var(--pts-success);
-  background: #dcf2df;
-  border: 2px solid var(--pts-success);
+  border: 2px solid currentColor;
   font-family: var(--pts-font-mono);
   font-size: 11px;
   font-weight: 900;
+}
+
+.settings-key-status.is-configured {
+  color: var(--pts-success);
+  background: #dcf2df;
 }
 
 .steps-panel {

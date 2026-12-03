@@ -14,15 +14,18 @@ const server = setupServer(
   http.get("/api/v1/settings/provider", () =>
     HttpResponse.json({
       providerKind: "OPENAI_COMPATIBLE",
-      baseUrl: "https://yibuapi.com/v1",
+      chatBaseUrl: "https://yibuapi.com/v1",
+      imageBaseUrl: "https://images.example.test/v1",
       visionModel: "",
       textModel: "",
       imageModel: "",
       chatTimeoutSeconds: 120,
       imageTimeoutSeconds: 300,
       maxAutomaticRetries: 2,
-      apiKeyConfigured: false,
-      apiKeySource: "NONE",
+      chatApiKeyConfigured: false,
+      chatApiKeySource: "NONE",
+      imageApiKeyConfigured: false,
+      imageApiKeySource: "NONE",
     }),
   ),
   http.get("/api/v1/cookbook", () =>

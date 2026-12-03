@@ -213,15 +213,18 @@ const exportRecord: ExportRecord = {
 
 const settingsView = {
   providerKind: "OPENAI_COMPATIBLE",
-  baseUrl: "https://yibuapi.com/v1",
+  chatBaseUrl: "https://yibuapi.com/v1",
+  imageBaseUrl: "https://images.example.test/v1",
   visionModel: "vision-model",
   textModel: "text-model",
   imageModel: "image-model",
   chatTimeoutSeconds: 120,
   imageTimeoutSeconds: 300,
   maxAutomaticRetries: 2,
-  apiKeyConfigured: false,
-  apiKeySource: "ENVIRONMENT",
+  chatApiKeyConfigured: false,
+  chatApiKeySource: "NONE",
+  imageApiKeyConfigured: false,
+  imageApiKeySource: "NONE",
 };
 
 function crc32(buffer: Buffer): number {
@@ -357,7 +360,7 @@ async function installApiRoutes(page: Page, state: JourneyState): Promise<void> 
       body: JSON.stringify(settingsView),
     });
   });
-  await page.route("/api/v1/settings/provider/key", (route: Route) => {
+  await page.route("/api/v1/settings/provider/keys/*", (route: Route) => {
     void route.fulfill({
       status: 200,
       contentType: "application/json",
@@ -599,13 +602,18 @@ test.describe("full journey", () => {
     };
     await installApiRoutes(page, state);
 
-    // 1. Settings: save a provider key.
+    // 1. Settings: save each channel key.
     await page.goto("/settings");
     await expect(page.getByRole("heading", { name: "Provider 设置" })).toBeVisible();
-    await expect(page.getByText("未配置")).toBeVisible();
-    await page.locator("#apiKey").fill("sk-e2e-key");
-    await page.getByRole("button", { name: "保存 Key" }).click();
-    await expect(page.getByText("已配置")).toBeVisible();
+    const chatKey = page.getByLabel("对话 API Key");
+    const imageKey = page.getByLabel("生图 API Key");
+    await expect(chatKey).toHaveAccessibleDescription("未配置");
+    await chatKey.fill("fixture-chat-key");
+    await page.getByRole("button", { name: "保存对话密钥" }).click();
+    await expect(chatKey).toHaveAccessibleDescription("已配置");
+    await imageKey.fill("fixture-image-key");
+    await page.getByRole("button", { name: "保存生图密钥" }).click();
+    await expect(imageKey).toHaveAccessibleDescription("已配置");
 
     // 2. Upload a photo and create an Ask Gus draft.
     await page.goto("/create");

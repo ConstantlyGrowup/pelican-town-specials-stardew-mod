@@ -53,6 +53,10 @@ _SENSITIVE_QUERY_KEYS = frozenset(
         "access_token",
         "api_key",
         "apikey",
+        "chat_api_key",
+        "chatapikey",
+        "image_api_key",
+        "imageapikey",
         "auth",
         "authorization",
         "key",
@@ -71,6 +75,16 @@ _SENSITIVE_VALUE_KEYS = frozenset(
         "prompt",
         "api_key",
         "apikey",
+        "chat_api_key",
+        "chatapikey",
+        "image_api_key",
+        "imageapikey",
+        "pts_openai_api_key",
+        "pts_openai_chat_api_key",
+        "pts_openai_image_api_key",
+        "pts_trial_api_key",
+        "pts_trial_chat_api_key",
+        "pts_trial_image_api_key",
         "authorization",
         "cookie",
         "password",
@@ -131,15 +145,16 @@ def _redact_tokens(text: str) -> str:
     return text
 
 
-def redact_text(text: str) -> str:
+def redact_text(text: str, *, sensitive_values: tuple[str, ...] = ()) -> str:
     """Replace every secret-shaped token in ``text`` with REDACTED.
 
     Query-string parameters are additionally URL-decoded and scrubbed so that
     encoded secrets (``token=sk-test%2Dsecret``) and encoded business paths
     (``next=%2Fdrafts%2Fabc``) do not survive.
     """
-    redacted = _redact_tokens(text)
-    return redact_query(redacted)
+    for value in sorted(set(sensitive_values) - {""}, key=len, reverse=True):
+        text = text.replace(value, REDACTED).replace(quote(value, safe=""), REDACTED)
+    return redact_query(_redact_tokens(text))
 
 
 def redact_business_paths(text: str) -> str:
@@ -191,10 +206,6 @@ def redact_query(url: str) -> str:
     return f"{base}?{'&'.join(redacted_parts)}"
 
 
-def _scrub_leaf_text(text: str) -> str:
-    return redact_business_paths(redact_text(text))
-
-
 _SUBSTRING_SENSITIVE_MARKERS = (
     "prompt",
     "key",
@@ -205,7 +216,7 @@ _SUBSTRING_SENSITIVE_MARKERS = (
 )
 
 
-def _scrub_structure(value: Any) -> Any:
+def _scrub_structure(value: Any, sensitive_values: tuple[str, ...]) -> Any:
     """Recursively redact secrets and business paths from a JSON structure.
 
     Nested mappings apply key semantics through ``redact_value`` so a field
@@ -214,22 +225,24 @@ def _scrub_structure(value: Any) -> Any:
     """
     if isinstance(value, Mapping):
         return {
-            str(key): redact_value(str(key), item)
+            redact_text(str(key), sensitive_values=sensitive_values): redact_value(
+                str(key), item, sensitive_values=sensitive_values
+            )
             for key, item in value.items()
         }
     if isinstance(value, (list, tuple)):
-        return [_scrub_structure(item) for item in value]
+        return [_scrub_structure(item, sensitive_values) for item in value]
     if isinstance(value, str):
-        return _scrub_leaf_text(value)
+        return redact_business_paths(redact_text(value, sensitive_values=sensitive_values))
     return value
 
 
-def redact_json(value: Any) -> Any:
+def redact_json(value: Any, *, sensitive_values: tuple[str, ...] = ()) -> Any:
     """Recursively redact secrets and business paths from a JSON structure."""
-    return _scrub_structure(value)
+    return _scrub_structure(value, sensitive_values)
 
 
-def redact_value(key: str, value: Any) -> Any:
+def redact_value(key: str, value: Any, *, sensitive_values: tuple[str, ...] = ()) -> Any:
     """Redact a single field value by its key and content, recursively.
 
     Dict/list values are traversed so nested secrets, ``data:image`` payloads
@@ -246,14 +259,16 @@ def redact_value(key: str, value: Any) -> Any:
     lowered = key.lower()
     if lowered in _SENSITIVE_VALUE_KEYS:
         return REDACTED
-    if any(marker in lowered for marker in _SUBSTRING_SENSITIVE_MARKERS):
-        if isinstance(value, str):
-            return REDACTED
-        return _scrub_structure(value)
-    return _scrub_structure(value)
+    if isinstance(value, str) and any(
+        marker in lowered for marker in _SUBSTRING_SENSITIVE_MARKERS
+    ):
+        return REDACTED
+    return _scrub_structure(value, sensitive_values)
 
 
-def redact_fields(fields: Mapping[str, Any]) -> dict[str, Any]:
+def redact_fields(
+    fields: Mapping[str, Any], *, sensitive_values: tuple[str, ...] = ()
+) -> dict[str, Any]:
     """Keep only whitelisted fields, redacting sensitive values recursively.
 
     Fields outside the structured-log whitelist are dropped entirely; the
@@ -263,5 +278,5 @@ def redact_fields(fields: Mapping[str, Any]) -> dict[str, Any]:
     for key, value in fields.items():
         if key not in LOG_FIELD_WHITELIST:
             continue
-        redacted[key] = redact_value(key, value)
+        redacted[key] = redact_value(key, value, sensitive_values=sensitive_values)
     return redacted

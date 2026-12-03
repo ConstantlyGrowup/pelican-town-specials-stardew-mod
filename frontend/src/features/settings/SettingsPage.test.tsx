@@ -12,15 +12,18 @@ const copy = catalogs["zh-CN"];
 
 const settingsView = {
   providerKind: "OPENAI_COMPATIBLE",
-  baseUrl: "https://yibuapi.com/v1",
+  chatBaseUrl: "https://yibuapi.com/v1",
+  imageBaseUrl: "https://images.example.test/v1",
   visionModel: "vision-model",
   textModel: "text-model",
   imageModel: "image-model",
   chatTimeoutSeconds: 120,
   imageTimeoutSeconds: 300,
   maxAutomaticRetries: 2,
-  apiKeyConfigured: false,
-  apiKeySource: "NONE",
+  chatApiKeyConfigured: false,
+  chatApiKeySource: "NONE",
+  imageApiKeyConfigured: false,
+  imageApiKeySource: "NONE",
 };
 
 const keyStatus = {
@@ -81,8 +84,12 @@ describe("settings page", () => {
     renderPage();
 
     await screen.findByDisplayValue("https://yibuapi.com/v1");
-    expect(screen.getByText(/未配置/)).toBeVisible();
-    expect(screen.queryByText("sk-")).not.toBeInTheDocument();
+    expect(screen.getByLabelText(copy.imageBaseUrlLabel)).toHaveValue("https://images.example.test/v1");
+    for (const label of [copy.chatApiKeyLabel, copy.imageApiKeyLabel]) {
+      const input = screen.getByLabelText(label);
+      expect(input).toHaveValue("");
+      expect(input).toHaveAccessibleDescription(copy.apiKeyNotConfigured);
+    }
   });
 
   it("validates the form and rejects an invalid base URL without PUT", async () => {
@@ -91,7 +98,7 @@ describe("settings page", () => {
     renderPage();
 
     await screen.findByDisplayValue("https://yibuapi.com/v1");
-    const urlInput = screen.getByLabelText(copy.baseUrlLabel);
+    const urlInput = screen.getByLabelText(copy.chatBaseUrlLabel);
     fireEvent.change(urlInput, { target: { value: "not-a-url" } });
     fireEvent.click(screen.getByRole("button", { name: copy.saveSettings }));
 
@@ -113,38 +120,96 @@ describe("settings page", () => {
 
   it("saves the API key and clears the password input value immediately", async () => {
     server.use(
-      http.put("/api/v1/settings/provider/key", () => HttpResponse.json(keyStatus)),
+      http.put("/api/v1/settings/provider/keys/chat", () => HttpResponse.json(keyStatus)),
     );
     renderPage();
 
     await screen.findByDisplayValue("https://yibuapi.com/v1");
-    const keyInput = screen.getByPlaceholderText(
-      copy.apiKeyPlaceholder,
-    ) as HTMLInputElement;
+    const keyInput = screen.getByLabelText(copy.chatApiKeyLabel);
     fireEvent.change(keyInput, { target: { value: "sk-sentinel-value" } });
 
-    fireEvent.click(screen.getByRole("button", { name: copy.saveApiKey }));
+    fireEvent.click(screen.getByRole("button", { name: copy.saveChatApiKey }));
 
     expect(await screen.findByText(copy.settingsSaved)).toBeVisible();
-    await waitFor(() => expect(keyInput.value).toBe(""));
-    // Exact match: after saving the key the status shows "已配置". The R-09
-    // configured-user trial banner also contains "已配置…" so a loose regex
-    // would be ambiguous here.
-    expect(screen.getByText(copy.apiKeyConfigured)).toBeVisible();
+    expect(keyInput).toHaveValue("");
+    expect(keyInput).toHaveAccessibleDescription(copy.apiKeyConfigured);
+    expect(screen.getByLabelText(copy.imageApiKeyLabel))
+      .toHaveAccessibleDescription(copy.apiKeyNotConfigured);
   });
 
-  it("deletes the API key and reflects the new status", async () => {
+  it("deletes only the selected channel key", async () => {
     server.use(
-      http.delete("/api/v1/settings/provider/key", () =>
-        HttpResponse.json({ ...keyStatus, apiKeyConfigured: false }),
+      http.get("/api/v1/settings/provider", () => HttpResponse.json({
+        ...settingsView, chatApiKeyConfigured: true, imageApiKeyConfigured: true,
+      })),
+      http.delete("/api/v1/settings/provider/keys/image", () =>
+        HttpResponse.json({ apiKeyConfigured: false, apiKeySource: "NONE" }),
       ),
     );
     renderPage();
 
     await screen.findByDisplayValue("https://yibuapi.com/v1");
-    fireEvent.click(screen.getByRole("button", { name: copy.deleteApiKey }));
+    fireEvent.click(screen.getByRole("button", { name: copy.deleteImageApiKey }));
 
-    expect(await screen.findByText(/未配置/)).toBeVisible();
+    expect(await screen.findByText(copy.settingsSaved)).toBeVisible();
+    expect(screen.getByLabelText(copy.chatApiKeyLabel))
+      .toHaveAccessibleDescription(copy.apiKeyConfigured);
+    expect(screen.getByLabelText(copy.imageApiKeyLabel))
+      .toHaveAccessibleDescription(copy.apiKeyNotConfigured);
+  });
+
+  it("copies a stored chat key on image-key save without putting it into the form", async () => {
+    const reuse = vi.fn(() => HttpResponse.json(keyStatus));
+    server.use(
+      http.get("/api/v1/settings/provider", () => HttpResponse.json({
+        ...settingsView, chatApiKeyConfigured: true,
+      })),
+      http.post("/api/v1/settings/provider/keys/image/reuse-chat", reuse),
+    );
+    renderPage();
+    await screen.findByDisplayValue("https://yibuapi.com/v1");
+
+    const chatKey = screen.getByLabelText(copy.chatApiKeyLabel);
+    await waitFor(() => expect(chatKey).toHaveAccessibleDescription(copy.apiKeyConfigured));
+    fireEvent.click(screen.getByRole("button", { name: copy.reuseChatSettings }));
+    const imageKey = screen.getByLabelText(copy.imageApiKeyLabel);
+    expect(imageKey).toHaveValue("");
+    expect(chatKey).toHaveValue("");
+    expect(reuse).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: copy.saveImageApiKey }));
+
+    await waitFor(() => expect(imageKey).toHaveAccessibleDescription(copy.apiKeyConfigured));
+    expect(reuse).toHaveBeenCalledTimes(1);
+    expect(imageKey).toHaveValue("");
+  });
+
+  it("lets an explicit image key replace the pending stored-key reuse", async () => {
+    const saveImageKey = vi.fn(async ({ request }: { request: Request }) => {
+      expect(await request.json()).toEqual({ apiKey: "fixture-image-replacement" });
+      return HttpResponse.json(keyStatus);
+    });
+    const reuse = vi.fn(() => HttpResponse.json(keyStatus));
+    server.use(
+      http.get("/api/v1/settings/provider", () => HttpResponse.json({
+        ...settingsView, chatApiKeyConfigured: true,
+      })),
+      http.put("/api/v1/settings/provider/keys/image", saveImageKey),
+      http.post("/api/v1/settings/provider/keys/image/reuse-chat", reuse),
+    );
+    renderPage();
+    await screen.findByDisplayValue("https://yibuapi.com/v1");
+    await waitFor(() => {
+      expect(screen.getByLabelText(copy.chatApiKeyLabel)).toHaveAccessibleDescription(copy.apiKeyConfigured);
+    });
+    fireEvent.click(screen.getByRole("button", { name: copy.reuseChatSettings }));
+    fireEvent.change(screen.getByLabelText(copy.imageApiKeyLabel), {
+      target: { value: "fixture-image-replacement" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: copy.saveImageApiKey }));
+
+    expect(await screen.findByText(copy.settingsSaved)).toBeVisible();
+    expect(saveImageKey).toHaveBeenCalledTimes(1);
+    expect(reuse).not.toHaveBeenCalled();
   });
 });
 
@@ -338,7 +403,9 @@ describe("settings trial panel (configured user, R-09)", () => {
   beforeEach(() => {
     server.use(
       http.get("/api/v1/settings/provider", () =>
-        HttpResponse.json({ ...settingsView, apiKeyConfigured: true }),
+        HttpResponse.json({
+          ...settingsView, chatApiKeyConfigured: true, imageApiKeyConfigured: true,
+        }),
       ),
       http.get("/api/v1/settings/provider/trial", () =>
         HttpResponse.json(trialStatusAvailable),

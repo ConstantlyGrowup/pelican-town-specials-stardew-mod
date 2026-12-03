@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from backend.tests.persistence.test_secret_store import FakeEnvironmentAdapter
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
@@ -14,6 +15,10 @@ from pelican_town_specials.application.trial import (
     TRIAL_GENERATION_LIMIT,
     TrialProviderPreference,
     TrialStatus,
+)
+from pelican_town_specials.persistence.secret_store import (
+    ProviderChannel,
+    WindowsEnvironmentSecretStore,
 )
 
 
@@ -56,15 +61,18 @@ class FakeProviderSettingsService:
         self.saved_settings: ProviderSettingsUpdate | None = None
         self.view = ProviderSettingsView(
             providerKind="OPENAI_COMPATIBLE",
-            baseUrl="https://example.test/v1",
+            chatBaseUrl="https://example.test/v1",
+            imageBaseUrl="https://example.test/v1",
             visionModel="vision-model",
             textModel="text-model",
             imageModel="image-model",
             chatTimeoutSeconds=120,
             imageTimeoutSeconds=300,
             maxAutomaticRetries=2,
-            apiKeyConfigured=False,
-            apiKeySource=ApiKeySource.NONE,
+            chatApiKeyConfigured=False,
+            chatApiKeySource=ApiKeySource.NONE,
+            imageApiKeyConfigured=False,
+            imageApiKeySource=ApiKeySource.NONE,
         )
 
     def get_provider_settings(self) -> ProviderSettingsView:
@@ -77,24 +85,9 @@ class FakeProviderSettingsService:
         return self.view
 
 
-class FakeSecretStore:
+class FakeSecretStore(WindowsEnvironmentSecretStore):
     def __init__(self) -> None:
-        self.api_key: SecretStr | None = None
-        self.source = ApiKeySource.NONE
-
-    def get_api_key(self) -> SecretStr | None:
-        return self.api_key
-
-    def get_source(self) -> ApiKeySource:
-        return self.source
-
-    def set_api_key(self, value: SecretStr) -> None:
-        self.api_key = value
-        self.source = ApiKeySource.ENVIRONMENT
-
-    def delete_api_key(self) -> None:
-        self.api_key = None
-        self.source = ApiKeySource.NONE
+        super().__init__(FakeEnvironmentAdapter())
 
 
 def _app(
@@ -119,15 +112,18 @@ def test_get_provider_settings_returns_view_from_app_state() -> None:
     assert response.status_code == 200
     assert response.json() == {
         "providerKind": "OPENAI_COMPATIBLE",
-        "baseUrl": "https://example.test/v1",
+        "chatBaseUrl": "https://example.test/v1",
+        "imageBaseUrl": "https://example.test/v1",
         "visionModel": "vision-model",
         "textModel": "text-model",
         "imageModel": "image-model",
         "chatTimeoutSeconds": 120,
         "imageTimeoutSeconds": 300,
         "maxAutomaticRetries": 2,
-        "apiKeyConfigured": False,
-        "apiKeySource": "NONE",
+        "chatApiKeyConfigured": False,
+        "chatApiKeySource": "NONE",
+        "imageApiKeyConfigured": False,
+        "imageApiKeySource": "NONE",
     }
 
 
@@ -138,7 +134,8 @@ def test_put_provider_settings_passes_strict_update_to_service() -> None:
         "/api/v1/settings/provider",
         json={
             "providerKind": "OPENAI_COMPATIBLE",
-            "baseUrl": "https://example.test/v1",
+            "chatBaseUrl": "https://example.test/v1",
+            "imageBaseUrl": "https://example.test/v1",
             "visionModel": "vision-model",
             "textModel": "text-model",
             "imageModel": "image-model",
@@ -160,7 +157,8 @@ def test_provider_settings_rejects_extra_fields() -> None:
         "/api/v1/settings/provider",
         json={
             "providerKind": "OPENAI_COMPATIBLE",
-            "baseUrl": "https://example.test/v1",
+            "chatBaseUrl": "https://example.test/v1",
+            "imageBaseUrl": "https://example.test/v1",
             "visionModel": "vision-model",
             "textModel": "text-model",
             "imageModel": "image-model",
@@ -197,13 +195,15 @@ def test_put_provider_key_uses_secretstr_and_never_returns_key() -> None:
     sentinel = "sk-settings-route-sentinel"
 
     response = TestClient(app).put(
-        "/api/v1/settings/provider/key",
+        "/api/v1/settings/provider/keys/chat",
         json={"apiKey": sentinel},
     )
 
     assert response.status_code == 200
-    assert secret_store.api_key is not None
-    assert secret_store.api_key.get_secret_value() == sentinel
+    stored = secret_store.get_channel_api_key(ProviderChannel.CHAT)
+    assert stored is not None
+    assert stored.get_secret_value() == sentinel
+    assert secret_store.get_channel_api_key(ProviderChannel.IMAGE) is None
     assert response.json() == {
         "apiKeyConfigured": True,
         "apiKeySource": "ENVIRONMENT",
@@ -215,10 +215,10 @@ def test_put_provider_key_uses_secretstr_and_never_returns_key() -> None:
 def test_delete_provider_key_returns_unconfigured_status_without_key() -> None:
     secret_store = FakeSecretStore()
     sentinel = "sk-delete-route-sentinel"
-    secret_store.set_api_key(SecretStr(sentinel))
+    secret_store.set_channel_api_key(ProviderChannel.IMAGE, SecretStr(sentinel))
     app, _, _ = _app(secret_store=secret_store)
 
-    response = TestClient(app).delete("/api/v1/settings/provider/key")
+    response = TestClient(app).delete("/api/v1/settings/provider/keys/image")
 
     assert response.status_code == 200
     assert response.json() == {
@@ -227,3 +227,21 @@ def test_delete_provider_key_returns_unconfigured_status_without_key() -> None:
     }
     assert sentinel not in response.text
     assert all(sentinel not in value for value in response.headers.values())
+
+
+def test_reuse_chat_copies_key_into_image_store_without_returning_plaintext() -> None:
+    app, _, secret_store = _app()
+    client = TestClient(app)
+    sentinel = "fixture-opaque-chat-key"
+
+    saved = client.put("/api/v1/settings/provider/keys/chat", json={"apiKey": sentinel})
+    assert saved.status_code == 200
+    response = client.post("/api/v1/settings/provider/keys/image/reuse-chat")
+
+    assert response.status_code == 200
+    assert response.json() == {"apiKeyConfigured": True, "apiKeySource": "ENVIRONMENT"}
+    copied = secret_store.get_channel_api_key(ProviderChannel.IMAGE)
+    assert copied is not None and copied.get_secret_value() == sentinel
+    assert sentinel not in response.text
+    assert all(sentinel not in value for value in response.headers.values())
+    assert app.state.trial_service.disable_calls == 2

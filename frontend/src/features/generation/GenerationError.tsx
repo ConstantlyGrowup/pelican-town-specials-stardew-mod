@@ -94,10 +94,21 @@ export function GenerationError({
   const progressSaved = error.details?.progressSaved === true;
   const personalProviderConfigured =
     error.details?.personalProviderConfigured === true;
+  const providerChannel = error.details?.channel;
   const copyKey =
     GENERATION_ERROR_KEYS[error.code] ??
     (locale === "en-US" ? PROVIDER_FALLBACK_KEYS_EN[error.code] : undefined);
-  const message = copyKey ? copy[copyKey] : error.message;
+  let message = copyKey ? copy[copyKey] : error.message;
+  if (providerChannel) {
+    const channelTitle = providerChannel === "chat"
+      ? copy.chatChannelTitle
+      : copy.imageChannelTitle;
+    if (error.code === "PTS_PROVIDER_AUTH_FAILED") {
+      message = copy.errProviderChannelKey.replace("{channel}", channelTitle);
+    } else if (error.code === "PTS_PROVIDER_NOT_CONFIGURED") {
+      message = copy.errProviderChannelModel.replace("{channel}", channelTitle);
+    }
+  }
   return (
     <div className="status-banner status-error" role="alert">
       <p>{message}</p>
