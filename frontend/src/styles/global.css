@@ -3310,3 +3310,273 @@ input[type="checkbox"] {
   flex-wrap: wrap;
   gap: 8px;
 }
+
+/* --- Tech Pack T3B: Ask Gus waiting-room pixel fishing --- */
+
+.fishing-corner {
+  position: relative;
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  background: #f6eedb;
+  border: 2px solid #ae7b4e;
+  box-shadow: inset 2px 2px 0 #fffdf7, 3px 3px 0 #3b2313;
+}
+
+.fishing-corner__heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+
+.fishing-corner__heading h2 {
+  margin: 0;
+  font-size: 20px;
+}
+
+.fishing-corner__heading .eyebrow {
+  margin: 0 0 2px;
+}
+
+.fishing-lifetime {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 4px 10px 4px 6px;
+  color: #3b2313;
+  background: #fffdf7;
+  border: 2px solid #ae7b4e;
+  font-weight: 700;
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.fishing-lifetime img,
+.fishing-river,
+.fishing-stage canvas,
+.fishing-celebration img {
+  image-rendering: pixelated;
+}
+
+.fishing-corner__intro {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+}
+
+.fishing-corner__intro .hint {
+  margin: 0;
+  max-width: 62ch;
+}
+
+.fishing-river {
+  display: block;
+  width: min(100%, 640px);
+  height: auto;
+  border: 2px solid #ae7b4e;
+}
+
+.fishing-corner__game {
+  display: grid;
+  gap: 10px;
+}
+
+.fishing-stage {
+  width: min(100%, 736px);
+  line-height: 0;
+  background: #382212;
+  border: 2px solid #3b2313;
+  box-shadow: 2px 2px 0 #ae7b4e;
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+}
+
+.fishing-stage:focus-visible {
+  outline: 3px solid #f4c852;
+  outline-offset: 2px;
+}
+
+.fishing-stage canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 368 / 96;
+}
+
+.fishing-stage[data-phase="BITE_WINDOW"] {
+  border-color: #c93b2b;
+  box-shadow: 0 0 0 3px #f6c76a, 2px 2px 0 #ae7b4e;
+}
+
+.fishing-status {
+  display: grid;
+  gap: 4px;
+  min-height: 24px;
+}
+
+.fishing-status p {
+  margin: 0;
+}
+
+.fishing-status__line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  color: #3b2313;
+  font-weight: 700;
+}
+
+.fishing-status__line.is-bite_window {
+  color: #c93b2b;
+}
+
+.fishing-status__line.is-escaped {
+  color: #6b3b29;
+  font-weight: 600;
+}
+
+.fishing-perfect {
+  padding: 0 6px;
+  color: #3b2313;
+  background: #f4c852;
+  border: 2px solid #9e6322;
+  font-family: var(--pts-font-mono);
+  letter-spacing: 0.04em;
+}
+
+.fishing-treasure {
+  color: #9e6322;
+}
+
+.fishing-unlock {
+  color: #56883b;
+  font-weight: 700;
+}
+
+.fishing-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.fishing-actions .btn,
+.fishing-cheer-banner .btn {
+  white-space: nowrap;
+}
+
+.fishing-cheer-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: 10px 14px;
+  color: #3b2313;
+  background: #fff0c6;
+  border: 2px solid #e89a3a;
+  box-shadow: inset 0 -3px 0 #f4c852;
+  animation: fishing-cheer var(--pts-motion-moment) var(--pts-ease-step) 2;
+}
+
+.fishing-cheer-banner p {
+  flex: 1 1 280px;
+  margin: 0;
+  font-weight: 700;
+}
+
+@keyframes fishing-cheer {
+  50% {
+    background: #fad98b;
+  }
+}
+
+.fishing-celebration {
+  position: relative;
+  display: grid;
+  gap: 8px;
+  justify-items: center;
+  overflow: hidden;
+  padding-top: 8px;
+  text-align: center;
+}
+
+.fishing-celebration p {
+  margin: 0;
+}
+
+.fishing-celebration__trophy {
+  position: relative;
+  z-index: 1;
+}
+
+.fishing-celebration__facts {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-weight: 700;
+}
+
+.fishing-celebration__facts li {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.fishing-celebration__stickers {
+  color: #56883b;
+}
+
+.fishing-confetti {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.fishing-confetti span {
+  position: absolute;
+  top: -8px;
+  left: calc(4% + var(--i) * 6.8%);
+  width: 6px;
+  height: 6px;
+  background: #f4c852;
+  animation: fishing-confetti-fall 1.6s steps(8, end) calc(var(--i) * 70ms) 2 both;
+}
+
+.fishing-confetti span:nth-child(3n) {
+  background: #56883b;
+}
+
+.fishing-confetti span:nth-child(3n + 1) {
+  background: #c93b2b;
+}
+
+.fishing-confetti span:nth-child(4n) {
+  width: 4px;
+  height: 8px;
+  background: #a663cc;
+}
+
+@keyframes fishing-confetti-fall {
+  from {
+    transform: translateY(0);
+    opacity: 1;
+  }
+  to {
+    transform: translateY(180px);
+    opacity: 0;
+  }
+}
+
+.pixel-stickers-empty {
+  margin: 0;
+}

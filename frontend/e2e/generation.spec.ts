@@ -155,6 +155,21 @@ async function installApiRoutes(page: Page, state: RouteState): Promise<void> {
       body: JSON.stringify({ status: "ok", app: "PelicanTownSpecials", apiVersion: "v1" }),
     });
   });
+  await page.route("/api/v1/fishing/stats", (route: Route) => {
+    void route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        schemaVersion: 1,
+        totalFishCaught: 0,
+        totalGoldEarned: 0,
+        bestCatchGold: 0,
+        bestCatchSpeciesId: null,
+        caughtSpeciesIds: [],
+        unlockedStickerIds: [],
+      }),
+    });
+  });
   await page.route("/api/v1/pixel-studio/manifest", (route: Route) => {
     void route.fulfill({
       status: 200,

@@ -637,6 +637,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/fishing/stats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Fishing Stats */
+        get: operations["get_fishing_stats_api_v1_fishing_stats_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/fishing/catches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record Fishing Catch */
+        post: operations["record_fishing_catch_api_v1_fishing_catches_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1189,6 +1223,41 @@ export interface components {
          * @enum {string}
          */
         FieldAuthority: "AGENT_ASSIGNED" | "USER_ASSIGNED" | "SYSTEM_GENERATED" | "TEMPLATE_DEFAULT" | "CACHE_REUSED";
+        /** FishCatchRequest */
+        FishCatchRequest: {
+            /**
+             * Speciesid
+             * @enum {string}
+             */
+            speciesId: "sunfish" | "carp" | "sardine" | "rainbow-trout" | "largemouth-bass" | "pufferfish" | "lava-eel" | "legend";
+            /** Goldearned */
+            goldEarned: number;
+            /** Perfect */
+            perfect: boolean;
+        };
+        /** FishCatchResultView */
+        FishCatchResultView: {
+            stats: components["schemas"]["FishingStatsView"];
+            /** Newlyunlockedstickerids */
+            newlyUnlockedStickerIds: string[];
+        };
+        /** FishingStatsView */
+        FishingStatsView: {
+            /** Schemaversion */
+            schemaVersion: number;
+            /** Totalfishcaught */
+            totalFishCaught: number;
+            /** Totalgoldearned */
+            totalGoldEarned: number;
+            /** Bestcatchgold */
+            bestCatchGold: number;
+            /** Bestcatchspeciesid */
+            bestCatchSpeciesId: ("sunfish" | "carp" | "sardine" | "rainbow-trout" | "largemouth-bass" | "pufferfish" | "lava-eel" | "legend") | null;
+            /** Caughtspeciesids */
+            caughtSpeciesIds: ("sunfish" | "carp" | "sardine" | "rainbow-trout" | "largemouth-bass" | "pufferfish" | "lava-eel" | "legend")[];
+            /** Unlockedstickerids */
+            unlockedStickerIds: string[];
+        };
         /** GameIngredient */
         GameIngredient: {
             /** Itemid */
@@ -1418,6 +1487,10 @@ export interface components {
             spriteUrl: string;
             /** Unlocked */
             unlocked: boolean;
+            /** Unlockhintzh */
+            unlockHintZh: string;
+            /** Unlockhinten */
+            unlockHintEn: string;
         };
         /** PixelStudioManifestView */
         PixelStudioManifestView: {
@@ -2939,6 +3012,59 @@ export interface operations {
                 };
                 content: {
                     "image/png": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_fishing_stats_api_v1_fishing_stats_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FishingStatsView"];
+                };
+            };
+        };
+    };
+    record_fishing_catch_api_v1_fishing_catches_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FishCatchRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FishCatchResultView"];
                 };
             };
             /** @description Validation Error */

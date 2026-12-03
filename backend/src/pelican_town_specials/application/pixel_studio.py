@@ -1,13 +1,18 @@
-"""Read-only pixel-studio sprite library (Art Pack A2 layers + rare-fish stickers).
+"""Read-only pixel-studio sprite library (Art Pack A2 layers + fishing reward stickers).
 
 Sprites are served strictly by table lookup: the request path never reaches the
 filesystem, so a crafted ``category`` or ``item_id`` cannot escape the library.
+
+Reward stickers (Tech Pack T3B / Art Pack A5) are plate-friendly decorations
+unlocked by the Ask Gus fishing minigame. A sticker whose PNG is not on disk yet
+is simply left out of the manifest; the T3 ``fish-*.png`` files are never exposed.
 """
 
 from __future__ import annotations
 
 import json
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from threading import Lock
@@ -17,9 +22,15 @@ from pydantic import Field
 
 from pelican_town_specials.domain.common import StrictModel
 from pelican_town_specials.domain.errors import AppError
+from pelican_town_specials.domain.fishing import (
+    REWARD_GOLDEN_STAR,
+    REWARD_IRIDIUM_SPARKLE,
+    REWARD_LEGEND_CROWN,
+    REWARD_PEARL_GLAZE,
+)
 
 PIXEL_STUDIO_DIR = Path("resources") / "pixel-studio"
-FISHING_STATS_FILE = "fishing-stats.json"
+STICKER_MANIFEST = "manifest.json"
 STICKER_CATEGORY = "stickers"
 LAYER_CATEGORIES = ("vessels", "fillings", "toppings")
 _ITEM_ID_PATTERN = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
@@ -31,13 +42,46 @@ class _StickerSpec:
     sticker_id: str
     label_zh: str
     label_en: str
+    unlock_hint_zh: str
+    unlock_hint_en: str
+    file: str
 
 
-# Rare-fish stickers unlocked by the fishing minigame (Tech Pack T3B).
-RARE_FISH_STICKERS = (
-    _StickerSpec("fish-pufferfish", "鼓鼓河豚", "Pufferfish"),
-    _StickerSpec("fish-lava-eel", "熔岩红鳗", "Lava Eel"),
-    _StickerSpec("fish-legend", "鹈鹕镇传说鱼王", "The Legend"),
+# Plate-friendly reward stickers unlocked by the fishing minigame (Tech Pack T3B).
+# ``stickers/manifest.json`` (Art Pack A5) may override labels, hints and files.
+REWARD_STICKERS = (
+    _StickerSpec(
+        REWARD_GOLDEN_STAR,
+        "垂钓金星奖章",
+        "Angler's Gold Star",
+        "首次钓到鼓鼓河豚解锁",
+        "Catch your first Pufferfish",
+        f"{REWARD_GOLDEN_STAR}.png",
+    ),
+    _StickerSpec(
+        REWARD_PEARL_GLAZE,
+        "珠光糖珠点缀",
+        "Pearl Glaze",
+        "首次钓到熔岩红鳗解锁",
+        "Catch your first Lava Eel",
+        f"{REWARD_PEARL_GLAZE}.png",
+    ),
+    _StickerSpec(
+        REWARD_LEGEND_CROWN,
+        "传说主厨金冠",
+        "Legend Chef Crown",
+        "首次钓到鹈鹕镇传说鱼王解锁",
+        "Catch The Legend",
+        f"{REWARD_LEGEND_CROWN}.png",
+    ),
+    _StickerSpec(
+        REWARD_IRIDIUM_SPARKLE,
+        "铱星紫晶星辉",
+        "Iridium Sparkle",
+        "累计钓到 10 条鱼解锁",
+        "Catch 10 fish in total",
+        f"{REWARD_IRIDIUM_SPARKLE}.png",
+    ),
 )
 
 
@@ -57,6 +101,8 @@ class PixelLayerCategoryView(StrictModel):
 
 class PixelStickerView(PixelSpriteView):
     unlocked: bool
+    unlock_hint_zh: str = Field(alias="unlockHintZh")
+    unlock_hint_en: str = Field(alias="unlockHintEn")
 
 
 class PixelStudioManifestView(StrictModel):
@@ -73,13 +119,23 @@ class _Library:
     canvas_size: int
     palette: tuple[str, ...]
     categories: tuple[PixelLayerCategoryView, ...]
+    stickers: tuple[_StickerSpec, ...]
     sprite_paths: dict[tuple[str, str], Path]
 
 
+def _nothing_unlocked() -> frozenset[str]:
+    return frozenset()
+
+
 class PixelStudioService:
-    def __init__(self, *, library_dir: Path, app_state_dir: Path) -> None:
+    def __init__(
+        self,
+        *,
+        library_dir: Path,
+        unlocked_sticker_ids: Callable[[], frozenset[str]] = _nothing_unlocked,
+    ) -> None:
         self._library_dir = library_dir
-        self._fishing_stats_path = app_state_dir / FISHING_STATS_FILE
+        self._unlocked_sticker_ids = unlocked_sticker_ids
         self._lock = Lock()
         self._library: _Library | None = None
 
@@ -98,8 +154,10 @@ class PixelStudioService:
                     labelEn=sticker.label_en,
                     spriteUrl=_sprite_url(STICKER_CATEGORY, sticker.sticker_id),
                     unlocked=sticker.sticker_id in unlocked,
+                    unlockHintZh=sticker.unlock_hint_zh,
+                    unlockHintEn=sticker.unlock_hint_en,
                 )
-                for sticker in RARE_FISH_STICKERS
+                for sticker in library.stickers
             ],
         )
 
@@ -111,20 +169,6 @@ class PixelStudioService:
             return path.read_bytes()
         except OSError as exc:
             raise _sprite_not_found() from exc
-
-    def _unlocked_sticker_ids(self) -> frozenset[str]:
-        """Read T3B's fishing stats fail-open: a missing or broken file unlocks nothing."""
-        try:
-            payload = json.loads(self._fishing_stats_path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            return frozenset()
-        if not isinstance(payload, dict):
-            return frozenset()
-        raw_ids = payload.get("unlockedStickerIds")
-        if not isinstance(raw_ids, list):
-            return frozenset()
-        known = {sticker.sticker_id for sticker in RARE_FISH_STICKERS}
-        return frozenset(value for value in raw_ids if isinstance(value, str) and value in known)
 
     def _load_library(self) -> _Library:
         with self._lock:
@@ -173,9 +217,10 @@ def _parse_library(root: Path, payload: Any) -> _Library:
                 items=items,
             )
         )
-    for sticker in RARE_FISH_STICKERS:
+    stickers = _available_stickers(root)
+    for sticker in stickers:
         sprite_paths[(STICKER_CATEGORY, sticker.sticker_id)] = _contained_file(
-            root, f"{STICKER_CATEGORY}/{sticker.sticker_id}.png"
+            root, f"{STICKER_CATEGORY}/{sticker.file}"
         )
     palette = tuple(str(color) for color in payload["recommendedPalette"])
     return _Library(
@@ -183,7 +228,62 @@ def _parse_library(root: Path, payload: Any) -> _Library:
         canvas_size=int(payload["canvasSize"]),
         palette=palette,
         categories=tuple(categories),
+        stickers=stickers,
         sprite_paths=sprite_paths,
+    )
+
+
+def _available_stickers(root: Path) -> tuple[_StickerSpec, ...]:
+    """Reward stickers whose PNG exists; Art Pack A5 may not have landed yet."""
+    overrides = _sticker_overrides(root / STICKER_CATEGORY / STICKER_MANIFEST)
+    available: list[_StickerSpec] = []
+    for spec in REWARD_STICKERS:
+        sticker = _apply_override(spec, overrides.get(spec.sticker_id))
+        try:
+            path = _contained_file(root, f"{STICKER_CATEGORY}/{sticker.file}")
+        except ValueError:
+            sticker = spec
+            path = _contained_file(root, f"{STICKER_CATEGORY}/{sticker.file}")
+        if path.is_file():
+            available.append(sticker)
+    return tuple(available)
+
+
+def _sticker_overrides(path: Path) -> dict[str, dict[str, Any]]:
+    """Read the optional sticker manifest fail-open; unknown ids are ignored."""
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    entries = payload.get("stickers") if isinstance(payload, dict) else payload
+    if not isinstance(entries, list):
+        return {}
+    known = {spec.sticker_id for spec in REWARD_STICKERS}
+    return {
+        entry["id"]: entry
+        for entry in entries
+        if isinstance(entry, dict) and entry.get("id") in known
+    }
+
+
+def _apply_override(spec: _StickerSpec, entry: dict[str, Any] | None) -> _StickerSpec:
+    if entry is None:
+        return spec
+
+    def text(key: str, fallback: str) -> str:
+        value = entry.get(key)
+        return value.strip() if isinstance(value, str) and value.strip() else fallback
+
+    raw_file = text("file", spec.file)
+    # The manifest lives in stickers/, so a "stickers/x.png" path means "x.png".
+    file = raw_file.removeprefix(f"{STICKER_CATEGORY}/")
+    return _StickerSpec(
+        sticker_id=spec.sticker_id,
+        label_zh=text("labelZh", spec.label_zh),
+        label_en=text("labelEn", spec.label_en),
+        unlock_hint_zh=text("unlockHintZh", spec.unlock_hint_zh),
+        unlock_hint_en=text("unlockHintEn", spec.unlock_hint_en),
+        file=file,
     )
 
 

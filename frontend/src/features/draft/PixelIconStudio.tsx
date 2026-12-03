@@ -46,8 +46,8 @@ const TAB_LAYER: Record<TabId, StickerLayerId> = {
   vessels: "vessel",
   fillings: "filling",
   toppings: "topping",
-  // Rare-fish stickers are whole 16x16 subjects, so they fill the main layer.
-  stickers: "filling",
+  // Fishing reward stickers are garnishes that sit on top of the dish.
+  stickers: "topping",
 };
 const FALLBACK_PALETTE = [
   "#3B2313",
@@ -236,8 +236,22 @@ export function PixelIconStudio({ initialIconUrl, resetKey, disabled = false, on
   };
   const label = (item: { labelZh: string; labelEn: string }) =>
     locale === "zh-CN" ? item.labelZh : item.labelEn;
+  const lockedLabel = (item: {
+    labelZh: string;
+    labelEn: string;
+    unlockHintZh?: string;
+    unlockHintEn?: string;
+  }) =>
+    copy.pixelStickerLockedLabel
+      .replace("{name}", label(item))
+      .replace(
+        "{hint}",
+        (locale === "zh-CN" ? item.unlockHintZh : item.unlockHintEn) ?? copy.pixelStickerLocked,
+      );
 
-  const tabItems: Array<PixelSpriteView & { unlocked?: boolean }> =
+  const tabItems: Array<
+    PixelSpriteView & { unlocked?: boolean; unlockHintZh?: string; unlockHintEn?: string }
+  > =
     tab === "stickers"
       ? (manifest.data?.unlockedStickers ?? [])
       : (manifest.data?.categories.find((category) => category.id === tab)?.items ?? []);
@@ -271,6 +285,9 @@ export function PixelIconStudio({ initialIconUrl, resetKey, disabled = false, on
               {copy.pixelManifestFailed}
             </p>
           )}
+          {tab === "stickers" && manifest.isSuccess && tabItems.length === 0 && (
+            <p className="hint pixel-stickers-empty">{copy.pixelStickersEmpty}</p>
+          )}
           <div className="pixel-sticker-grid" role="tabpanel" aria-label={tabLabels[tab]}>
             {tabItems.map((item) => {
               const locked = item.unlocked === false;
@@ -281,8 +298,8 @@ export function PixelIconStudio({ initialIconUrl, resetKey, disabled = false, on
                   type="button"
                   className={`pixel-sticker${selected ? " is-selected" : ""}${locked ? " is-locked" : ""}`}
                   aria-pressed={selected}
-                  aria-label={locked ? `${label(item)} (${copy.pixelStickerLocked})` : label(item)}
-                  title={locked ? copy.pixelStickerLocked : label(item)}
+                  aria-label={locked ? lockedLabel(item) : label(item)}
+                  title={locked ? lockedLabel(item) : label(item)}
                   disabled={disabled || locked}
                   onClick={() => void placeSprite(item)}
                 >

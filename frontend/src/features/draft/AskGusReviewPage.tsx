@@ -7,6 +7,7 @@ import { GameObjectIcon } from "../../components/ui/GameAssetIcon";
 import { PixelModal } from "../../components/ui/PixelModal";
 import type { components } from "../../api/generated/schema";
 import { useCopy } from "../../i18n/locale";
+import { FishingWaitingSection } from "../fishing/FishingWaitingSection";
 import { GenerationError } from "../generation/GenerationError";
 import { GenerationProgress } from "../generation/GenerationProgress";
 import { GenerationTimingBadge } from "../generation/GenerationTimingBadge";
@@ -42,6 +43,7 @@ export function AskGusReviewPage() {
   // is restored from the latest FAILED attempt (refresh / failed round) and
   // cleared when a round starts without one.
   const [regenerationInstructions, setRegenerationInstructions] = useState("");
+  const resultRef = useRef<HTMLDivElement>(null);
 
   const query = useQuery({
     queryKey: ["draft", draftId],
@@ -237,6 +239,11 @@ export function AskGusReviewPage() {
   const iconUrl = assetUrl(draft.visuals?.icon16AssetId);
   const visualName = draft.presentation?.displayName ?? copy.draftTitle;
   const waitingForResult = !draft.presentation && !terminal;
+  // T3B: the new dish counts as served once the stream succeeded (the draft
+  // refetch may lag a moment) or, after a refresh, once the draft is reviewable.
+  const resultReady =
+    generation.phase === "success" ||
+    (generation.phase === "idle" && draft.status === "REVIEWABLE");
 
   return (
     <main className="gus-page">
@@ -308,7 +315,15 @@ export function AskGusReviewPage() {
         </div>
       )}
 
-      <div className="gus-layout">
+      <FishingWaitingSection
+        generating={streaming || running}
+        resultReady={resultReady}
+        onShowResult={() =>
+          resultRef.current?.scrollIntoView?.({ behavior: "smooth", block: "start" })
+        }
+      />
+
+      <div className="gus-layout" ref={resultRef}>
         <section className="gus-preview" aria-label={copy.previewResourceAria.replace("{name}", visualName)}>
           <div className="gus-preview__main">
             {previewUrl ? (

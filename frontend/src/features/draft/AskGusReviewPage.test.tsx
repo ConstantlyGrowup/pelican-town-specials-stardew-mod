@@ -42,6 +42,18 @@ beforeEach(() => {
     http.get("/api/v1/drafts/:draft_id/generation", () =>
       HttpResponse.json({ draftId: "draft-1", active: false, attempt: null }),
     ),
+    // T3B: the optional fishing corner reads the lifetime tally while Gus works.
+    http.get("/api/v1/fishing/stats", () =>
+      HttpResponse.json({
+        schemaVersion: 1,
+        totalFishCaught: 0,
+        totalGoldEarned: 0,
+        bestCatchGold: 0,
+        bestCatchSpeciesId: null,
+        caughtSpeciesIds: [],
+        unlockedStickerIds: [],
+      }),
+    ),
   );
 });
 afterEach(() => {
