@@ -34,6 +34,25 @@ Runtime (bundled in the application):
     https://github.com/microsoft/onnxruntime/blob/main/LICENSE
   SentencePiece                           Apache-2.0
     https://github.com/google/sentencepiece/blob/master/LICENSE
+  pywebview                               BSD-3-Clause
+    https://github.com/r0x0r/pywebview/blob/master/LICENSE
+  Python.NET (pythonnet)                  MIT
+    https://github.com/pythonnet/pythonnet/blob/master/LICENSE
+  clr-loader                              MIT
+    https://github.com/pythonnet/clr-loader/blob/master/LICENSE
+  cffi                                    MIT
+    https://github.com/python-cffi/cffi/blob/main/LICENSE
+  pycparser                               BSD-3-Clause
+    https://github.com/eliben/pycparser/blob/main/LICENSE
+  bottle                                  MIT
+    https://github.com/bottlepy/bottle/blob/master/LICENSE
+  proxy_tools                             MIT
+    https://github.com/jtushman/proxy_tools
+  Microsoft Edge WebView2 SDK             BSD-3-Clause (Microsoft WebView2
+    (WebView2Loader.dll, Core/WinForms    SDK license); the WebView2 Runtime
+    assemblies, shipped with pywebview)   itself is part of Windows and is
+                                          not redistributed
+    https://www.nuget.org/packages/Microsoft.Web.WebView2/
   intfloat/multilingual-e5-small           MIT
     Official model at fixed revision fd1525a9fd15316a2d503bf26ab031a61d056e98
     https://huggingface.co/intfloat/multilingual-e5-small/tree/fd1525a9fd15316a2d503bf26ab031a61d056e98

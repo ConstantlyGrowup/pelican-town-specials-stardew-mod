@@ -16,7 +16,7 @@ comes from ``version_info.txt``.
 """
 
 import os
-from PyInstaller.utils.hooks import collect_dynamic_libs
+from PyInstaller.utils.hooks import collect_data_files, collect_dynamic_libs
 
 repo_root = os.path.abspath(os.path.join(SPECPATH, "..", ".."))
 backend_src = os.path.join(repo_root, "backend", "src")
@@ -42,21 +42,47 @@ if missing_ingredient_rag_files:
 
 ort_binaries = collect_dynamic_libs("onnxruntime")
 
+# Desktop window shell (pywebview + Edge WebView2 via pythonnet). The package
+# hooks normally cover these, but collect them explicitly so a frozen EXE never
+# starts without WebView2Loader.dll, the WebView2 WinForms assemblies,
+# Python.Runtime.dll or ClrLoader.dll. Duplicates are de-duplicated by PyInstaller.
+webview_binaries = (
+    collect_dynamic_libs("webview")
+    + collect_dynamic_libs("pythonnet")
+    + collect_dynamic_libs("clr_loader")
+)
+webview_datas = (
+    collect_data_files("webview", subdir="lib")
+    + collect_data_files("webview", subdir="js")
+    + collect_data_files("pythonnet")
+    + collect_data_files("clr_loader")
+)
+if not any(
+    os.path.basename(source).lower() == "webview2loader.dll"
+    for source, _destination in webview_binaries + webview_datas
+):
+    raise FileNotFoundError("pywebview WebView2Loader.dll was not found for bundling")
+
 datas = [
     (os.path.join(repo_root, "frontend", "dist"), "frontend/dist"),
     (os.path.join(repo_root, "resources"), "resources"),
     (ingredient_rag_resources, "resources/ingredient-rag"),
-]
+] + webview_datas
 
 a = Analysis(
     [os.path.join(SPECPATH, "pts_entry.py")],
     pathex=[backend_src],
-    binaries=ort_binaries,
+    binaries=ort_binaries + webview_binaries,
     datas=datas,
     hiddenimports=[
         "onnxruntime.capi._pybind_state",
         "onnxruntime.capi.onnxruntime_pybind11_state",
         "sentencepiece",
+        "webview.platforms.winforms",
+        "webview.platforms.edgechromium",
+        "clr",
+        "clr_loader",
+        "pythonnet",
     ],
     hookspath=[],
     runtime_hooks=[os.path.join(SPECPATH, "rthook_fix_stdio.py")],

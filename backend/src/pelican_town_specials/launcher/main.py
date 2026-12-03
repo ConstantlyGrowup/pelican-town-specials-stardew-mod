@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import secrets
 import socket
 import sys
 from collections.abc import Callable, Sequence
@@ -9,7 +10,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 from threading import Thread
-from typing import Protocol, cast
+from typing import Literal, Protocol, cast
 
 import uvicorn
 from fastapi import FastAPI
@@ -20,8 +21,20 @@ from pelican_town_specials.api.security import SecurityConfig, SecurityState
 from pelican_town_specials.config import AppConfig
 from pelican_town_specials.persistence.workspace import WorkspacePaths
 
+from .desktop import (
+    DesktopWindowRunner,
+    DesktopWindowSpec,
+    DesktopWindowUnavailable,
+    PyWebviewWindowRunner,
+)
 from .instance import InstanceLock, RuntimeRecord, RuntimeRecordStore
-from .runtime import BrowserOpener, HealthProbe, PortAllocator, PortReservation
+from .runtime import (
+    BrowserOpener,
+    HealthProbe,
+    InstanceActivator,
+    PortAllocator,
+    PortReservation,
+)
 
 _HOST = "127.0.0.1"
 _HEALTH_TIMEOUT_SECONDS = 10.0
@@ -29,6 +42,9 @@ _PREFERRED_PORTS = (43127, 43128, 43129)
 _MISSING_ASSETS_CODE = "PTS_SYSTEM_WEB_ASSETS_MISSING"
 _LAUNCHER_START_FAILED_CODE = "PTS_LAUNCHER_START_FAILED"
 _LAUNCHER_ERROR_LOG = "launcher-error.log"
+_WEBVIEW_STORAGE_DIR = "webview"
+
+LaunchMode = Literal["desktop", "browser", "headless"]
 
 
 class ServerControl(Protocol):
@@ -45,6 +61,8 @@ RecordStoreFactory = Callable[[WorkspacePaths], RuntimeRecordStore]
 ReservePort = Callable[[Sequence[int]], PortReservation]
 OpenBrowser = Callable[[str], None]
 WaitForHealth = Callable[[str, float], None]
+DesktopRunnerFactory = Callable[[], DesktopWindowRunner]
+ActivateInstance = Callable[[RuntimeRecord], bool]
 
 
 class UvicornServer:
@@ -92,6 +110,10 @@ class LauncherDependencies:
         default_factory=lambda: HealthProbe().wait_until_ready
     )
     server_runner: ServerRunner = UvicornServer
+    desktop_runner_factory: DesktopRunnerFactory = PyWebviewWindowRunner
+    activate_instance: ActivateInstance = field(
+        default_factory=lambda: InstanceActivator().activate
+    )
     static_dir: Path = field(default_factory=lambda: _default_static_dir())
     process_id: Callable[[], int] = os.getpid
     utcnow: Callable[[], datetime] = lambda: datetime.now(UTC)
@@ -107,6 +129,7 @@ def run_launcher(
     dependencies: LauncherDependencies,
 ) -> int:
     args = _parse_args(argv)
+    mode = _launch_mode(args)
     workspace_root = args.workspace or AppConfig().workspace_path
     try:
         workspace = WorkspacePaths.create(workspace_root)
@@ -134,7 +157,7 @@ def run_launcher(
 
     if not lock_acquired:
         return _reuse_existing_instance(
-            args.no_browser,
+            mode,
             record_store,
             dependencies,
             workspace,
@@ -154,8 +177,7 @@ def run_launcher(
             except (OSError, TimeoutError, ValueError):
                 record_store.clear()
             else:
-                if not args.no_browser:
-                    dependencies.open_browser(existing_record.url)
+                _hand_off_to_running_instance(mode, existing_record, dependencies)
                 return 0
 
         _require_static_assets(dependencies.static_dir)
@@ -168,9 +190,17 @@ def run_launcher(
             config=SecurityConfig(expected_port=port),
         )
         launch_token = security_state.issue_launch_token()
+        launcher_token = secrets.token_urlsafe(32)
+        desktop_runner = (
+            dependencies.desktop_runner_factory() if mode == "desktop" else None
+        )
         server_holder: list[ServerControl | None] = [None]
         activity_tracker = ActivityTracker(
-            shutdown_callback=lambda: _stop_server(server_holder[0]),
+            shutdown_callback=lambda: _request_exit(server_holder[0], desktop_runner),
+            activate_callback=(
+                desktop_runner.activate if desktop_runner is not None else None
+            ),
+            launcher_token=launcher_token,
         )
         application = create_app(
             AppConfig(workspace_path=workspace.root),
@@ -190,12 +220,33 @@ def run_launcher(
             port=port,
             url=url,
             started_at=dependencies.utcnow(),
+            launcher_token=launcher_token,
         )
         record_store.write(owned_record)
 
         if args.exit_after_health_check:
             return 0
-        if not args.no_browser:
+        if desktop_runner is not None:
+            try:
+                # Blocks on the main thread until the user closes the window;
+                # the finally block below then stops the server and releases
+                # the instance lock and runtime record.
+                desktop_runner.run(
+                    DesktopWindowSpec(
+                        url=f"{url}#launch={launch_token}",
+                        storage_path=workspace.app_state_dir / _WEBVIEW_STORAGE_DIR,
+                    )
+                )
+                return 0
+            except DesktopWindowUnavailable:
+                print(
+                    "PTS_LAUNCHER_DESKTOP_UNAVAILABLE: 桌面窗口不可用，已改用系统浏览器打开。",
+                    file=sys.stderr,
+                )
+                # A fresh token: the window may have consumed the first one.
+                launch_token = security_state.issue_launch_token()
+                dependencies.open_browser(f"{url}#launch={launch_token}")
+        elif mode == "browser":
             dependencies.open_browser(f"{url}#launch={launch_token}")
         server.wait()
         return 0
@@ -263,11 +314,37 @@ def _report_launcher_failure(
 
 def _parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Launch Pelican Town Specials locally")
-    parser.add_argument("--no-browser", action="store_true")
+    open_mode = parser.add_mutually_exclusive_group()
+    open_mode.add_argument("--no-browser", action="store_true")
+    open_mode.add_argument(
+        "--browser",
+        action="store_true",
+        help="open the app in the system browser instead of the desktop window",
+    )
     parser.add_argument("--workspace", type=Path)
     parser.add_argument("--port", type=_valid_port)
     parser.add_argument("--exit-after-health-check", action="store_true")
     return parser.parse_args(argv)
+
+
+def _launch_mode(args: argparse.Namespace) -> LaunchMode:
+    if args.no_browser or args.exit_after_health_check:
+        return "headless"
+    if args.browser:
+        return "browser"
+    return "desktop"
+
+
+def _hand_off_to_running_instance(
+    mode: LaunchMode,
+    record: RuntimeRecord,
+    dependencies: LauncherDependencies,
+) -> None:
+    if mode == "headless":
+        return
+    if mode == "desktop" and dependencies.activate_instance(record):
+        return
+    dependencies.open_browser(record.url)
 
 
 def _valid_port(value: str) -> int:
@@ -281,7 +358,7 @@ def _valid_port(value: str) -> int:
 
 
 def _reuse_existing_instance(
-    no_browser: bool,
+    mode: LaunchMode,
     record_store: RuntimeRecordStore,
     dependencies: LauncherDependencies,
     workspace: WorkspacePaths,
@@ -296,8 +373,7 @@ def _reuse_existing_instance(
             )
             return 1
         dependencies.wait_for_health(record.url, _HEALTH_TIMEOUT_SECONDS)
-        if not no_browser:
-            dependencies.open_browser(record.url)
+        _hand_off_to_running_instance(mode, record, dependencies)
         return 0
     except Exception as error:  # noqa: BLE001
         _report_launcher_failure(
@@ -326,9 +402,14 @@ def _require_static_assets(static_dir: Path) -> None:
         raise _MissingStaticAssets
 
 
-def _stop_server(server: ServerControl | None) -> None:
+def _request_exit(
+    server: ServerControl | None,
+    desktop_runner: DesktopWindowRunner | None,
+) -> None:
     if server is not None:
         server.stop()
+    if desktop_runner is not None:
+        desktop_runner.close()
 
 
 def _default_static_dir() -> Path:

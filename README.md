@@ -9,9 +9,10 @@
 本工具以 **Windows 发布包** 形式分发，不需要安装 Python 或 Node.js。
 
 1. 解压发布包到你选择的文件夹（例如 `C:\PelicanTownSpecials`）。
-2. 双击 `PelicanTownSpecials.exe`。应用会自动打开浏览器进入本地界面。
+2. 双击 `PelicanTownSpecials.exe`。应用会打开独立的桌面窗口（基于 Windows 自带的 Edge WebView2）。
    - 首次启动会自动创建默认工作区（位于 `%LOCALAPPDATA%\PelicanTownSpecials\workspace`）。
-   - 若浏览器未自动打开，请访问界面中显示的本地地址。
+   - 关闭窗口即退出应用；应用已在运行时再次双击，会把已有窗口切到前台。
+   - 若系统缺少 WebView2 运行时，应用会自动改用系统浏览器打开本地界面。
 3. 进入「设置」配置自己的 Provider，或使用“不想配置，先试试效果”体验少量生成。
 
 ## 首次设置
@@ -41,7 +42,7 @@
 
 ## 界面与语言
 
-界面支持中文与 English，可在「设置」页切换，语言偏好保存在本机浏览器。页面适配桌面、平板与手机宽度。
+界面支持中文与 English，可在「设置」页切换，语言偏好保存在本机。页面适配桌面、平板与手机宽度。
 
 ## 打包菜单（Pack the Menu）
 
@@ -87,6 +88,7 @@ python -m pytest backend/tests tests/repo tests/integration -q
 python -m ruff check backend
 python -m mypy backend/src
 python -m uvicorn pelican_town_specials.api.app:app --port 8000
+python -m pelican_town_specials.launcher.main --browser   # 用系统浏览器打开（便于 F12 调试）
 ```
 
 **前端**

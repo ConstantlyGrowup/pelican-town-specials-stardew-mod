@@ -59,9 +59,11 @@ v1.5.2 / 报错信息本地化补丁
 双击 `PelicanTownSpecials.exe`。
 
 启动后：
-1. 应用会打开浏览器进入本地界面。首次启动会自动创建默认工作区（位于
-   应用数据目录 `%LOCALAPPDATA%\PelicanTownSpecials` 下）。
-   - 若浏览器未自动打开，请访问界面中显示的本地地址。
+1. 应用会打开独立的桌面窗口（使用 Windows 自带的 Microsoft Edge WebView2）。
+   首次启动会自动创建默认工作区（位于应用数据目录
+   `%LOCALAPPDATA%\PelicanTownSpecials` 下）。
+   - 关闭窗口即退出应用；应用已在运行时再次双击，会把已有窗口切到前台。
+   - 若系统缺少 WebView2 运行时，应用会自动改用系统浏览器打开本地界面。
 2. 你可以先使用公共试用；如果要使用自己的额度或服务，也可以在「设置」页配置个人
    Provider API Key（保存到当前 Windows 用户环境变量 `PTS_OPENAI_API_KEY`，不会写入
    任何 JSON 或日志）。
@@ -101,7 +103,7 @@ v1.5.2 / 报错信息本地化补丁
 故障排除
 --------
 
-- 若双击后浏览器未打开或界面异常，请删除应用数据目录
+- 若双击后窗口未打开或界面异常，请删除应用数据目录
   `%LOCALAPPDATA%\PelicanTownSpecials` 下工作区 `app-state` 文件夹中的
   `launcher-error.log` 后重试，并查看该日志内容。
 

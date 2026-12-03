@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import ctypes
 import socket
+import sys
 import time
 import webbrowser
 from collections.abc import Callable, Mapping, Sequence
@@ -10,7 +12,11 @@ from urllib.parse import urlsplit
 
 import httpx
 
-from .instance import validate_loopback_url
+from pelican_town_specials.api.routes.app_control import LAUNCHER_TOKEN_HEADER
+
+from .instance import RuntimeRecord, validate_loopback_url
+
+_ACTIVATE_TIMEOUT_SECONDS = 3.0
 
 
 class SocketLike(Protocol):
@@ -24,6 +30,8 @@ class SocketLike(Protocol):
 SocketFactory = Callable[[], SocketLike]
 OpenUrl = Callable[[str], object]
 RequestJson = Callable[[str, float], Mapping[str, Any]]
+PostJson = Callable[[str, Mapping[str, str], float], Mapping[str, Any]]
+AllowForeground = Callable[[int], None]
 Clock = Callable[[], float]
 Sleep = Callable[[float], None]
 
@@ -86,6 +94,36 @@ class BrowserOpener:
         self._open_url(url)
 
 
+class InstanceActivator:
+    """Asks an already running launcher to restore and focus its desktop window."""
+
+    def __init__(
+        self,
+        *,
+        post_json: PostJson | None = None,
+        allow_foreground: AllowForeground | None = None,
+    ) -> None:
+        self._post_json = post_json or _post_json
+        self._allow_foreground = allow_foreground or _allow_set_foreground_window
+
+    def activate(self, record: RuntimeRecord) -> bool:
+        if record.launcher_token is None:
+            return False
+        try:
+            validate_loopback_url(record.url)
+            # This process just received the user's double-click, so it may
+            # hand foreground rights to the running instance.
+            self._allow_foreground(record.pid)
+            response = self._post_json(
+                f"{record.url.rstrip('/')}/app/activate",
+                {LAUNCHER_TOKEN_HEADER: record.launcher_token},
+                _ACTIVATE_TIMEOUT_SECONDS,
+            )
+        except (httpx.HTTPError, OSError, TypeError, ValueError):
+            return False
+        return response.get("activated") is True
+
+
 class HealthProbe:
     def __init__(
         self,
@@ -142,3 +180,23 @@ def _request_health_json(url: str, timeout_seconds: float) -> Mapping[str, Any]:
 def _health_url(url: str) -> str:
     parsed = urlsplit(url)
     return f"{parsed.scheme}://{parsed.netloc}/api/v1/health"
+
+
+def _post_json(
+    url: str, headers: Mapping[str, str], timeout_seconds: float
+) -> Mapping[str, Any]:
+    response = httpx.post(url, headers=dict(headers), timeout=timeout_seconds)
+    response.raise_for_status()
+    payload = response.json()
+    if not isinstance(payload, Mapping):
+        raise TypeError("activation response must be a JSON object")
+    return payload
+
+
+def _allow_set_foreground_window(process_id: int) -> None:
+    if sys.platform != "win32":
+        return
+    try:
+        ctypes.windll.user32.AllowSetForegroundWindow(process_id)
+    except (AttributeError, OSError):
+        return

@@ -21,6 +21,9 @@ class RuntimeRecord(StrictModel):
     port: int = Field(ge=1, le=65_535)
     url: str = Field(min_length=1)
     started_at: datetime
+    # Per-run secret letting a second launch ask this instance to focus its
+    # desktop window (POST /app/activate). It grants nothing beyond that.
+    launcher_token: str | None = Field(default=None, min_length=16, max_length=256)
 
     @field_validator("started_at", mode="after")
     @classmethod
