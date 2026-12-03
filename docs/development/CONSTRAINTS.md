@@ -45,8 +45,9 @@
 - 问问 Gus 结果页仅三操作：接受并存档、完整重新生成、拒绝；使用完整原子重生成；不提供进入料理蓝图。
 - 料理蓝图仅从首页 / 开始创作等独立入口创建并加载基础模板；不提供 Ask Gus → Blueprint 产品转换路径；代码中历史 convert 端点若存在则不得在 UI 暴露。
 - 一级导航冻结为 首页 / 开始创作 / 收集品 / 设置（`/` `/create` `/cookbook` `/settings`）；「使用与安装说明」不作为一级导航；Bring It In-Game 保持导出后流程页；Pack the Menu 由收集品驱动。
-- 首页为单一 `/`：品牌叙事 + 创作入口 + 本地草稿 Dashboard；品牌 Hero 增强属于 Milestone 6，当前实现以 Dashboard 为主，不得标为已完成。
-- 收集品不可编辑且不暴露来源模式。
+- 首页为单一 `/`：品牌 Hero + 创作入口 + 本地草稿 Dashboard（草稿分页每页 10 条）。
+- 收集品不可编辑且不暴露来源模式；按最新收录优先排序，每页 8 条，支持单个与批量删除。
+- Task 68 响应式布局（2026-09-27 本地提交 `54b43f4`）：产品页面适配 320px 起的手机、平板与桌面宽度，只改样式与布局，不改变路由、API 或业务行为。
 - Mod 目标为 Stardew Valley 1.6.15、Content Patcher 2.9.0、纯 JSON/PNG 内容包；本地 Mods 路径只从 `PTS_STARDEW_MODS_DIR` 获取。
 - `AuthorName` 在工作区首次创建时生成并持久化为 `D<YYYYMMDD>`；身份/账号策略后移第四期重新讨论。
 - 第三期只规划并验证问问 Gus 的本地 Canonical 召回：可复用结构化词条与像素图标，但最终专属预览必须使用本次用户原图重新生成。
@@ -80,21 +81,18 @@
 
 - Python 内部字段和函数使用 `snake_case`；API 通过统一 alias generator 输出 `camelCase`；TypeScript 使用 OpenAPI 生成类型。
 - 新功能必须先观察与目标一致的失败测试，再写最小实现，随后执行局部测试和相关回归测试。
-- Task Subagent 不修改超出 Context Packet `allowed_files` 的文件，不处理未授权的未来里程碑。
 - 真实模型、真实游戏和真实用户素材只在计划明确的人工验证中使用；默认测试不得产生模型费用。
 - 发现需要改变用户可见机制或已批准接口时，停止当前 Task，先更新设计并获得用户确认。
 
-## Git 与 Session 约束
+## Git 与协作约束
 
 - 控制面文件可提交；设计稿、技术设计、实施计划和项目索引按 `.gitignore` 保持本地。
-- 一个 Task 对应一个串行修改型 Session；同一时间只能有一个活动修改型 Session。
-- Session 状态必须遵循 `planned → active → verification → awaiting_user_acceptance → accepted → committed`。
-- 默认必须等待用户验收后提交。纯后台且无功能变化的 Task，只有在自动测试和代码检查完全覆盖目标时才可自动审批；有疑问时升级用户 Review。
+- 2026-12-03 起旧的包工-子代理-审阅协作流程（Context Packet、Session 状态机、auto_accepted）已废止，新范式待用户定义；`docs/development/sessions/` 只作历史证据。
 - 提交使用用户配置的 Git 身份，不添加 Agent 署名；推送必须另行获得授权。
 
 ## Task 49 上游分析一致性（2026-09-03 用户授权）
 
-双语图片分析 prompt 要求同义菜名优先同一常用名（如西红柿炒鸡蛋→番茄炒蛋），原料 normalizedName 与做法等字段稳定表达，保留本体差异和图像不确定性。schema、既有 Draft/Canonical、Provider 参数/调用数、本地评分与 Top 5 不变；不设置 temperature/seed，不声称真实输出确定性。最终阈值 0.85 是模型置信度门槛，不是本地加权分数。实现及验证遵守 Task 49 Packet，不产生真实模型费用。
+双语图片分析 prompt 要求同义菜名优先同一常用名（如西红柿炒鸡蛋→番茄炒蛋），原料 normalizedName 与做法等字段稳定表达，保留本体差异和图像不确定性。schema、既有 Draft/Canonical、Provider 参数/调用数、本地评分与 Top 5 不变；不设置 temperature/seed，不声称真实输出确定性。最终阈值 0.85 是模型置信度门槛，不是本地加权分数。实现及验证未产生真实模型费用。
 
 ## Milestone 12 评测范围（已授权实施，非当前生产机制）
 
@@ -111,7 +109,7 @@ M12 v1.1 调序：Task 50 先实现全部必要脚本/记录模板/Current 与�
 - 成功阶段输出写入本地 typed checkpoint，Provider 故障或进程中断后可由用户手动继续同一 Gus 方案；不自动续跑。只保存已校验的数据和受管资产引用，无 Key、Provider 原始正文或临时 URL。
 - 仅同 draft/source/revision/language/kind/catalog/protocol 兼容时复用。新配置/新 Key 可以继续旧候选；不回放旧凭据。损坏/不兼容时安全回退普通生成。
 - INITIAL 与 FULL_REGENERATE 失败均可继续；显式完整重新生成始终从头，旧成功稿到新稿全部成功才原子替换。成功、主动取消、拒绝/删除使 checkpoint 失效。
-- Blueprint 不扩展；3 槽/单草稿单 owner、失败不扣试用、显式个人服务接管、Canonical 仅正式存档登记均保留。详情和冻结验收见 Task56 Packet。
+- Blueprint 不扩展；3 槽/单草稿单 owner、失败不扣试用、显式个人服务接管、Canonical 仅正式存档登记均保留。详情见 Task56 Session 记录。
 
 ## 2026-09-04 M12 恢复
 

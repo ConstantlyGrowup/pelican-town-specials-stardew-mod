@@ -15,7 +15,19 @@
 | current_task | 无；最近完成 Task 68 产品页面响应式布局 |
 | blocker | 无；默认 RAG 切换已经用户授权（2026-09-24） |
 | next_action | Task68 已经独立复审 PASS 并本地 focused commit；等待用户审阅与是否授权推送。正式 Release 仍为 v1.5.7；JEV 真实付费试跑仍由用户主动点击启动。 |
-| collaboration_model | 每 Task 新 `luna_worker`（gpt-6-luna/max）实施并执行合同测试；`detector`（gpt-6-sol/medium，只读）独立审阅。主 Agent 负责状态、组织、证据核对、集成与整体文档，不默认从头重跑完整测试；仅在证据缺失、冲突或集成异常时做最小定向检查。PASS → auto_accepted → 本地 focused commit |
+| collaboration_model | 2026-12-03 起旧的包工-子代理-审阅流程已废止（协议文件已删除），新范式待用户定义；旧 Session 记录仅作历史 |
+
+### 2026-12-03 协作范式退役与仓库清理
+
+- 用户决定改用新的协作范式并授权清理：删除 `claude-code/CLAUDE.md`、`docs/development/REVIEW_PROTOCOL.md`、`docs/development/CONTEXT_PACKET_SCHEMA.md` 及 2026-08-04 双 Agent 自治协议设计/计划；`AGENTS.md`、`CLAUDE.md`、开发 README 精简为开发边界、发布流程与 Git 规则。下方 detector 模型维护等记录作为历史保留。
+- 删除根目录历史临时工作区（`.task38/47/57-*`、`.release-*`、`.v153-build-workspace`）、`.workbuddy`/`.superpowers` 早期工具产物、`.mypy_cache`/`.ruff_cache`/`__pycache__`、`frontend/test-results`、过期 `RELEASE_NOTES.md`（v1.5.0）、`output/m13-*` 与 `output/codex-task9-verify-*`、JEV 演示的浏览器 profile/test-run 缓存，以及已被 M9 实现取代的遗留 agent worktree 与分支。保留 `dist/`（v1.5.7 构建）、评测证据 `output/evaluation-m12`/`m14-*`、JEV `runs/`、samples 与设计资料。
+- 按当前开发版本（v1.5.7 + 本地 Task68）刷新过时文档：根 README 补齐试用 5 次与失败不扣次、继续生成、重新生成修改要求、默认 RAG 原料映射、草稿/收集品分页与排序、批量删除、中英界面与响应式布局；`CONSTRAINTS.md` 移除旧 Session 状态机与 Context Packet 约束，补充 Task68 与收集品口径。
+
+### 2026-09-30 detector 模型路由维护
+
+- 用户要求将用户级 `detector` 角色改为 `gpt-6.1-sol` / `medium`，保持 read-only；`luna_worker`、主 Agent 全局模型与历史审阅记录不变。
+- 官方模型文档列明该模型与 `medium` 有效；指定 `gpt-6.1-sol` / `medium` 的一次性子代理探针已成功启动并完成回复，证明该路由请求可用。运行时未公开实际模型标识，不能把探针回复当作模型身份审计。
+- 当前会话的已注册 `detector` 工具描述仍显示旧型号；角色配置文件已更新，但新角色快照是否在本会话热加载未获证明。后续新会话首次正式审阅前须检查角色元数据；若仍指向旧型号，不得静默使用。
 
 ### 2026-09-27 JEV 演示网页验收
 
