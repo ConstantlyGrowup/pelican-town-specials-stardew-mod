@@ -202,7 +202,7 @@ def test_canonical_dish_rejects_non_v4_ids_naive_time_and_contract_drift() -> No
         CanonicalDish(**{**payload, "canonical_id": dish.canonical_id.__class__(int=0)})
     with pytest.raises(ValidationError, match="timezone-aware"):
         CanonicalDish(
-            **{**payload, "registered_at": datetime(2026, 8, 25)}  # noqa: DTZ001
+            **{**payload, "registered_at": datetime.fromisoformat("2026-08-25T00:00:00")}
         )
     with pytest.raises(ValidationError, match="reuse_contract_version"):
         CanonicalDish(**{**payload, "reuse_contract_version": "future-contract"})

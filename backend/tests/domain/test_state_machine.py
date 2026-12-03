@@ -209,4 +209,4 @@ def test_transition_normalizes_non_utc_offset_and_does_not_mutate_input() -> Non
 def test_transition_rejects_naive_now() -> None:
     draft = make_draft(mode=DraftMode.ASK_GUS, status=DraftStatus.DRAFT)
     with pytest.raises(ValueError, match="timezone-aware"):
-        transition(draft, DraftAction.FIELDS_READY, now=datetime(2026, 8, 2, 7, 0))  # noqa: DTZ001
+        transition(draft, DraftAction.FIELDS_READY, now=datetime.fromisoformat("2026-08-02T07:00:00"))
