@@ -1,30 +1,17 @@
 # Pelican Town Specials｜开发约束
 
-本文是开发控制面的项目约束摘要。它不替代正式技术设计；如果摘要与用户后来确认的设计不一致，先停止当前 Session，报告冲突并同步正式设计、实施计划和项目索引。
+本文是开发控制面的项目约束摘要，当前主要描述 v1.5.7 代码基线。它不替代 v2 总控方案；如果摘要与 v2 或用户后来确认的设计不一致，以 v2 / 用户确认为准，并报告冲突位置。
 
 ## 权威文档
 
 | 文档 | 权威范围 |
 |---|---|
-| `docs/architecture/MVP_TECHNICAL_DESIGN.md` v2.15 | 本地版核心协议（当前发布 v1.5.7），并链接 Milestone 9/10/11、Task 36.1/36.2/49 与 Task 56 故障续作扩展 |
-| `docs/architecture/M14_INGREDIENT_RAG_TECHNICAL_DESIGN.md` v1.2 | M14 Task63 本地检索设计及 Task67 显式 RAG Provider 候选选择增量；v1.5.7 起默认 RAG |
-| `docs/architecture/PHASE_3_CANONICAL_MEMORY_TECHNICAL_DESIGN.md` v1.1 | Milestone 9 SQLite、领域/端口、候选算法、matcher、复用、登记、计时、失败与验收协议；用户已验收并授权实施 |
-| `docs/architecture/RELEASE_TELEMETRY_TECHNICAL_DESIGN.md` v1.2 | Milestone 10 EXE 无感后台统计、PostHog sink、字段 allowlist、事件、性能与指标协议；已实施、独立审阅并随 v1.4.0 发布 |
-| `docs/plans/MVP_IMPLEMENTATION_PLAN.md` v2.9 | Task 1–49 与 M13 Task 57–60 已随 v1.5.6 或更早版本发布；M12 Task 50–55 已验收；M14 Task 61–67 已验收并推送，v1.5.7 起默认 RAG |
-| `docs/plans/2026-08-25-milestone-9-canonical-memory.md` v1.1 | Milestone 9 文件、依赖、Acceptance、测试、人工验收和 focused commit 计划；已验收并授权按 Task 31→36 实施 |
-| `docs/plans/2026-08-25-milestone-10-release-telemetry.md` v1.2 | Milestone 10 Task 37–39 文件、依赖、Acceptance、测试、外部配置、打包和 focused commit 计划；已实施、验收并随 v1.4.0 发布 |
-| `docs/plans/2026-08-26-task-36-1-source-referenced-icon.md` v1.0 | fresh/miss/full-regenerate/Blueprint 使用当前原图生成像素图标，Canonical HIT 复用历史图标；已验收并随 v1.4.0 发布 |
-| `docs/plans/2026-08-26-task-36-2-official-openai-provider-compatibility.md` v1.0 | 官方/非官方 OpenAI-compatible 端点适配：省略官方不兼容参数、按单图 `image`/多图 `image[]` 编码，并保持非官方兼容端点回归；已验收并推送 |
-| `docs/architecture/TRIAL_EXPERIENCE_TECHNICAL_DESIGN.md` v1.2 | Milestone 11 试用预留/完整成功确认、任意失败不扣、个人服务接管、结果快照及 Task 43/44；已随 v1.5.0 发布 |
-| `docs/plans/2026-08-30-milestone-11-trial-experience.md` v1.2 | Task 40–44 的依赖、Acceptance、测试、统一验收与 v1.5.0 发布结果 |
-| `docs/plans/2026-09-23-milestone-14-ingredient-rag-evaluation.md` v1.5 | M14 Task 61–67 与用户追加 Task66.1 扩样对照已完成；JEV 合理率与 Task67 Gold ID 命中率分开记录，v1.5.7 起默认 RAG |
-| `最初设计功能清点/StarValleyCook_项目顶层规划_v3.0.md` | 现行五期路线与阶段边界；第三期记忆、第四期在线后端、第五期管理端 |
-| `最初设计功能清点/第三期-全局生成记忆与Canonical召回-规划锚点_v3.0.md` v3.3 | 当前第三期产品/机制真源；Milestone 9 已验收并授权实施 |
-| `design docs/PelicanTownSpecials_一期顶层设计_v2.2.docx` | 一期产品定义与 Ask Gus 三操作 / 并列入口（Git ignored） |
-| `design docs/StarValleyCook_第二期产品体验与品牌化设计_v1.1.docx` | 二期体验、首页/导航与品牌叙事（Git ignored） |
-| `StarValleyCook_项目设计源索引与状态快照.md` | 设计源索引、产品命名、阶段状态和文档同步线索；保持 ignored |
-| `docs/development/STATUS.md` | 当前开发 Session、工作树事实、阻塞和下一步；是开发状态唯一真源 |
-| `docs/development/sessions/` | 每个 Session 的追加式历史证据 |
+| `docs/plans/v2-masterplan/MASTERPLAN_*.md` 及 `packs/` | **现行唯一规划真源（v2.0）**：视觉体系、协作范式、模块与 Wave 任务包（含双通道 Provider、钓鱼等待区、料理蓝图 2.0、菜单工坊等）；本地 Git ignored |
+| `docs/development/STATUS.md` | 开发状态唯一真源（当前发布版本、最近完成的工作） |
+| `docs/plans/archive/v1/`（本地 Git ignored）与 `docs/archive/v1/` | **已归档**的 v1 规划、技术设计、设计稿与早期 Task 文档，说明见 `docs/plans/archive/v1/ARCHIVE_README.md`；仅供历史回查，与 v2 冲突时以 v2 为准 |
+| `docs/development/sessions/`、`M12_*`/`M14_*` | 历史 Session 与评测证据 |
+
+> 2026-12-03 起 v1 时代的全部规划文档已统一归档。下文「产品与技术冻结项」及各节描述的是 **v1.5.7 代码基线**；其中与 v2 总控方案冲突的条目（例如单通道 Provider 设置、试用额度与 Key 口径、一级导航、视觉口径）以 v2 为准，随对应 v2 任务包落地后再回改本文。文中提到的 `docs/plans/…`、`docs/architecture/…`、`最初设计功能清点/…`、`design docs/…` 路径均已移入 `docs/plans/archive/v1/`。
 
 ## 产品与技术冻结项
 
@@ -87,7 +74,7 @@
 ## Git 与协作约束
 
 - 控制面文件可提交；设计稿、技术设计、实施计划和项目索引按 `.gitignore` 保持本地。
-- 2026-12-03 起旧的包工-子代理-审阅协作流程（Context Packet、Session 状态机、auto_accepted）已废止，新范式待用户定义；`docs/development/sessions/` 只作历史证据。
+- 2026-12-03 起旧的包工-子代理-审阅协作流程已废止，正式启用「纯顶层规划会话（只给规划与生成 Spike/Art/Tech/QA/Fix 任务包，不改业务代码、不亲自跑验收）+ 外部实施 Agent + 外部独立验收 Agent」范式，详见 `AGENTS.md`；`docs/development/sessions/` 只作历史证据。
 - 提交使用用户配置的 Git 身份，不添加 Agent 署名；推送必须另行获得授权。
 
 ## Task 49 上游分析一致性（2026-09-03 用户授权）

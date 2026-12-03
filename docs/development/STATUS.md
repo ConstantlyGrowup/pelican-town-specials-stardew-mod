@@ -1,6 +1,6 @@
 # Pelican Town Specials｜开发状态
 
-> 本文件是开发状态唯一真源。设计内容回查正式技术设计，文档索引回查项目设计源索引；本文件只回答“当前哪个 Session、做到哪里、下一步是什么”。
+> 本文件是开发状态唯一真源。设计与规划回查 `docs/plans/v2-masterplan/`（v1 文档已归档于 `docs/plans/archive/v1/`）；本文件只回答“当前哪个 Session、做到哪里、下一步是什么”。
 
 ## 当前状态
 
@@ -15,7 +15,12 @@
 | current_task | 无；最近完成 Task 68 产品页面响应式布局 |
 | blocker | 无；默认 RAG 切换已经用户授权（2026-09-24） |
 | next_action | Task68 已经独立复审 PASS 并本地 focused commit；等待用户审阅与是否授权推送。正式 Release 仍为 v1.5.7；JEV 真实付费试跑仍由用户主动点击启动。 |
-| collaboration_model | 2026-12-03 起旧的包工-子代理-审阅流程已废止（协议文件已删除），新范式待用户定义；旧 Session 记录仅作历史 |
+| collaboration_model | 2026-12-03 起启用「纯顶层规划会话（只给规划与任务包，不改业务代码、不亲自执行验收）+ 外部实施 Agent + 外部独立 QA 验收 Agent」范式（详见 `AGENTS.md`）；旧 Session 记录仅作历史 |
+
+### 2026-12-03 v1 规划文档统一归档
+
+- 因 v2 规划重构（如 Provider 单通道 → 对话/视觉 + 生图双通道），v1 时代的全部规划、技术设计与设计稿已归档：本地 Git-ignored 的 `docs/plans/*`、`docs/architecture/*`、`最初设计功能清点/`、`design docs/`、项目设计源索引移入 `docs/plans/archive/v1/`（入口 `ARCHIVE_README.md`）；已提交的 `docs/superpowers/` 经 `git mv` 移至 `docs/archive/v1/superpowers/`。现行规划只有 `docs/plans/v2-masterplan/`。
+- 下文及更早的状态记录中出现的 `docs/plans/…`、`docs/architecture/…`、`docs/superpowers/…` 路径均指向归档位置，作为历史保留。
 
 ### 2026-12-03 协作范式退役与仓库清理
 

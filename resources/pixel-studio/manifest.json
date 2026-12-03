@@ -1,0 +1,271 @@
+{
+  "schemaVersion": 1,
+  "canvasSize": 16,
+  "recommendedPalette": [
+    "#3B2313",
+    "#6E4226",
+    "#AE7B4E",
+    "#E6D3AE",
+    "#FFFDF7",
+    "#C93B2B",
+    "#E67E35",
+    "#F2C55C",
+    "#56883B",
+    "#78AA5A",
+    "#4A89A8",
+    "#9ECAE1",
+    "#8C5A8E",
+    "#E8A2B8"
+  ],
+  "categories": [
+    {
+      "id": "vessels",
+      "labelZh": "器皿与杯盘",
+      "labelEn": "Vessels & Cups",
+      "items": [
+        {
+          "id": "plate-ivory",
+          "labelZh": "象牙白瓷盘",
+          "labelEn": "Ivory Plate",
+          "file": "layers/vessels/plate-ivory.png"
+        },
+        {
+          "id": "plate-wood",
+          "labelZh": "橡木圆托盘",
+          "labelEn": "Round Oak Tray",
+          "file": "layers/vessels/plate-wood.png"
+        },
+        {
+          "id": "plate-slate",
+          "labelZh": "深灰石板盘",
+          "labelEn": "Slate Plate",
+          "file": "layers/vessels/plate-slate.png"
+        },
+        {
+          "id": "bowl-ramen",
+          "labelZh": "红边汤面碗",
+          "labelEn": "Red-Rim Ramen Bowl",
+          "file": "layers/vessels/bowl-ramen.png"
+        },
+        {
+          "id": "bowl-celadon",
+          "labelZh": "青瓷品茗碗",
+          "labelEn": "Celadon Tasting Bowl",
+          "file": "layers/vessels/bowl-celadon.png"
+        },
+        {
+          "id": "steamer-bamboo",
+          "labelZh": "竹蒸笼底座",
+          "labelEn": "Bamboo Steamer",
+          "file": "layers/vessels/steamer-bamboo.png"
+        },
+        {
+          "id": "cup-star9ucks-paper",
+          "labelZh": "星九克外带纸杯",
+          "labelEn": "Star9ucks Paper Cup",
+          "file": "layers/vessels/cup-star9ucks-paper.png"
+        },
+        {
+          "id": "cup-iced-dome",
+          "labelZh": "拱盖冰饮杯",
+          "labelEn": "Domed Iced Drink Cup",
+          "file": "layers/vessels/cup-iced-dome.png"
+        },
+        {
+          "id": "mug-ceramic",
+          "labelZh": "暖白陶瓷马克杯",
+          "labelEn": "Ivory Ceramic Mug",
+          "file": "layers/vessels/mug-ceramic.png"
+        },
+        {
+          "id": "teapot-zisha",
+          "labelZh": "宜兴紫砂茶壶",
+          "labelEn": "Yixing Zisha Teapot",
+          "file": "layers/vessels/teapot-zisha.png"
+        },
+        {
+          "id": "cup-boba-tall",
+          "labelZh": "宽口手摇茶杯",
+          "labelEn": "Tall Bubble Tea Cup",
+          "file": "layers/vessels/cup-boba-tall.png"
+        },
+        {
+          "id": "goblet-cocktail",
+          "labelZh": "鸡尾酒高脚杯",
+          "labelEn": "Cocktail Goblet",
+          "file": "layers/vessels/goblet-cocktail.png"
+        }
+      ]
+    },
+    {
+      "id": "fillings",
+      "labelZh": "菜品与饮品主体",
+      "labelEn": "Food & Drink Fillings",
+      "items": [
+        {
+          "id": "steak-cutlet",
+          "labelZh": "焦香煎排",
+          "labelEn": "Seared Cutlet",
+          "file": "layers/fillings/steak-cutlet.png"
+        },
+        {
+          "id": "noodles-swirl",
+          "labelZh": "金黄卷面",
+          "labelEn": "Golden Noodle Swirl",
+          "file": "layers/fillings/noodles-swirl.png"
+        },
+        {
+          "id": "rice-mound",
+          "labelZh": "白米饭团",
+          "labelEn": "Rice Mound",
+          "file": "layers/fillings/rice-mound.png"
+        },
+        {
+          "id": "soup-broth-golden",
+          "labelZh": "金黄高汤",
+          "labelEn": "Golden Broth",
+          "file": "layers/fillings/soup-broth-golden.png"
+        },
+        {
+          "id": "salad-greens",
+          "labelZh": "鲜蔬沙拉",
+          "labelEn": "Salad Greens",
+          "file": "layers/fillings/salad-greens.png"
+        },
+        {
+          "id": "cake-slice",
+          "labelZh": "双层奶油蛋糕切块",
+          "labelEn": "Layered Cream Cake Slice",
+          "file": "layers/fillings/cake-slice.png"
+        },
+        {
+          "id": "croissant-bun",
+          "labelZh": "金黄牛角包",
+          "labelEn": "Golden Croissant",
+          "file": "layers/fillings/croissant-bun.png"
+        },
+        {
+          "id": "dimsum-buns",
+          "labelZh": "三只蒸茶点",
+          "labelEn": "Three Steamed Tea Buns",
+          "file": "layers/fillings/dimsum-buns.png"
+        },
+        {
+          "id": "liquid-espresso",
+          "labelZh": "浓缩咖啡液面",
+          "labelEn": "Espresso Surface",
+          "file": "layers/fillings/liquid-espresso.png"
+        },
+        {
+          "id": "liquid-matcha",
+          "labelZh": "抹茶液面",
+          "labelEn": "Matcha Surface",
+          "file": "layers/fillings/liquid-matcha.png"
+        },
+        {
+          "id": "liquid-oolong-tea",
+          "labelZh": "琥珀冰乌龙",
+          "labelEn": "Iced Amber Oolong",
+          "file": "layers/fillings/liquid-oolong-tea.png"
+        },
+        {
+          "id": "whipped-cream-peak",
+          "labelZh": "旋纹鲜奶油顶",
+          "labelEn": "Whipped Cream Peak",
+          "file": "layers/fillings/whipped-cream-peak.png"
+        },
+        {
+          "id": "cheese-foam-cap",
+          "labelZh": "芝士奶盖",
+          "labelEn": "Cheese Foam Cap",
+          "file": "layers/fillings/cheese-foam-cap.png"
+        },
+        {
+          "id": "boba-pearls",
+          "labelZh": "黑糖珍珠",
+          "labelEn": "Brown Sugar Boba Pearls",
+          "file": "layers/fillings/boba-pearls.png"
+        }
+      ]
+    },
+    {
+      "id": "toppings",
+      "labelZh": "点缀与贴纸",
+      "labelEn": "Garnishes & Stickers",
+      "items": [
+        {
+          "id": "straw-green",
+          "labelZh": "绿色斜吸管",
+          "labelEn": "Green Straw",
+          "file": "layers/toppings/straw-green.png"
+        },
+        {
+          "id": "straw-bamboo",
+          "labelZh": "竹节细吸管",
+          "labelEn": "Bamboo Straw",
+          "file": "layers/toppings/straw-bamboo.png"
+        },
+        {
+          "id": "lemon-slice",
+          "labelZh": "柠檬薄片",
+          "labelEn": "Lemon Slice",
+          "file": "layers/toppings/lemon-slice.png"
+        },
+        {
+          "id": "mint-two-leaves",
+          "labelZh": "双瓣薄荷叶",
+          "labelEn": "Two Mint Leaves",
+          "file": "layers/toppings/mint-two-leaves.png"
+        },
+        {
+          "id": "cherry-berry",
+          "labelZh": "鲜红樱桃",
+          "labelEn": "Cherry",
+          "file": "layers/toppings/cherry-berry.png"
+        },
+        {
+          "id": "fried-egg-mini",
+          "labelZh": "迷你太阳蛋",
+          "labelEn": "Mini Fried Egg",
+          "file": "layers/toppings/fried-egg-mini.png"
+        },
+        {
+          "id": "osmanthus-petals",
+          "labelZh": "金桂花碎",
+          "labelEn": "Golden Osmanthus Petals",
+          "file": "layers/toppings/osmanthus-petals.png"
+        },
+        {
+          "id": "chili-sesame",
+          "labelZh": "红椒圈与白芝麻",
+          "labelEn": "Chili & Sesame",
+          "file": "layers/toppings/chili-sesame.png"
+        },
+        {
+          "id": "steam-wisps",
+          "labelZh": "两缕热气",
+          "labelEn": "Two Steam Wisps",
+          "file": "layers/toppings/steam-wisps.png"
+        },
+        {
+          "id": "ice-cubes-two",
+          "labelZh": "双冰块",
+          "labelEn": "Two Ice Cubes",
+          "file": "layers/toppings/ice-cubes-two.png"
+        },
+        {
+          "id": "sparkle-gold",
+          "labelZh": "金色十字闪星",
+          "labelEn": "Golden Sparkle",
+          "file": "layers/toppings/sparkle-gold.png"
+        },
+        {
+          "id": "sauce-drizzle",
+          "labelZh": "巧克力淋酱",
+          "labelEn": "Chocolate Drizzle",
+          "file": "layers/toppings/sauce-drizzle.png"
+        }
+      ]
+    }
+  ]
+}

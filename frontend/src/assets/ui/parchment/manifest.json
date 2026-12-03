@@ -1,0 +1,124 @@
+{
+  "origin": "original-pixel-art-v2",
+  "assets": [
+    {
+      "id": "fish-sunfish",
+      "path": "frontend/src/assets/fishing/fish-sunfish.png",
+      "width": 16,
+      "height": 16,
+      "sha256": "1ab6a788fcefc4100e5cd7158f042a7c1f106b8153ccbca5afce513b8d1a5cc0"
+    },
+    {
+      "id": "fish-carp",
+      "path": "frontend/src/assets/fishing/fish-carp.png",
+      "width": 16,
+      "height": 16,
+      "sha256": "83fb3d398fd5cded1a3234fd70e5e6279806b0280481aa93d2043ac7356fca3e"
+    },
+    {
+      "id": "fish-sardine",
+      "path": "frontend/src/assets/fishing/fish-sardine.png",
+      "width": 16,
+      "height": 16,
+      "sha256": "9b162efea760993cef95fd3f8a113b75ef0b33904228f94627b8d6d35660e196"
+    },
+    {
+      "id": "fish-rainbow-trout",
+      "path": "frontend/src/assets/fishing/fish-rainbow-trout.png",
+      "width": 16,
+      "height": 16,
+      "sha256": "30122aebd6c3a981d5c68458b3e7ba9d0a30cd9529c965a5de412c4a7d63d3d8"
+    },
+    {
+      "id": "fish-largemouth-bass",
+      "path": "frontend/src/assets/fishing/fish-largemouth-bass.png",
+      "width": 16,
+      "height": 16,
+      "sha256": "afb1cf50bd40766b21de578685bcc73d8c4e3ca2c62db1d082d95147a7ecd5ad"
+    },
+    {
+      "id": "fish-pufferfish",
+      "path": "frontend/src/assets/fishing/fish-pufferfish.png",
+      "width": 16,
+      "height": 16,
+      "sha256": "fb407b6459c049ef1f6a1c9db3fc0963f509d092173a1c13acccb231aadd2500"
+    },
+    {
+      "id": "fish-lava-eel",
+      "path": "frontend/src/assets/fishing/fish-lava-eel.png",
+      "width": 16,
+      "height": 16,
+      "sha256": "6b5aa05b47a3c0b0f1658b25868921aa5e24fa3d9c364b187bd9fa76fb2d068e"
+    },
+    {
+      "id": "fish-legend",
+      "path": "frontend/src/assets/fishing/fish-legend.png",
+      "width": 16,
+      "height": 16,
+      "sha256": "589699922018606e743ac19eb013ad27c6e82c0a3930332afb425d9c4d2961da"
+    },
+    {
+      "id": "bobber",
+      "path": "frontend/src/assets/fishing/bobber.png",
+      "width": 16,
+      "height": 16,
+      "sha256": "50f749bd91c9c7a7b2c522ef69d6e0b644a9d2413a589ab57193004801b91d70"
+    },
+    {
+      "id": "bite-alert",
+      "path": "frontend/src/assets/fishing/bite-alert.png",
+      "width": 16,
+      "height": 16,
+      "sha256": "eaa375c533324beecf7b4ad304b7005d1e91b092e6fcfc62c5b83218f2233663"
+    },
+    {
+      "id": "treasure-chest",
+      "path": "frontend/src/assets/fishing/treasure-chest.png",
+      "width": 16,
+      "height": 16,
+      "sha256": "59e34b1a027358ee7d1082cc090e65cab4d0d004d3f7343e38e5c9af27686a7a"
+    },
+    {
+      "id": "coin-g",
+      "path": "frontend/src/assets/fishing/coin-g.png",
+      "width": 12,
+      "height": 12,
+      "sha256": "4caac82690360219d6fdecaac6569f5187c3ca2786c06f4e5d23b81e7591b5d4"
+    },
+    {
+      "id": "basket-trophy",
+      "path": "frontend/src/assets/fishing/basket-trophy.png",
+      "width": 24,
+      "height": 24,
+      "sha256": "4902c67d181f2768b7bd0dff428db306bb30b5de4d89e54f36606726a8d3a879"
+    },
+    {
+      "id": "river-strip-bg",
+      "path": "frontend/src/assets/fishing/river-strip-bg.png",
+      "width": 320,
+      "height": 96,
+      "sha256": "b747b81be1981963f58c0e6de77c7314230268501dabc3f619f9adc2ac03eb62"
+    },
+    {
+      "id": "gus-avatar-warm",
+      "path": "frontend/src/assets/ui/parchment/gus-avatar-warm.png",
+      "width": 32,
+      "height": 32,
+      "sha256": "bf3b5436bf26bd60f2805654b04afca5135723c6094fe662b23aee66bb05fec8"
+    },
+    {
+      "id": "mystery-cloche",
+      "path": "frontend/src/assets/ui/parchment/mystery-cloche.png",
+      "width": 48,
+      "height": 48,
+      "sha256": "33efdf99f6700757603dbf4a94caf350e12392d6fb577bf0a21b4f3b043484db"
+    },
+    {
+      "id": "celebration-confetti",
+      "path": "frontend/src/assets/ui/parchment/celebration-confetti.png",
+      "width": 32,
+      "height": 32,
+      "sha256": "23cd91e00fb06746b870d5c6b032d6487b3ef4e05c651540196405ae0628c005"
+    }
+  ]
+}

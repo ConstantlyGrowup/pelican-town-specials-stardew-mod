@@ -6,14 +6,22 @@
 
 1. 读取 `docs/development/STATUS.md`，了解当前正式版本、最近完成的工作和待办。
 2. 读取 `docs/development/CONSTRAINTS.md`，了解产品、技术、安全与 Git 冻结项。
-3. 按任务范围读取 `docs/architecture/`、`docs/plans/` 与项目设计源索引（均为本地 Git ignored 文件）。
+3. **读取 `docs/plans/v2-masterplan/`（本地 Git ignored）：这是现行唯一规划真源**，再按任务读取对应 `packs/` 任务包。`docs/plans/archive/v1/` 与 `docs/archive/` 是已归档的 v1 旧规划/技术设计，**默认不读**；仅在需理解现有 v1.5.7 代码的历史成因时查阅，且与 v2 冲突时一律以 v2 为准（例如 v1 单通道 Provider vs v2 双通道）。
 4. 修改前检查 `git status --short`、`git diff` 和最近 Git 历史；需要追溯时再查 `docs/development/sessions/`。
 
-文档之间出现矛盾时报告矛盾位置，不静默选择。优先级：用户明确确认的规则 > 技术设计 > 实施计划；`STATUS.md` 是开发状态真源，不替代产品设计。
+文档之间出现矛盾时报告矛盾位置，不静默选择。优先级：用户明确确认的规则 > v2 总控方案与任务包 > 归档的 v1 文档；`STATUS.md` 是开发状态真源，不替代产品设计。
 
-## 协作范式
+## 协作范式（2026-12-03 启用）
 
-2026-12-03 起，旧的「包工-子代理-Codex/detector 审阅」流程（Context Packet、Acceptance Ledger、REVISE 轮次、auto_accepted 等）已废止，相关协议文件已删除；`docs/development/sessions/` 中的旧记录仅作历史证据。新的协作范式待用户定义，在此之前按普通开发流程工作：改动前说明范围，改动后运行相关测试并如实报告结果。
+2026-12-03 起，旧的「包工-子代理-Codex/detector 审阅」流程已废止（`docs/development/sessions/` 仅作历史证据），正式启用**「纯顶层规划会话 + 外部实施 Agent + 外部独立验收 Agent」**三权分离范式：
+
+1. **顶层规划会话（Planner / Creative-Tech-Director）—— 只给规划、不改代码、不亲自验收**：
+   - 职责严格限定为：需求对齐、架构与审美设计、维护总控方案（Masterplan），以及产出 **100% 自包含的任务包文档**（含调研包 `Spike Pack`、美术包 `Art Pack`、开发包 `Tech Pack`、**验收包 `QA Pack`** 与微创修复包 `Fix Pack`）。
+   - **硬性禁令**：规划会话**不得直接修改任何业务源码或美术资产**，也**不得在规划会话内亲自跑测试构建、启动本地服务或执行实景验收**。所有验收工作必须封装为独立的 `QA Pack` 交由外部验收 Agent 执行；规划会话仅根据用户带回的调研结论或 QA 验收报告，决策后续规划或生成修复包/下一波任务包。
+2. **实施会话（Spike / Art / Tech Agent）**：
+   - 接收用户投递的具体 `Spike / Art / Tech Pack` 后，严格在该任务包界定的范围、路径与契约内完成调研、资产制作或代码实现，运行包内要求的自检命令并如实报告结果。
+3. **独立验收会话（QA / Acceptance Agent）**：
+   - 接收用户投递的具体 `QA Pack` 后，独立执行工程静态/测试门禁、启动临时服务与浏览器实景截图目检，对发现的问题定位精确 `file:line` 根因并输出结构化验收报告（`✅ Passed` / `🔧 Polish` / `🔴 Blocker`），不擅自扩写产品需求或越界重构。
 
 ## 开发工具与产品范围
 
@@ -44,4 +52,4 @@ tag 推送与 Release 发布均需用户单独授权。
 ## 文件归属
 
 - `AGENTS.md`、`docs/development/STATUS.md`、`docs/development/sessions/`、`docs/development/CONSTRAINTS.md` 是可提交的开发控制面。
-- `docs/architecture/`、`docs/plans/`、`design docs/`、`最初设计功能清点/` 和项目设计源索引按用户约定保持 Git ignored，但仍是本地设计与计划真源。
+- `docs/plans/`（含 `v2-masterplan/` 与 `archive/v1/`）、`docs/architecture/`（仅指向归档的说明）、`design docs/` 的原路径与项目设计源索引按用户约定保持 Git ignored（旧稿现位于 `docs/plans/archive/v1/`），v2 总控方案仍是本地设计与计划真源。`docs/archive/` 为已提交的历史材料。
