@@ -70,7 +70,7 @@ def test_valid_gameplay_uses_existing_recovery_derivation(catalog: VanillaCatalo
     report = validate_gameplay(spec, catalog)
 
     assert report.valid is True
-    assert report.validator_version == "task8-gameplay-rules-v1"
+    assert report.validator_version == "t3-gameplay-rules-v2"
     assert spec.recovery.calculation_version == "stardew-1.6"
 
 
@@ -220,3 +220,110 @@ def test_structural_limits_remain_owned_by_domain_models() -> None:
 def test_recovery_derived_fields_cannot_be_supplied_by_caller() -> None:
     with pytest.raises(ValidationError):
         RecoverySpec(edibility=80, energyRestore=1)
+
+
+# --- Tech Pack T3: hard gameplay bounds -------------------------------------------
+
+
+def _error_codes(report: object) -> set[str]:
+    return {
+        issue.code  # type: ignore[attr-defined]
+        for issue in report.issues  # type: ignore[attr-defined]
+        if issue.severity is ValidationSeverity.ERROR  # type: ignore[attr-defined]
+    }
+
+
+def _unchecked_spec(**updates: object) -> GameplaySpec:
+    """Bypass domain validation to model values persisted before T3 or forged."""
+    return _spec().model_copy(update=updates)
+
+
+@pytest.mark.parametrize("sell_price", [0, 50001, 99999])
+def test_sell_price_outside_hard_bounds_is_an_error(
+    catalog: VanillaCatalog, sell_price: int
+) -> None:
+    report = validate_gameplay(_unchecked_spec(sell_price=sell_price), catalog)
+
+    assert report.valid is False
+    assert _error_codes(report) == {"PTS_VALIDATION_SELL_PRICE_OUT_OF_BOUNDS"}
+    # The hard error replaces the observed-range warning on the same field.
+    assert "PTS_VALIDATION_GAMEPLAY_SELL_PRICE_OUTSIDE_OBSERVED_RANGE" not in _codes(report)
+
+
+@pytest.mark.parametrize("sell_price", [1, 50000])
+def test_sell_price_hard_bounds_are_inclusive(catalog: VanillaCatalog, sell_price: int) -> None:
+    report = validate_gameplay(_spec(sell_price=sell_price), catalog)
+
+    assert _error_codes(report) == set()
+
+
+@pytest.mark.parametrize("edibility", [-1, 501])
+def test_edibility_outside_hard_bounds_is_an_error(
+    catalog: VanillaCatalog, edibility: int
+) -> None:
+    recovery = RecoverySpec(edibility=8).model_copy(update={"edibility": edibility})
+
+    report = validate_gameplay(_unchecked_spec(recovery=recovery), catalog)
+
+    assert _error_codes(report) == {"PTS_VALIDATION_EDIBILITY_OUT_OF_BOUNDS"}
+
+
+@pytest.mark.parametrize("duration", [0, 5, 125, 1450])
+def test_invalid_buff_duration_is_an_error(catalog: VanillaCatalog, duration: int) -> None:
+    buff = BuffSpec(id="speed", durationMinutes=60, attributes=BuffAttributes(speed=1))
+    buff = buff.model_copy(update={"duration_minutes": duration})
+
+    report = validate_gameplay(_unchecked_spec(buff=buff), catalog)
+
+    assert "PTS_VALIDATION_BUFF_DURATION_INVALID" in _error_codes(report)
+    assert "PTS_VALIDATION_BUFF_DURATION_OUTSIDE_REFERENCE_RANGE" not in _codes(report)
+
+
+@pytest.mark.parametrize(
+    ("attributes", "path"),
+    [
+        ({"speed": 11}, "buff.attributes.speed"),
+        ({"attack": -1}, "buff.attributes.attack"),
+        ({"luck_level": 12}, "buff.attributes.luckLevel"),
+        ({"max_stamina": 201}, "buff.attributes.maxStamina"),
+        ({"magnetic_radius": 257}, "buff.attributes.magneticRadius"),
+    ],
+)
+def test_buff_attributes_outside_hard_bounds_are_errors(
+    catalog: VanillaCatalog, attributes: dict[str, int], path: str
+) -> None:
+    buff = BuffSpec(
+        id="buff",
+        durationMinutes=60,
+        attributes=BuffAttributes(speed=1).model_copy(update=attributes),
+    )
+
+    report = validate_gameplay(_spec(buff=buff), catalog)
+
+    errors = [issue for issue in report.issues if issue.severity is ValidationSeverity.ERROR]
+    assert [(issue.code, issue.path) for issue in errors] == [
+        ("PTS_VALIDATION_BUFF_ATTRIBUTE_OUT_OF_BOUNDS", path)
+    ]
+
+
+def test_buff_attribute_upper_bounds_are_inclusive(catalog: VanillaCatalog) -> None:
+    buff = BuffSpec(
+        id="buff",
+        durationMinutes=1440,
+        attributes=BuffAttributes(speed=10, maxStamina=200, magneticRadius=256),
+    )
+
+    report = validate_gameplay(_spec(buff=buff), catalog)
+
+    assert _error_codes(report) == set()
+
+
+def test_ingredient_kind_limit_applies_only_when_requested(catalog: VanillaCatalog) -> None:
+    six = _spec(item_ids=("256", "248", "24", "188", "190", "192"))
+    five = _spec(item_ids=("256", "248", "24", "188", "190"))
+
+    assert _error_codes(validate_gameplay(six, catalog)) == set()
+    assert _error_codes(validate_gameplay(five, catalog, max_ingredient_kinds=5)) == set()
+    assert _error_codes(validate_gameplay(six, catalog, max_ingredient_kinds=5)) == {
+        "PTS_VALIDATION_INGREDIENT_COUNT_OUT_OF_BOUNDS"
+    }

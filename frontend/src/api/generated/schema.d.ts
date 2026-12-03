@@ -279,6 +279,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/drafts/{draft_id}/blueprint/local-visuals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Apply Blueprint Local Visuals
+         * @description 0-token: compose the preview locally from the user's 16x16 pixel icon.
+         */
+        post: operations["apply_blueprint_local_visuals_api_v1_drafts__draft_id__blueprint_local_visuals_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/drafts/{draft_id}/archive": {
         parameters: {
             query?: never;
@@ -430,6 +450,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/cookbook/{dish_id}/clone-blueprint": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Clone Cookbook Dish To Blueprint */
+        post: operations["clone_cookbook_dish_to_blueprint_api_v1_cookbook__dish_id__clone_blueprint_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/catalog/ingredients": {
         parameters: {
             query?: never;
@@ -560,6 +597,40 @@ export interface paths {
         put?: never;
         /** Open Export Folder */
         post: operations["open_export_folder_api_v1_exports__export_id__open_folder_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pixel-studio/manifest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Manifest */
+        get: operations["get_manifest_api_v1_pixel_studio_manifest_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pixel-studio/sprites/{category}/{item_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Sprite */
+        get: operations["get_sprite_api_v1_pixel_studio_sprites__category___item_id__get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -713,6 +784,17 @@ export interface components {
             mappingReason: string;
             /** Catalogversion */
             catalogVersion: string;
+        };
+        /**
+         * BlueprintLocalVisualsRequest
+         * @description 0-token Blueprint 2.0 visuals: the user's pixel icon plus a local preview.
+         */
+        BlueprintLocalVisualsRequest: {
+            /** Expectedrevision */
+            expectedRevision: number;
+            /** Icon16Pngbase64 */
+            icon16PngBase64: string;
+            language: components["schemas"]["Language"];
         };
         /** BlueprintPresentationInput */
         BlueprintPresentationInput: {
@@ -1301,6 +1383,54 @@ export interface components {
             nextCursor?: string | null;
             /** Total */
             total: number;
+        };
+        /** PixelLayerCategoryView */
+        PixelLayerCategoryView: {
+            /** Id */
+            id: string;
+            /** Labelzh */
+            labelZh: string;
+            /** Labelen */
+            labelEn: string;
+            /** Items */
+            items: components["schemas"]["PixelSpriteView"][];
+        };
+        /** PixelSpriteView */
+        PixelSpriteView: {
+            /** Id */
+            id: string;
+            /** Labelzh */
+            labelZh: string;
+            /** Labelen */
+            labelEn: string;
+            /** Spriteurl */
+            spriteUrl: string;
+        };
+        /** PixelStickerView */
+        PixelStickerView: {
+            /** Id */
+            id: string;
+            /** Labelzh */
+            labelZh: string;
+            /** Labelen */
+            labelEn: string;
+            /** Spriteurl */
+            spriteUrl: string;
+            /** Unlocked */
+            unlocked: boolean;
+        };
+        /** PixelStudioManifestView */
+        PixelStudioManifestView: {
+            /** Schemaversion */
+            schemaVersion: number;
+            /** Canvassize */
+            canvasSize: number;
+            /** Recommendedpalette */
+            recommendedPalette: string[];
+            /** Categories */
+            categories: components["schemas"]["PixelLayerCategoryView"][];
+            /** Unlockedstickers */
+            unlockedStickers: components["schemas"]["PixelStickerView"][];
         };
         /** PresentationSpec */
         PresentationSpec: {
@@ -2205,6 +2335,41 @@ export interface operations {
             };
         };
     };
+    apply_blueprint_local_visuals_api_v1_drafts__draft_id__blueprint_local_visuals_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                draft_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BlueprintLocalVisualsRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DraftView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     archive_draft_api_v1_drafts__draft_id__archive_post: {
         parameters: {
             query?: never;
@@ -2434,6 +2599,37 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    clone_cookbook_dish_to_blueprint_api_v1_cookbook__dish_id__clone_blueprint_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dish_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DraftView"];
+                };
             };
             /** @description Validation Error */
             422: {
@@ -2692,6 +2888,58 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_manifest_api_v1_pixel_studio_manifest_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PixelStudioManifestView"];
+                };
+            };
+        };
+    };
+    get_sprite_api_v1_pixel_studio_sprites__category___item_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                category: string;
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/png": unknown;
+                };
             };
             /** @description Validation Error */
             422: {

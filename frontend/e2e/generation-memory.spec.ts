@@ -157,6 +157,20 @@ async function installRoutes(page: Page, state: MemoryRouteState): Promise<void>
       });
       return;
     }
+    if (pathname === "/api/v1/pixel-studio/manifest") {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          schemaVersion: 1,
+          canvasSize: 16,
+          recommendedPalette: ["#3B2313"],
+          categories: [],
+          unlockedStickers: [],
+        }),
+      });
+      return;
+    }
     if (pathname.startsWith("/api/v1/assets/")) {
       await route.fulfill({ status: 200, contentType: "image/png", body: ONE_PIXEL_PNG });
       return;
@@ -279,7 +293,7 @@ test.describe("generation memory user stories", () => {
     await assertNoTechnicalTerms(page);
 
     await page.goto("/drafts/blueprint");
-    await expect(page.getByRole("heading", { name: "编辑料理蓝图" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "鹈鹕镇料理制图台" })).toBeVisible();
     await expect(page.getByText("本次生成", { exact: true })).toBeVisible();
     await expect(page.getByText("本次生成用时 6.0 秒")).toBeVisible();
     await expect(page.getByText("Gus 的灵感")).toHaveCount(0);

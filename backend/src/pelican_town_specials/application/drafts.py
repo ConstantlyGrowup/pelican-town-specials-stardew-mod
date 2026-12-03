@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import base64
+import binascii
 import hashlib
 import json
 from datetime import datetime
@@ -11,10 +13,13 @@ from uuid import UUID, uuid4
 
 from pydantic import Field, field_validator, model_validator
 
-from pelican_town_specials.catalog.gameplay_rules import validate_gameplay
+from pelican_town_specials.catalog.gameplay_rules import (
+    BLUEPRINT_MAX_INGREDIENT_KINDS,
+    validate_gameplay,
+)
 from pelican_town_specials.catalog.repository import VanillaCatalog
 from pelican_town_specials.domain.archive import ArchivedDish
-from pelican_town_specials.domain.assets import AssetKind, SourceInput
+from pelican_town_specials.domain.assets import AssetKind, MediaType, SourceInput
 from pelican_town_specials.domain.common import (
     DraftMode,
     Language,
@@ -41,9 +46,21 @@ from pelican_town_specials.domain.draft import DraftRecord, DraftStatus
 from pelican_town_specials.domain.errors import AppError, ErrorSummary
 from pelican_town_specials.domain.state_machine import DraftAction, transition
 from pelican_town_specials.domain.telemetry import TelemetryEvent, TelemetryMode
-from pelican_town_specials.domain.validation import ValidationSeverity, validate_draft
+from pelican_town_specials.domain.validation import (
+    ValidationReport,
+    ValidationSeverity,
+    validate_draft,
+)
 from pelican_town_specials.generation.attempt_registry import AttemptRegistry
+from pelican_town_specials.images.local_preview_compositor import (
+    ICON_SIZE,
+    PREVIEW_HEIGHT,
+    PREVIEW_WIDTH,
+    compose_local_blueprint_preview,
+    validate_exact_icon_16,
+)
 from pelican_town_specials.persistence.asset_store import (
+    AssetMetadata,
     AssetNotFoundError,
     FileAssetStore,
 )
@@ -92,6 +109,26 @@ _PATCH_USER_ASSIGNED_GAMEPLAY = frozenset(
 _TERMINAL_OR_FAILED = frozenset(
     {DraftStatus.ARCHIVED, DraftStatus.DISCARDED, DraftStatus.FAILED}
 )
+_LOCAL_VISUALS_PROMPT_VERSION = "local-pixel-studio-v1"
+_LOCAL_VISUALS_BRIEF = (
+    "User-drawn 16x16 pixel icon with a locally composed parchment preview card."
+)
+_LOCAL_VISUALS_BLOCKED_STATUSES = frozenset(
+    {
+        DraftStatus.GENERATING,
+        DraftStatus.REGENERATING,
+        DraftStatus.ARCHIVED,
+        DraftStatus.DISCARDED,
+    }
+)
+_LOCAL_VISUALS_AUTHORITY = {
+    "visuals.preview_asset_id": FieldAuthority.USER_ASSIGNED,
+    "visuals.icon_source_asset_id": FieldAuthority.USER_ASSIGNED,
+    "visuals.icon_16_asset_id": FieldAuthority.USER_ASSIGNED,
+    "visuals.source_revision": FieldAuthority.SYSTEM_GENERATED,
+}
+# A 16x16 RGBA PNG is a few hundred bytes; 64 KiB of PNG is ~87 KiB base64.
+_MAX_ICON_BASE64_CHARS = 90_000
 _VISUAL_ASSET_FIELD_NAMES = (
     "generated_art_asset_id",
     "preview_asset_id",
@@ -183,8 +220,8 @@ class BlueprintBuffAttributesInput(StrictModel):
     attack: int = Field(default=0, ge=0, le=10)
     defense: int = Field(default=0, ge=0, le=10)
     immunity: int = Field(default=0, ge=0, le=10)
-    magnetic_radius: int = Field(default=0, alias="magneticRadius", ge=0, le=10)
-    max_stamina: int = Field(default=0, alias="maxStamina", ge=0, le=10)
+    magnetic_radius: int = Field(default=0, alias="magneticRadius", ge=0, le=256)
+    max_stamina: int = Field(default=0, alias="maxStamina", ge=0, le=200)
     speed: int = Field(default=0, ge=0, le=10)
 
     def to_domain(self) -> BuffAttributes:
@@ -202,7 +239,9 @@ class BlueprintBuffInput(StrictModel):
 
 
 class BlueprintGameplayInput(StrictModel):
-    ingredients: list[BlueprintIngredientInput] = Field(min_length=1, max_length=8)
+    ingredients: list[BlueprintIngredientInput] = Field(
+        min_length=1, max_length=BLUEPRINT_MAX_INGREDIENT_KINDS
+    )
     recovery: BlueprintRecoveryInput
     sell_price: int = Field(alias="sellPrice", ge=0, le=50000)
     is_drink: bool = Field(alias="isDrink")
@@ -264,6 +303,28 @@ class DraftPatchRequest(StrictModel):
                 "at least one of presentation or gameplay is required"
             )
         return self
+
+
+class BlueprintLocalVisualsRequest(StrictModel):
+    """0-token Blueprint 2.0 visuals: the user's pixel icon plus a local preview."""
+
+    expected_revision: int = Field(alias="expectedRevision", ge=1)
+    icon_16_png_base64: str = Field(
+        alias="icon16PngBase64",
+        min_length=1,
+        max_length=_MAX_ICON_BASE64_CHARS,
+    )
+    language: Language
+
+    @field_validator("language", mode="before")
+    @classmethod
+    def _coerce_language(cls, value: object) -> object:
+        if isinstance(value, Language):
+            return value
+        try:
+            return Language(value)
+        except (TypeError, ValueError) as exc:
+            raise ValueError("language must be zh-CN or en-US") from exc
 
 
 class DraftView(StrictModel):
@@ -781,6 +842,218 @@ class DraftService:
         )
         return archive
 
+    def apply_local_visuals(
+        self,
+        draft_id: UUID,
+        request: BlueprintLocalVisualsRequest,
+    ) -> DraftRecord:
+        """Make a blueprint reviewable with a user-drawn icon and a local preview.
+
+        Runs fully offline: no generation slot, no trial or provider access and
+        no outbound request. The draft must hold complete presentation and
+        gameplay without blocking gameplay validation errors.
+        """
+        draft = self.get_draft(draft_id)
+        if draft.mode is not DraftMode.BLUEPRINT:
+            raise self._illegal_transition_error(draft)
+        if (
+            draft.status in _LOCAL_VISUALS_BLOCKED_STATUSES
+            or draft.active_attempt_id is not None
+        ):
+            raise self._illegal_transition_error(draft)
+        if request.expected_revision != draft.revision:
+            raise self._revision_conflict_error()
+        if draft.presentation is None or draft.gameplay is None:
+            raise self._local_visuals_incomplete_error()
+        gameplay_report = self._validate_gameplay_for(draft)
+        blocking = [
+            issue
+            for issue in gameplay_report.issues
+            if issue.severity is ValidationSeverity.ERROR
+        ]
+        if blocking:
+            raise self._gameplay_invalid_error(
+                codes=[issue.code for issue in blocking],
+                paths=[issue.path or "" for issue in blocking],
+            )
+
+        icon_bytes = validate_exact_icon_16(
+            _decode_icon_base64(request.icon_16_png_base64)
+        )
+        cover_bytes = self._read_asset_bytes(draft.source.original_image_asset_id)
+        preview_bytes = compose_local_blueprint_preview(
+            cover_bytes,
+            icon_bytes,
+            draft.presentation,
+            draft.gameplay,
+            request.language,
+        )
+
+        next_revision = draft.revision + 1
+        icon_ref = self._assets.put(
+            icon_bytes,
+            AssetMetadata(
+                kind=AssetKind.ICON_16,
+                mediaType=MediaType.PNG,
+                fileExtension=".png",
+                width=ICON_SIZE,
+                height=ICON_SIZE,
+                sourceRevision=next_revision,
+            ),
+        )
+        preview_ref = self._assets.put(
+            preview_bytes,
+            AssetMetadata(
+                kind=AssetKind.PREVIEW,
+                mediaType=MediaType.PNG,
+                fileExtension=".png",
+                width=PREVIEW_WIDTH,
+                height=PREVIEW_HEIGHT,
+                sourceRevision=next_revision,
+            ),
+        )
+        visuals = VisualSpec(
+            visualBrief=_LOCAL_VISUALS_BRIEF,
+            generatedArtAssetId=None,
+            previewAssetId=preview_ref.asset_id,
+            iconSourceAssetId=icon_ref.asset_id,
+            icon16AssetId=icon_ref.asset_id,
+            sourceRevision=next_revision,
+            promptVersion=_LOCAL_VISUALS_PROMPT_VERSION,
+        )
+        provenance = draft.provenance.model_copy(
+            update={
+                "generation_source": GenerationSource.USER_AUTHORED,
+                "image_model": None,
+                "cache_eligibility": False,
+                "authority_by_field": {
+                    **draft.provenance.authority_by_field,
+                    **_LOCAL_VISUALS_AUTHORITY,
+                },
+                "prompt_versions": {
+                    **draft.provenance.prompt_versions,
+                    "visuals": _LOCAL_VISUALS_PROMPT_VERSION,
+                },
+            }
+        )
+        updated = draft.model_copy(
+            update={
+                "visuals": visuals,
+                "provenance": provenance,
+                "status": DraftStatus.REVIEWABLE,
+                "last_error": None,
+                "updated_at": utc_now(),
+            }
+        )
+        return self._drafts.save(updated, expected_revision=draft.revision)
+
+    def clone_archived_to_blueprint(self, dish_id: UUID) -> DraftRecord:
+        """Derive a new, independent blueprint draft from a cookbook dish.
+
+        The archived dish is only read. The clone reuses the dish's preview and
+        icon assets (shared-asset protection keeps them alive) and the source
+        draft's cover photo, falling back to a copy of the preview when the
+        original photo is gone.
+        """
+        try:
+            archive = self._archives.get(dish_id)
+        except (FileNotFoundError, OSError) as exc:
+            raise self._cookbook_not_found_error() from exc
+
+        cover_asset_id, language = self._clone_cover(archive)
+        now = utc_now()
+        source_visuals = archive.visuals
+        visuals = VisualSpec(
+            visualBrief=source_visuals.visual_brief,
+            generatedArtAssetId=None,
+            previewAssetId=source_visuals.preview_asset_id,
+            iconSourceAssetId=(
+                source_visuals.icon_source_asset_id or source_visuals.icon_16_asset_id
+            ),
+            icon16AssetId=source_visuals.icon_16_asset_id,
+            sourceRevision=1,
+            promptVersion=source_visuals.prompt_version,
+        )
+        record = self._new_draft(
+            mode=DraftMode.BLUEPRINT,
+            base_template_version=_BLUEPRINT_TEMPLATE_VERSION,
+            provenance=_blueprint_provenance(),
+            source=SourceInput(
+                originalImageAssetId=cover_asset_id,
+                contextText=None,
+                language=language,
+            ),
+            now=now,
+        ).model_copy(
+            update={
+                "status": DraftStatus.REVIEWABLE,
+                "presentation": _clone_presentation(archive.presentation),
+                "gameplay": _clone_gameplay(archive.gameplay),
+                "visuals": visuals,
+            }
+        )
+        return self._drafts.save(record, expected_revision=None)
+
+    def _clone_cover(self, archive: ArchivedDish) -> tuple[UUID, Language]:
+        language = Language.ZH_CN
+        try:
+            source_draft = self._drafts.get(archive.source_draft_id)
+        except (FileNotFoundError, OSError, ValueError):
+            source_draft = None
+        if source_draft is not None:
+            language = source_draft.source.language
+            original_id = source_draft.source.original_image_asset_id
+            try:
+                ref = self._assets.stat(original_id)
+            except (AssetNotFoundError, ValueError):
+                ref = None
+            if ref is not None and ref.kind is AssetKind.ORIGINAL_IMAGE:
+                return original_id, language
+
+        preview_id = archive.visuals.preview_asset_id
+        if preview_id is None:
+            raise self._source_image_missing_error()
+        try:
+            preview_ref = self._assets.stat(preview_id)
+            with self._assets.open(preview_ref) as handle:
+                preview_bytes = handle.read()
+        except AssetNotFoundError as exc:
+            raise self._source_image_missing_error() from exc
+        except (OSError, ValueError) as exc:
+            raise self._asset_unavailable_error() from exc
+        cover_ref = self._assets.put(
+            preview_bytes,
+            AssetMetadata(
+                kind=AssetKind.ORIGINAL_IMAGE,
+                mediaType=preview_ref.media_type,
+                fileExtension=f".{preview_ref.relative_path.rsplit('.', 1)[-1]}",
+                width=preview_ref.width,
+                height=preview_ref.height,
+            ),
+        )
+        return cover_ref.asset_id, language
+
+    def _read_asset_bytes(self, asset_id: UUID) -> bytes:
+        try:
+            with self._assets.open(asset_id) as handle:
+                return handle.read()
+        except AssetNotFoundError as exc:
+            raise self._source_image_missing_error() from exc
+        except (OSError, ValueError) as exc:
+            raise self._asset_unavailable_error() from exc
+
+    def _validate_gameplay_for(self, draft: DraftRecord) -> ValidationReport:
+        assert draft.gameplay is not None
+        return validate_gameplay(
+            draft.gameplay,
+            self._catalog,
+            max_ingredient_kinds=(
+                BLUEPRINT_MAX_INGREDIENT_KINDS
+                if draft.mode is DraftMode.BLUEPRINT
+                else None
+            ),
+        )
+
     def _record_telemetry(self, event: TelemetryEvent) -> None:
         try:
             self._telemetry.record(event)
@@ -882,7 +1155,7 @@ class DraftService:
         self._require_visual_asset(draft, "icon_16_asset_id", AssetKind.ICON_16)
 
         draft_report = validate_draft(draft)
-        gameplay_report = validate_gameplay(draft.gameplay, self._catalog)
+        gameplay_report = self._validate_gameplay_for(draft)
         for report in (draft_report, gameplay_report):
             if any(
                 issue.severity is ValidationSeverity.ERROR for issue in report.issues
@@ -1050,6 +1323,39 @@ class DraftService:
         )
 
     @staticmethod
+    def _local_visuals_incomplete_error() -> AppError:
+        return AppError(
+            code="PTS_BLUEPRINT_LOCAL_VISUALS_INCOMPLETE",
+            message="请先保存菜品名称、描述、原料与数值，再生成本地预览。",
+            http_status=422,
+            details={},
+            retryable=False,
+        )
+
+    @staticmethod
+    def _gameplay_invalid_error(*, codes: list[str], paths: list[str]) -> AppError:
+        return AppError(
+            code="PTS_BLUEPRINT_GAMEPLAY_INVALID",
+            message="游戏数值超出允许范围，请修正标红字段后再试。",
+            http_status=422,
+            details={
+                "issueCodes": ",".join(codes),
+                "issuePaths": ",".join(paths),
+            },
+            retryable=False,
+        )
+
+    @staticmethod
+    def _cookbook_not_found_error() -> AppError:
+        return AppError(
+            code="PTS_COOKBOOK_NOT_FOUND",
+            message="收集品不存在或已删除。",
+            http_status=404,
+            details={},
+            retryable=False,
+        )
+
+    @staticmethod
     def _asset_unavailable_error() -> AppError:
         return AppError(
             code="PTS_ASSET_UNAVAILABLE",
@@ -1058,3 +1364,41 @@ class DraftService:
             details={},
             retryable=True,
         )
+
+
+def _decode_icon_base64(value: str) -> bytes:
+    payload = value.strip()
+    if payload.startswith("data:"):
+        _, _, payload = payload.partition(",")
+    try:
+        return base64.b64decode(payload, validate=True)
+    except (binascii.Error, ValueError) as exc:
+        raise AppError(
+            code="PTS_PIXEL_ICON_INVALID",
+            message="像素图标无效：需要 16×16 且至少有一个可见像素的 PNG。",
+            http_status=422,
+            details={"reason": "icon is not valid base64"},
+            retryable=False,
+        ) from exc
+
+
+def _clone_presentation(source: PresentationSpec) -> PresentationSpec:
+    return PresentationSpec(
+        displayName=source.display_name,
+        internalName=source.internal_name,
+        categoryLabel=source.category_label,
+        description=source.description,
+        gusComment=None,
+        tags=list(source.tags),
+    )
+
+
+def _clone_gameplay(source: GameplaySpec) -> GameplaySpec:
+    return GameplaySpec(
+        ingredients=list(source.ingredients),
+        recovery=RecoverySpec(edibility=source.recovery.edibility),
+        buff=source.buff,
+        sellPrice=source.sell_price,
+        isDrink=source.is_drink,
+        recipeUnlock=source.recipe_unlock,
+    )

@@ -664,6 +664,57 @@
         }
       }
     },
+    "/api/v1/drafts/{draft_id}/blueprint/local-visuals": {
+      "post": {
+        "summary": "Apply Blueprint Local Visuals",
+        "description": "0-token: compose the preview locally from the user's 16x16 pixel icon.",
+        "operationId": "apply_blueprint_local_visuals_api_v1_drafts__draft_id__blueprint_local_visuals_post",
+        "parameters": [
+          {
+            "name": "draft_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Draft Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BlueprintLocalVisualsRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/drafts/{draft_id}/archive": {
       "post": {
         "summary": "Archive Draft",
@@ -968,6 +1019,46 @@
         "responses": {
           "204": {
             "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/cookbook/{dish_id}/clone-blueprint": {
+      "post": {
+        "summary": "Clone Cookbook Dish To Blueprint",
+        "operationId": "clone_cookbook_dish_to_blueprint_api_v1_cookbook__dish_id__clone_blueprint_post",
+        "parameters": [
+          {
+            "name": "dish_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Dish Id"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftView"
+                }
+              }
+            }
           },
           "422": {
             "description": "Validation Error",
@@ -1378,6 +1469,68 @@
           }
         }
       }
+    },
+    "/api/v1/pixel-studio/manifest": {
+      "get": {
+        "summary": "Get Manifest",
+        "operationId": "get_manifest_api_v1_pixel_studio_manifest_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PixelStudioManifestView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/pixel-studio/sprites/{category}/{item_id}": {
+      "get": {
+        "summary": "Get Sprite",
+        "operationId": "get_sprite_api_v1_pixel_studio_sprites__category___item_id__get",
+        "parameters": [
+          {
+            "name": "category",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Category"
+            }
+          },
+          {
+            "name": "item_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Item Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "image/png": {}
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1572,14 +1725,14 @@
           },
           "magneticRadius": {
             "type": "integer",
-            "maximum": 10.0,
+            "maximum": 256.0,
             "minimum": 0.0,
             "title": "Magneticradius",
             "default": 0
           },
           "maxStamina": {
             "type": "integer",
-            "maximum": 10.0,
+            "maximum": 200.0,
             "minimum": 0.0,
             "title": "Maxstamina",
             "default": 0
@@ -1635,7 +1788,7 @@
               "$ref": "#/components/schemas/BlueprintIngredientInput"
             },
             "type": "array",
-            "maxItems": 8,
+            "maxItems": 5,
             "minItems": 1,
             "title": "Ingredients"
           },
@@ -1720,6 +1873,33 @@
           "catalogVersion"
         ],
         "title": "BlueprintIngredientInput"
+      },
+      "BlueprintLocalVisualsRequest": {
+        "properties": {
+          "expectedRevision": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Expectedrevision"
+          },
+          "icon16PngBase64": {
+            "type": "string",
+            "maxLength": 90000,
+            "minLength": 1,
+            "title": "Icon16Pngbase64"
+          },
+          "language": {
+            "$ref": "#/components/schemas/Language"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "expectedRevision",
+          "icon16PngBase64",
+          "language"
+        ],
+        "title": "BlueprintLocalVisualsRequest",
+        "description": "0-token Blueprint 2.0 visuals: the user's pixel icon plus a local preview."
       },
       "BlueprintPresentationInput": {
         "properties": {
@@ -3233,6 +3413,146 @@
           "total"
         ],
         "title": "Page[MetaOption]"
+      },
+      "PixelLayerCategoryView": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "labelZh": {
+            "type": "string",
+            "title": "Labelzh"
+          },
+          "labelEn": {
+            "type": "string",
+            "title": "Labelen"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PixelSpriteView"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "labelZh",
+          "labelEn",
+          "items"
+        ],
+        "title": "PixelLayerCategoryView"
+      },
+      "PixelSpriteView": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "labelZh": {
+            "type": "string",
+            "title": "Labelzh"
+          },
+          "labelEn": {
+            "type": "string",
+            "title": "Labelen"
+          },
+          "spriteUrl": {
+            "type": "string",
+            "title": "Spriteurl"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "labelZh",
+          "labelEn",
+          "spriteUrl"
+        ],
+        "title": "PixelSpriteView"
+      },
+      "PixelStickerView": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "labelZh": {
+            "type": "string",
+            "title": "Labelzh"
+          },
+          "labelEn": {
+            "type": "string",
+            "title": "Labelen"
+          },
+          "spriteUrl": {
+            "type": "string",
+            "title": "Spriteurl"
+          },
+          "unlocked": {
+            "type": "boolean",
+            "title": "Unlocked"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "labelZh",
+          "labelEn",
+          "spriteUrl",
+          "unlocked"
+        ],
+        "title": "PixelStickerView"
+      },
+      "PixelStudioManifestView": {
+        "properties": {
+          "schemaVersion": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Schemaversion"
+          },
+          "canvasSize": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Canvassize"
+          },
+          "recommendedPalette": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Recommendedpalette"
+          },
+          "categories": {
+            "items": {
+              "$ref": "#/components/schemas/PixelLayerCategoryView"
+            },
+            "type": "array",
+            "title": "Categories"
+          },
+          "unlockedStickers": {
+            "items": {
+              "$ref": "#/components/schemas/PixelStickerView"
+            },
+            "type": "array",
+            "title": "Unlockedstickers"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "schemaVersion",
+          "canvasSize",
+          "recommendedPalette",
+          "categories",
+          "unlockedStickers"
+        ],
+        "title": "PixelStudioManifestView"
       },
       "PresentationSpec": {
         "properties": {

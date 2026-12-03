@@ -228,6 +228,19 @@ export async function installTask21Routes(page: Page): Promise<void> {
       body: JSON.stringify(task21Draft("BLUEPRINT", "STALE_PREVIEW")),
     }),
   );
+  await page.route("**/api/v1/pixel-studio/manifest", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        schemaVersion: 1,
+        canvasSize: 16,
+        recommendedPalette: ["#3B2313", "#56883B"],
+        categories: [],
+        unlockedStickers: [],
+      }),
+    }),
+  );
   await page.route("**/api/v1/cookbook", (route) =>
     route.fulfill({
       status: 200,
