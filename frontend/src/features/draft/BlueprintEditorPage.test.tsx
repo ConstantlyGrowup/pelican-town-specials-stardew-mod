@@ -73,6 +73,15 @@ beforeEach(() => {
     http.get("/api/v1/drafts/:draft_id/generation", () =>
       HttpResponse.json({ draftId: "draft-1", active: false, attempt: null }),
     ),
+    http.get("/api/v1/pixel-studio/manifest", () =>
+      HttpResponse.json({
+        schemaVersion: 1,
+        canvasSize: 16,
+        recommendedPalette: ["#3B2313"],
+        categories: [],
+        unlockedStickers: [],
+      }),
+    ),
   );
 });
 afterEach(() => {
@@ -1082,5 +1091,230 @@ describe("blueprint editor", () => {
     await screen.findByText(copy.editingBlueprint);
     expect(screen.getByText("生成结果未通过校验。")).toBeVisible();
     expect(screen.queryByRole("button", { name: copy.retryGeneration })).toBeNull();
+  });
+
+  // --- Tech Pack T3: Pelican Blueprint Studio -------------------------------
+
+  function paintCell(x: number, y: number) {
+    const cell = document.querySelector<HTMLElement>(`.pixel-cell[data-x="${x}"][data-y="${y}"]`);
+    if (!cell) {
+      throw new Error("pixel cell missing");
+    }
+    fireEvent.pointerDown(cell);
+    fireEvent.pointerUp(window);
+  }
+
+  it("uses the Pelican Blueprint Studio header without Joja branding", async () => {
+    server.use(http.get("/api/v1/drafts/:draft_id", () => HttpResponse.json(blueprintDraft())));
+    renderPage();
+
+    expect(await screen.findByRole("heading", { level: 1, name: "鹈鹕镇料理制图台" })).toBeVisible();
+    expect(screen.getByText(copy.eyebrowBlueprintStudio)).toBeVisible();
+    expect(document.body.textContent ?? "").not.toMatch(/joja/i);
+    expect(screen.getByRole("img", { name: copy.pixelCanvasLabel })).toBeVisible();
+  });
+
+  it("saves, then applies the pixel icon as a 0-token local preview", async () => {
+    const patchSpy = vi.fn((info: { request: Request }) => {
+      void info;
+      return HttpResponse.json(blueprintDraft({ revision: 2 }));
+    });
+    const localSpy = vi.fn((info: { request: Request }) => {
+      void info;
+      return HttpResponse.json(
+        blueprintDraft({
+          status: "REVIEWABLE",
+          revision: 3,
+          visuals: {
+            visualBrief: "local",
+            previewAssetId: "preview-local",
+            iconSourceAssetId: "icon-local",
+            icon16AssetId: "icon-local",
+            sourceRevision: 3,
+            promptVersion: "local-pixel-studio-v1",
+          },
+        }),
+      );
+    });
+    server.use(
+      http.get("/api/v1/drafts/:draft_id", () => HttpResponse.json(blueprintDraft())),
+      http.patch("/api/v1/drafts/:draft_id", patchSpy),
+      http.post("/api/v1/drafts/:draft_id/blueprint/local-visuals", localSpy),
+    );
+    renderPage();
+
+    await screen.findByDisplayValue("南瓜汤");
+    const apply = screen.getByRole("button", { name: copy.applyLocalVisuals });
+    expect(apply).toBeDisabled();
+    expect(screen.getAllByText(copy.localVisualsNeedIcon).length).toBeGreaterThan(0);
+
+    paintCell(4, 4);
+    expect(apply).toBeEnabled();
+    fireEvent.click(apply);
+
+    await waitFor(() => expect(localSpy).toHaveBeenCalled());
+    expect(patchSpy).toHaveBeenCalledTimes(1);
+    const request = localSpy.mock.calls[0]?.[0]?.request as Request;
+    const body = (await request.clone().json()) as {
+      expectedRevision: number;
+      icon16PngBase64: string;
+      language: string;
+    };
+    expect(body.expectedRevision).toBe(2);
+    expect(body.language).toBe("zh-CN");
+    expect(atob(body.icon16PngBase64).slice(1, 4)).toBe("PNG");
+    expect(await screen.findByRole("button", { name: copy.archiveDish })).toBeEnabled();
+    expect(screen.getByRole("img", { name: "南瓜汤预览" })).toHaveAttribute(
+      "src",
+      "/api/v1/assets/preview-local",
+    );
+  });
+
+  it("applies local visuals to a FAILED draft without patching it", async () => {
+    const patchSpy = vi.fn(() => HttpResponse.json(blueprintDraft({ revision: 2 })));
+    const localSpy = vi.fn((info: { request: Request }) => {
+      void info;
+      return HttpResponse.json(blueprintDraft({ status: "REVIEWABLE", revision: 5 }));
+    });
+    server.use(
+      http.get("/api/v1/drafts/:draft_id", () =>
+        HttpResponse.json(blueprintDraft({ status: "FAILED", revision: 4 })),
+      ),
+      http.patch("/api/v1/drafts/:draft_id", patchSpy),
+      http.post("/api/v1/drafts/:draft_id/blueprint/local-visuals", localSpy),
+    );
+    renderPage();
+
+    await screen.findByDisplayValue("南瓜汤");
+    paintCell(0, 0);
+    fireEvent.click(screen.getByRole("button", { name: copy.applyLocalVisuals }));
+
+    await waitFor(() => expect(localSpy).toHaveBeenCalled());
+    expect(patchSpy).not.toHaveBeenCalled();
+    const request = localSpy.mock.calls[0]?.[0]?.request as Request;
+    expect(((await request.clone().json()) as { expectedRevision: number }).expectedRevision).toBe(4);
+  });
+
+  it("shows hard gameplay errors inline and blocks local preview and accept", async () => {
+    const localSpy = vi.fn(() => HttpResponse.json(blueprintDraft()));
+    server.use(
+      http.get("/api/v1/drafts/:draft_id", () =>
+        HttpResponse.json(
+          blueprintDraft({
+            status: "REVIEWABLE",
+            visuals: { previewAssetId: "preview-1", icon16AssetId: "icon-1" },
+            gameplay: {
+              ...blueprintDraft().gameplay,
+              sellPrice: 0,
+              buff: {
+                id: "too_fast",
+                durationMinutes: 125,
+                isDebuff: false,
+                attributes: { speed: 11 },
+              },
+            },
+          }),
+        ),
+      ),
+      http.post("/api/v1/drafts/:draft_id/blueprint/local-visuals", localSpy),
+    );
+    renderPage();
+
+    expect(await screen.findByText(copy.sellPriceOutOfBounds)).toBeVisible();
+    expect(screen.getByText(copy.hardValidationBlocking)).toBeVisible();
+    expect(screen.getByText(copy.buffDurationInvalid)).toBeVisible();
+    expect(screen.getByText("速度需在 0–10 之间。")).toBeVisible();
+    expect(screen.getByLabelText(copy.sellPriceLabel)).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByRole("button", { name: copy.archiveDish })).toBeDisabled();
+    paintCell(1, 1);
+    expect(screen.getByRole("button", { name: copy.applyLocalVisuals })).toBeDisabled();
+
+    fireEvent.change(screen.getByLabelText(copy.sellPriceLabel), { target: { value: "120" } });
+    fireEvent.change(screen.getByLabelText(copy.buffDurationLabel), { target: { value: "120" } });
+    fireEvent.change(screen.getByLabelText(copy.buffAttributeLabels.speed), {
+      target: { value: "2" },
+    });
+    await waitFor(() =>
+      expect(screen.queryByText(copy.hardValidationBlocking)).not.toBeInTheDocument(),
+    );
+    expect(screen.getByRole("button", { name: copy.applyLocalVisuals })).toBeEnabled();
+    expect(localSpy).not.toHaveBeenCalled();
+  });
+
+  it("adds and removes a buff in the PATCH body", async () => {
+    const patchSpy = vi.fn((info: { request: Request }) => {
+      void info;
+      return HttpResponse.json(blueprintDraft({ revision: 2 }));
+    });
+    server.use(
+      http.get("/api/v1/drafts/:draft_id", () => HttpResponse.json(blueprintDraft())),
+      http.patch("/api/v1/drafts/:draft_id", patchSpy),
+    );
+    renderPage();
+
+    await screen.findByDisplayValue("南瓜汤");
+    fireEvent.click(screen.getByRole("button", { name: copy.addBuff }));
+    fireEvent.change(screen.getByLabelText(copy.buffAttributeLabels.maxStamina), {
+      target: { value: "200" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: copy.saveDraft }));
+
+    await waitFor(() => expect(patchSpy).toHaveBeenCalled());
+    const request = patchSpy.mock.calls[0]?.[0]?.request as Request;
+    const body = (await request.clone().json()) as {
+      gameplay: { buff: { durationMinutes: number; attributes: Record<string, number> } };
+    };
+    expect(body.gameplay.buff.durationMinutes).toBe(120);
+    expect(body.gameplay.buff.attributes.maxStamina).toBe(200);
+    expect(body.gameplay.buff.attributes.speed).toBe(1);
+  });
+
+  it("caps blueprint ingredients at five kinds", async () => {
+    const five = ["24", "188", "190", "192", "248"].map((itemId) => ({
+      itemId,
+      displayName: `Item ${itemId}`,
+      quantity: 1,
+      mappingReason: "catalog selection",
+      catalogVersion: "stardew-1.6.15-v1",
+    }));
+    server.use(
+      http.get("/api/v1/drafts/:draft_id", () =>
+        HttpResponse.json(
+          blueprintDraft({ gameplay: { ...blueprintDraft().gameplay, ingredients: five } }),
+        ),
+      ),
+    );
+    renderPage();
+
+    await screen.findByDisplayValue("南瓜汤");
+    expect(screen.getByRole("button", { name: copy.pickIngredient })).toBeDisabled();
+    expect(screen.getByText(copy.ingredientLimitReached)).toBeVisible();
+  });
+
+  it("explains a backend gameplay rejection next to the local preview button", async () => {
+    server.use(
+      http.get("/api/v1/drafts/:draft_id", () => HttpResponse.json(blueprintDraft())),
+      http.patch("/api/v1/drafts/:draft_id", () => HttpResponse.json(blueprintDraft({ revision: 2 }))),
+      http.post("/api/v1/drafts/:draft_id/blueprint/local-visuals", () =>
+        HttpResponse.json(
+          {
+            error: {
+              code: "PTS_BLUEPRINT_GAMEPLAY_INVALID",
+              message: "invalid",
+              details: { issueCodes: "PTS_VALIDATION_INGREDIENT_NOT_USABLE" },
+              retryable: false,
+            },
+          },
+          { status: 422 },
+        ),
+      ),
+    );
+    renderPage();
+
+    await screen.findByDisplayValue("南瓜汤");
+    paintCell(3, 3);
+    fireEvent.click(screen.getByRole("button", { name: copy.applyLocalVisuals }));
+
+    expect(await screen.findByText(copy.localVisualsGameplayInvalid)).toBeVisible();
   });
 });

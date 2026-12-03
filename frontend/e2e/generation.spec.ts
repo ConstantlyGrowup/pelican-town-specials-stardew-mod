@@ -155,6 +155,19 @@ async function installApiRoutes(page: Page, state: RouteState): Promise<void> {
       body: JSON.stringify({ status: "ok", app: "PelicanTownSpecials", apiVersion: "v1" }),
     });
   });
+  await page.route("/api/v1/pixel-studio/manifest", (route: Route) => {
+    void route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        schemaVersion: 1,
+        canvasSize: 16,
+        recommendedPalette: ["#3B2313"],
+        categories: [],
+        unlockedStickers: [],
+      }),
+    });
+  });
   await page.route("/api/v1/cookbook", (route: Route) => {
     void route.fulfill({
       status: 200,

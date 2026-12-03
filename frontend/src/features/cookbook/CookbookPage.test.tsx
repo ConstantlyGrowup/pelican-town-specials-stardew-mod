@@ -33,6 +33,7 @@ function renderInRouter(initialEntries: string[]) {
         <Routes>
           <Route path="/cookbook" element={<CookbookPage />} />
           <Route path="/cookbook/:dishId" element={<CookbookDetailPage />} />
+          <Route path="/drafts/:draftId" element={<div>opened draft</div>} />
         </Routes>
       </MemoryRouter>
     </QueryClientProvider>,
@@ -334,5 +335,38 @@ describe("cookbook", () => {
     expect(await screen.findByText(copy.cookbookTitle)).toBeVisible();
     expect(deleteSpy).toHaveBeenCalledTimes(1);
     expect(getSelectedDishIds().has("dish-1")).toBe(false);
+  });
+
+  it("copies a dish into a new blueprint draft without touching the dish", async () => {
+    const cloneSpy = vi.fn(() =>
+      HttpResponse.json({ draftId: "draft-clone", mode: "BLUEPRINT" }, { status: 201 }),
+    );
+    const deleteSpy = vi.fn(() => new HttpResponse(null, { status: 204 }));
+    server.use(
+      http.post("/api/v1/cookbook/:dish_id/clone-blueprint", cloneSpy),
+      http.delete("/api/v1/cookbook/:dish_id", deleteSpy),
+    );
+    renderInRouter(["/cookbook/dish-1"]);
+
+    expect(await screen.findByText(copy.cloneToBlueprintHint)).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: copy.cloneToBlueprint }));
+
+    expect(await screen.findByText("opened draft")).toBeVisible();
+    expect(cloneSpy).toHaveBeenCalledTimes(1);
+    expect(deleteSpy).not.toHaveBeenCalled();
+  });
+
+  it("stays on the dish and explains when copying fails", async () => {
+    server.use(
+      http.post("/api/v1/cookbook/:dish_id/clone-blueprint", () =>
+        HttpResponse.json({ error: { code: "PTS_COOKBOOK_NOT_FOUND" } }, { status: 404 }),
+      ),
+    );
+    renderInRouter(["/cookbook/dish-1"]);
+
+    fireEvent.click(await screen.findByRole("button", { name: copy.cloneToBlueprint }));
+
+    expect(await screen.findByText(copy.cloneToBlueprintFailed)).toBeVisible();
+    expect(screen.getByRole("heading", { level: 1, name: "春日面碗" })).toBeVisible();
   });
 });

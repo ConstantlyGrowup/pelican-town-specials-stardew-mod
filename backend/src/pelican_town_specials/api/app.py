@@ -29,6 +29,7 @@ from pelican_town_specials.api.routes import (
     generation,
     health,
     meta,
+    pixel_studio,
     session,
     settings,
 )
@@ -50,6 +51,10 @@ from pelican_town_specials.application.drafts import DraftService
 from pelican_town_specials.application.exports import ExportService
 from pelican_town_specials.application.generation import GenerationService
 from pelican_town_specials.application.meta import MetaService
+from pelican_town_specials.application.pixel_studio import (
+    PIXEL_STUDIO_DIR,
+    PixelStudioService,
+)
 from pelican_town_specials.application.settings import (
     ProviderSettingsService,
     SecretStore,
@@ -135,6 +140,7 @@ def create_app(
     telemetry_state_store: TelemetryStateStore | None = None,
     telemetry_service: TelemetryService | None = None,
     telemetry_clock: Callable[[], object] | None = None,
+    pixel_studio_service: PixelStudioService | None = None,
 ) -> FastAPI:
     app_config = config if config is not None else AppConfig()
     resolved_workspace = workspace_paths or WorkspacePaths.create(
@@ -390,6 +396,10 @@ def create_app(
     app.state.asset_service = resolved_asset_service
     app.state.draft_service = resolved_draft_service
     app.state.cookbook_service = resolved_cookbook_service
+    app.state.pixel_studio_service = pixel_studio_service or PixelStudioService(
+        library_dir=_resolve_repo_root() / PIXEL_STUDIO_DIR,
+        app_state_dir=resolved_workspace.app_state_dir,
+    )
     app.state.catalog_service = resolved_catalog_service
     app.state.meta_service = resolved_meta_service
     app.state.attempt_repository = resolved_attempt_repository
@@ -411,6 +421,7 @@ def create_app(
     app.include_router(meta.router, prefix="/api/v1")
     app.include_router(exports.router, prefix="/api/v1")
     app.include_router(diagnostics.router, prefix="/api/v1")
+    app.include_router(pixel_studio.router, prefix="/api/v1")
 
     @app.middleware("http")
     async def enforce_local_session(

@@ -306,6 +306,7 @@ type JourneyState = {
   generateCount: Record<string, number>;
   assetSeq: number;
   generationProgress?: Record<string, unknown>;
+  localVisualsCount?: number;
 };
 
 function nextAskGusDraft(current: Draft | undefined, count: number): Draft {
@@ -464,6 +465,14 @@ async function installApiRoutes(page: Page, state: JourneyState): Promise<void> 
     }
 
     if (method === "POST") {
+      if (action === "blueprint" && segments[6] === "local-visuals") {
+        // Tech Pack T3: 0-token local preview — no generation slot, no stream.
+        state.localVisualsCount = (state.localVisualsCount ?? 0) + 1;
+        const updated = nextBlueprintDraft(state.drafts[draftId]);
+        state.drafts[draftId] = updated;
+        void route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(updated) });
+        return;
+      }
       if (action === "generate") {
         const count = (state.generateCount[draftId] ?? 0) + 1;
         state.generateCount[draftId] = count;
@@ -519,6 +528,20 @@ async function installApiRoutes(page: Page, state: JourneyState): Promise<void> 
       }
     }
     void route.fulfill({ status: 404 });
+  });
+
+  await page.route("/api/v1/pixel-studio/manifest", (route: Route) => {
+    void route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        schemaVersion: 1,
+        canvasSize: 16,
+        recommendedPalette: ["#3B2313", "#56883B"],
+        categories: [],
+        unlockedStickers: [],
+      }),
+    });
   });
 
   await page.route("/api/v1/cookbook", (route: Route) => {
@@ -663,10 +686,14 @@ test.describe("full journey", () => {
     await expect(page.getByText("图片已就绪，可以创建草稿。")).toBeVisible();
     await page.getByRole("button", { name: "创建草稿" }).click();
     await expect(page).toHaveURL(/\/drafts\/blueprint/);
-    await expect(page.getByRole("heading", { name: "编辑料理蓝图" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "更新预览" })).toBeVisible();
-    await page.getByRole("button", { name: "更新预览" }).click();
+    await expect(page.getByRole("heading", { name: "鹈鹕镇料理制图台" })).toBeVisible();
+    await expect(page.getByRole("button", { name: /AI 辅助更新预览/ })).toBeVisible();
+    // 0-token path: draw on the 16x16 pixel canvas and compose the preview locally.
+    await page.locator('.pixel-cell[data-x="5"][data-y="6"]').click();
+    await page.getByRole("button", { name: /应用像素图标并生成本地预览/ }).click();
     await expect(page.getByRole("button", { name: "接受并加入收集品" })).toBeVisible();
+    expect(state.localVisualsCount).toBe(1);
+    expect(state.generateCount["blueprint"] ?? 0).toBe(0);
     await page.getByRole("button", { name: "接受并加入收集品" }).click();
     await expect(page).toHaveURL(/\/cookbook\/dish-2/);
 

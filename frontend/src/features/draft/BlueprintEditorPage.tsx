@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useForm, useFormState } from "react-hook-form";
 import { useNavigate, useParams } from "react-router-dom";
 import { apiClient, assetUrl, getCsrfToken } from "../../api/client";
@@ -9,11 +9,19 @@ import type { components } from "../../api/generated/schema";
 import { useCopy, useLocale } from "../../i18n/locale";
 import { metaDisplayLabel } from "../../i18n/metaLabels";
 import {
+  BUFF_ATTRIBUTE_KEYS,
+  BUFF_ATTRIBUTE_RANGES,
+  MAX_BLUEPRINT_INGREDIENTS,
   fromDraftView,
+  hardGameplayIssues,
+  newBuff,
   toPatchInput,
   type BlueprintFormValues,
   type BlueprintIngredientRow,
+  type BuffAttributeKey,
+  type HardIssue,
 } from "./blueprintForm";
+import { PixelIconStudio, type PixelIconSnapshot } from "./PixelIconStudio";
 import {
   CategoryPickerModal,
   IngredientPickerModal,
@@ -47,8 +55,16 @@ export function BlueprintEditorPage() {
     | "archiveFailed"
     | "discardDraftFailed"
     | "providerPreferenceFailed"
+    | "localVisualsFailed"
+    | "localVisualsGameplayInvalid"
+    | "localVisualsNeedIcon"
+    | "hardValidationBlocking"
     | null
   >(null);
+  const [iconBase64, setIconBase64] = useState<string | null>(null);
+  const onIconChange = useCallback((snapshot: PixelIconSnapshot) => {
+    setIconBase64(snapshot.pngBase64);
+  }, []);
   const [busy, setBusy] = useState(false);
   const [preferenceBusy, setPreferenceBusy] = useState(false);
   const [confirmingDiscard, setConfirmingDiscard] = useState(false);
@@ -116,6 +132,7 @@ export function BlueprintEditorPage() {
       edibility: 0,
       sellPrice: 0,
       isDrink: false,
+      buff: null,
     },
   });
   const { setError, clearErrors } = form;
@@ -134,7 +151,7 @@ export function BlueprintEditorPage() {
     item: IngredientCatalogItemView,
     catalogVersion: string,
   ) {
-    if (ingredients.length >= 8) {
+    if (ingredients.length >= MAX_BLUEPRINT_INGREDIENTS) {
       return;
     }
     if (ingredients.some((ingredient) => ingredient.itemId === item.itemId)) {
@@ -201,6 +218,53 @@ export function BlueprintEditorPage() {
     .map((tag) => tag.trim())
     .filter(Boolean);
 
+  const watchedValues = form.watch();
+  const buff = watchedValues.buff ?? null;
+  const hardIssues = hardGameplayIssues({ ...watchedValues, ingredients });
+  const hasHardIssues = hardIssues.length > 0;
+
+  function hardIssueMessage(issue: HardIssue): string {
+    switch (issue.kind) {
+      case "ingredientCount":
+        return copy.ingredientCountOutOfBounds;
+      case "sellPrice":
+        return copy.sellPriceOutOfBounds;
+      case "edibility":
+        return copy.edibilityOutOfBounds;
+      case "buffDuration":
+        return copy.buffDurationInvalid;
+      case "buffNeedsAttribute":
+        return copy.buffNeedsAttribute;
+      case "buffAttribute":
+        return copy.buffAttributeOutOfBounds
+          .replace("{name}", copy.buffAttributeLabels[issue.attribute])
+          .replace("{min}", String(issue.min))
+          .replace("{max}", String(issue.max));
+    }
+  }
+
+  function issuesOf(kind: HardIssue["kind"]): HardIssue[] {
+    return hardIssues.filter((issue) => issue.kind === kind);
+  }
+
+  function setBuffDuration(value: number) {
+    if (!buff) {
+      return;
+    }
+    form.setValue("buff", { ...buff, durationMinutes: value }, { shouldDirty: true });
+  }
+
+  function setBuffAttribute(attribute: BuffAttributeKey, value: number) {
+    if (!buff) {
+      return;
+    }
+    form.setValue(
+      "buff",
+      { ...buff, attributes: { ...buff.attributes, [attribute]: value } },
+      { shouldDirty: true },
+    );
+  }
+
   function validateBlueprint(values: BlueprintFormValues): boolean {
     clearErrors();
     let valid = true;
@@ -229,13 +293,13 @@ export function BlueprintEditorPage() {
     return valid;
   }
 
-  async function onSave() {
+  async function onSave(): Promise<DraftView | null> {
     if (!query.data) {
-      return;
+      return null;
     }
     const values = form.getValues();
     if (!validateBlueprint(values)) {
-      return;
+      return null;
     }
     const input = toPatchInput({ ...values, ingredients });
     setBusy(true);
@@ -256,11 +320,11 @@ export function BlueprintEditorPage() {
     setBusy(false);
     if (response.status === 409) {
       setConflict(true);
-      return;
+      return null;
     }
     if (error || !data) {
       setActionError("saveFailed");
-      return;
+      return null;
     }
     queryClient.setQueryData(["draft", draftId], data);
     form.reset(fromDraftView(data));
@@ -268,6 +332,55 @@ export function BlueprintEditorPage() {
     if (data.status === "STALE_PREVIEW") {
       setStale(true);
     }
+    return data;
+  }
+
+  async function onApplyLocalVisuals() {
+    if (!query.data) {
+      return;
+    }
+    if (!iconBase64) {
+      setActionError("localVisualsNeedIcon");
+      return;
+    }
+    if (hasHardIssues) {
+      setActionError("hardValidationBlocking");
+      return;
+    }
+    // FAILED drafts cannot be patched; their saved fields are used as-is.
+    const saved = query.data.status === "FAILED" ? query.data : await onSave();
+    if (!saved) {
+      return;
+    }
+    setBusy(true);
+    setActionError(null);
+    const { data, error, response } = await apiClient.POST(
+      "/api/v1/drafts/{draft_id}/blueprint/local-visuals",
+      {
+        params: { path: { draft_id: draftId ?? "" } },
+        body: {
+          expectedRevision: saved.revision,
+          icon16PngBase64: iconBase64,
+          language: locale,
+        },
+      },
+    );
+    setBusy(false);
+    if (response.status === 409) {
+      setConflict(true);
+      return;
+    }
+    if (error || !data) {
+      const code = (error as { error?: { code?: string } } | undefined)?.error?.code;
+      setActionError(
+        code === "PTS_BLUEPRINT_GAMEPLAY_INVALID" ? "localVisualsGameplayInvalid" : "localVisualsFailed",
+      );
+      return;
+    }
+    setStale(false);
+    queryClient.setQueryData(["draft", draftId], data);
+    form.reset(fromDraftView(data));
+    setIngredients(fromDraftView(data).ingredients);
   }
 
   async function onRefreshDraft() {
@@ -365,12 +478,17 @@ export function BlueprintEditorPage() {
     : copy.generatePreviewHint;
   const previewUrl = assetUrl(draft.visuals?.previewAssetId);
   const iconUrl = assetUrl(draft.visuals?.icon16AssetId);
+  const canApplyLocal =
+    draft.status !== "ARCHIVED" &&
+    draft.status !== "DISCARDED" &&
+    draft.status !== "GENERATING" &&
+    draft.status !== "REGENERATING";
 
   return (
     <main className="blueprint-page" data-theme="blueprint">
       <div className="page-header blueprint-page-header">
         <div>
-          <p className="eyebrow">{copy.eyebrowJojaWorkbench}</p>
+          <p className="eyebrow">{copy.eyebrowBlueprintStudio}</p>
           <h1>{copy.editingBlueprint}</h1>
         </div>
         <div className="blueprint-revision-badge">
@@ -450,6 +568,42 @@ export function BlueprintEditorPage() {
             <span className="status-icon" aria-hidden="true">ⓘ</span>
             <span>{copy.saveThenUpdateHint}</span>
           </div>
+          {canApplyLocal && (
+            <div className="card blueprint-visual-paths">
+              <p>{copy.localVisualsHint}</p>
+              <button
+                className="btn btn-primary btn-local-visuals"
+                type="button"
+                onClick={() => void onApplyLocalVisuals()}
+                disabled={busy || generation.phase === "streaming" || !iconBase64 || hasHardIssues}
+              >
+                {busy ? copy.applyingLocalVisuals : copy.applyLocalVisuals}
+              </button>
+              {!iconBase64 && <span className="hint">{copy.localVisualsNeedIcon}</span>}
+              {(actionError === "localVisualsFailed" ||
+                actionError === "localVisualsGameplayInvalid" ||
+                actionError === "hardValidationBlocking") && (
+                <div className="status-banner status-error" role="alert">
+                  {copy[actionError]}
+                </div>
+              )}
+              {canGenerate && (
+                <>
+                  <p className="hint">{generationHint}</p>
+                  <button
+                    className="btn btn-ai-assist"
+                    type="button"
+                    onClick={generation.begin}
+                    disabled={generation.phase === "streaming" || busy}
+                  >
+                    {generation.phase === "streaming"
+                      ? generationStreamingLabel
+                      : generationLabel}
+                  </button>
+                </>
+              )}
+            </div>
+          )}
           <GenerationTimingBadge timing={generation.timing} />
           <TrialUsageBadge fact={generation.trialUsage} />
         </aside>
@@ -476,21 +630,17 @@ export function BlueprintEditorPage() {
       {generation.phase === "cancelled" && (
         <p className="status-banner status-warning">{copy.generationCancelled}</p>
       )}
-      {canGenerate && (
-        <div className="card">
-          <p>{generationHint}</p>
-          <button
-            className="btn btn-primary"
-            type="button"
-            onClick={generation.begin}
-            disabled={generation.phase === "streaming" || busy}
-          >
-            {generation.phase === "streaming"
-              ? generationStreamingLabel
-              : generationLabel}
-          </button>
+      {hasHardIssues && (
+        <div className="status-banner status-error" role="alert">
+          {copy.hardValidationBlocking}
         </div>
       )}
+      <PixelIconStudio
+        initialIconUrl={iconUrl ?? null}
+        resetKey={draft.draftId}
+        disabled={busy || generation.phase === "streaming" || !canApplyLocal}
+        onChange={onIconChange}
+      />
 
       <form
         onSubmit={(event) => {
@@ -612,9 +762,18 @@ export function BlueprintEditorPage() {
             className="btn"
             type="button"
             onClick={() => setIngredientPickerOpen(true)}
+            disabled={ingredients.length >= MAX_BLUEPRINT_INGREDIENTS}
           >
             {copy.pickIngredient}
           </button>
+          {ingredients.length >= MAX_BLUEPRINT_INGREDIENTS && (
+            <span className="hint">{copy.ingredientLimitReached}</span>
+          )}
+          {issuesOf("ingredientCount").map((issue) => (
+            <span className="error" role="alert" key={issue.kind}>
+              {hardIssueMessage(issue)}
+            </span>
+          ))}
         </div>
         <ul>
           {ingredients.map((ingredient) => (
@@ -643,19 +802,131 @@ export function BlueprintEditorPage() {
 
         <div className="field">
           <label htmlFor="edibility">{copy.edibilityLabel}</label>
-          <input id="edibility" type="number" {...form.register("edibility", { valueAsNumber: true })} />
+          <input
+            id="edibility"
+            type="number"
+            min={0}
+            max={500}
+            aria-invalid={issuesOf("edibility").length > 0}
+            {...form.register("edibility", { valueAsNumber: true })}
+          />
+          {issuesOf("edibility").map((issue) => (
+            <span className="error" role="alert" key={issue.kind}>
+              {hardIssueMessage(issue)}
+            </span>
+          ))}
         </div>
         <div className="field">
           <label htmlFor="sellPrice">{copy.sellPriceLabel}</label>
-          <input id="sellPrice" type="number" {...form.register("sellPrice", { valueAsNumber: true })} />
+          <input
+            id="sellPrice"
+            type="number"
+            min={1}
+            max={50000}
+            aria-invalid={issuesOf("sellPrice").length > 0}
+            {...form.register("sellPrice", { valueAsNumber: true })}
+          />
+          {issuesOf("sellPrice").map((issue) => (
+            <span className="error" role="alert" key={issue.kind}>
+              {hardIssueMessage(issue)}
+            </span>
+          ))}
         </div>
         <div className="field">
           <label htmlFor="isDrink">{copy.isDrinkLabel}</label>
           <input id="isDrink" type="checkbox" {...form.register("isDrink")} />
         </div>
 
-        {actionError && <div className="status-banner status-error">{copy[actionError]}</div>}
-        <button className="btn btn-primary" type="submit" disabled={busy}>
+        <fieldset className="blueprint-buff">
+          <legend>{copy.buffSectionTitle}</legend>
+          {buff ? (
+            <>
+              <div className="field">
+                <label htmlFor="buffDuration">{copy.buffDurationLabel}</label>
+                <input
+                  id="buffDuration"
+                  type="number"
+                  min={10}
+                  max={1440}
+                  step={10}
+                  value={Number.isNaN(buff.durationMinutes) ? "" : buff.durationMinutes}
+                  aria-invalid={issuesOf("buffDuration").length > 0}
+                  onChange={(event) => setBuffDuration(event.target.valueAsNumber)}
+                />
+                {issuesOf("buffDuration").map((issue) => (
+                  <span className="error" role="alert" key={issue.kind}>
+                    {hardIssueMessage(issue)}
+                  </span>
+                ))}
+              </div>
+              <div className="blueprint-buff-grid">
+                {BUFF_ATTRIBUTE_KEYS.map((attribute) => {
+                  const attributeIssues = hardIssues.filter(
+                    (issue) => issue.kind === "buffAttribute" && issue.attribute === attribute,
+                  );
+                  const value = buff.attributes[attribute] ?? 0;
+                  return (
+                    <div className="field" key={attribute}>
+                      <label htmlFor={`buff-${attribute}`}>
+                        {copy.buffAttributeLabels[attribute]}
+                      </label>
+                      <input
+                        id={`buff-${attribute}`}
+                        type="number"
+                        min={BUFF_ATTRIBUTE_RANGES[attribute].min}
+                        max={BUFF_ATTRIBUTE_RANGES[attribute].max}
+                        value={Number.isNaN(value) ? "" : value}
+                        aria-invalid={attributeIssues.length > 0}
+                        onChange={(event) =>
+                          setBuffAttribute(
+                            attribute,
+                            Number.isNaN(event.target.valueAsNumber) ? 0 : event.target.valueAsNumber,
+                          )
+                        }
+                      />
+                      {attributeIssues.map((issue) => (
+                        <span className="error" role="alert" key={attribute}>
+                          {hardIssueMessage(issue)}
+                        </span>
+                      ))}
+                    </div>
+                  );
+                })}
+              </div>
+              {issuesOf("buffNeedsAttribute").map((issue) => (
+                <span className="error" role="alert" key={issue.kind}>
+                  {hardIssueMessage(issue)}
+                </span>
+              ))}
+              <button
+                className="btn"
+                type="button"
+                onClick={() => form.setValue("buff", null, { shouldDirty: true })}
+              >
+                {copy.removeBuff}
+              </button>
+            </>
+          ) : (
+            <>
+              <p className="hint">{copy.noBuff}</p>
+              <button
+                className="btn"
+                type="button"
+                onClick={() => form.setValue("buff", newBuff(), { shouldDirty: true })}
+              >
+                {copy.addBuff}
+              </button>
+            </>
+          )}
+        </fieldset>
+
+        {actionError &&
+          actionError !== "localVisualsFailed" &&
+          actionError !== "localVisualsGameplayInvalid" &&
+          actionError !== "hardValidationBlocking" && (
+            <div className="status-banner status-error">{copy[actionError]}</div>
+          )}
+        <button className="btn" type="submit" disabled={busy}>
           {busy ? copy.saving : copy.saveDraft}
         </button>
       </form>
@@ -668,7 +939,7 @@ export function BlueprintEditorPage() {
             className="btn btn-primary"
             type="button"
             onClick={onArchive}
-            disabled={busy || generation.phase === "streaming"}
+            disabled={busy || generation.phase === "streaming" || hasHardIssues}
           >
             {copy.archiveDish}
           </button>

@@ -20,7 +20,8 @@ export function CookbookDetailPage() {
   const [deleting, setDeleting] = useState(false);
   // The transient delete error stores a catalog key so a live message
   // re-localizes when the user switches the UI language (M7-T25-I18N-001).
-  const [error, setError] = useState<"deleteFailed" | null>(null);
+  const [error, setError] = useState<"deleteFailed" | "cloneToBlueprintFailed" | null>(null);
+  const [cloning, setCloning] = useState(false);
 
   const query = useQuery({
     queryKey: ["cookbook", dishId],
@@ -54,6 +55,26 @@ export function CookbookDetailPage() {
     clearSelectionFor(dishId);
     await queryClient.invalidateQueries({ queryKey: ["cookbook"] });
     navigate("/cookbook");
+  }
+
+  async function onCloneToBlueprint() {
+    if (!dishId) {
+      return;
+    }
+    setCloning(true);
+    setError(null);
+    const { data, error: cloneError } = await apiClient.POST(
+      "/api/v1/cookbook/{dish_id}/clone-blueprint",
+      { params: { path: { dish_id: dishId } } },
+    );
+    setCloning(false);
+    if (cloneError || !data) {
+      setError("cloneToBlueprintFailed");
+      return;
+    }
+    queryClient.setQueryData(["draft", data.draftId], data);
+    await queryClient.invalidateQueries({ queryKey: ["drafts"] });
+    navigate(`/drafts/${data.draftId}`);
   }
 
   if (query.isLoading) {
@@ -193,6 +214,15 @@ export function CookbookDetailPage() {
       {error && <div className="status-banner status-error">{copy[error]}</div>}
       {!confirming && (
         <div className="detail-footer">
+          <span className="hint detail-footer-hint">{copy.cloneToBlueprintHint}</span>
+          <button
+            className="btn btn-primary"
+            type="button"
+            onClick={() => void onCloneToBlueprint()}
+            disabled={cloning || deleting}
+          >
+            {cloning ? copy.cloningToBlueprint : copy.cloneToBlueprint}
+          </button>
           <button className="btn btn-danger" type="button" onClick={() => setConfirming(true)}>
             {copy.deleteDish}
           </button>
