@@ -228,6 +228,21 @@ export async function installTask21Routes(page: Page): Promise<void> {
       body: JSON.stringify(task21Draft("BLUEPRINT", "STALE_PREVIEW")),
     }),
   );
+  await page.route("**/api/v1/fishing/stats", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        schemaVersion: 1,
+        totalFishCaught: 0,
+        totalGoldEarned: 0,
+        bestCatchGold: 0,
+        bestCatchSpeciesId: null,
+        caughtSpeciesIds: [],
+        unlockedStickerIds: [],
+      }),
+    }),
+  );
   await page.route("**/api/v1/pixel-studio/manifest", (route) =>
     route.fulfill({
       status: 200,

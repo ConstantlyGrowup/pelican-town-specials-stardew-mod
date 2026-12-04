@@ -42,18 +42,22 @@ const manifest = {
   ],
   unlockedStickers: [
     {
-      id: "fish-pufferfish",
-      labelZh: "鼓鼓河豚",
-      labelEn: "Pufferfish",
-      spriteUrl: "/api/v1/pixel-studio/sprites/stickers/fish-pufferfish",
+      id: "reward-golden-star",
+      labelZh: "垂钓金星奖章",
+      labelEn: "Angler's Gold Star",
+      spriteUrl: "/api/v1/pixel-studio/sprites/stickers/reward-golden-star",
       unlocked: true,
+      unlockHintZh: "首次钓到鼓鼓河豚解锁",
+      unlockHintEn: "Catch your first Pufferfish",
     },
     {
-      id: "fish-legend",
-      labelZh: "鹈鹕镇传说鱼王",
-      labelEn: "The Legend",
-      spriteUrl: "/api/v1/pixel-studio/sprites/stickers/fish-legend",
+      id: "reward-legend-crown",
+      labelZh: "传说主厨金冠",
+      labelEn: "Legend Chef Crown",
+      spriteUrl: "/api/v1/pixel-studio/sprites/stickers/reward-legend-crown",
       unlocked: false,
+      unlockHintZh: "首次钓到鹈鹕镇传说鱼王解锁",
+      unlockHintEn: "Catch The Legend",
     },
   ],
 };
@@ -186,16 +190,35 @@ describe("PixelIconStudio", () => {
     expect(cell(5, 5)).toHaveAttribute("data-color", "");
   });
 
-  it("offers unlocked fishing stickers and keeps locked ones disabled", async () => {
-    decoder.decodeSprite.mockResolvedValue(pixelAt(8, 8, [244, 196, 78, 255]));
+  it("offers unlocked reward stickers as a topping and explains locked ones", async () => {
+    decoder.decodeSprite.mockImplementation(async (url: string) =>
+      url.includes("reward-golden-star")
+        ? pixelAt(12, 2, [244, 200, 82, 255])
+        : pixelAt(8, 8, [86, 136, 59, 255]),
+    );
     renderStudio();
 
     fireEvent.click(await screen.findByRole("tab", { name: copy.pixelTabStickers }));
 
-    const locked = screen.getByRole("button", { name: `鹈鹕镇传说鱼王 (${copy.pixelStickerLocked})` });
+    const locked = screen.getByRole("button", { name: "传说主厨金冠（未解锁：首次钓到鹈鹕镇传说鱼王解锁）" });
     expect(locked).toBeDisabled();
-    fireEvent.click(screen.getByRole("button", { name: "鼓鼓河豚" }));
-    await waitFor(() => expect(cell(8, 8)).toHaveAttribute("data-color", "#F4C44E"));
+    expect(locked).toHaveAttribute("title", "传说主厨金冠（未解锁：首次钓到鹈鹕镇传说鱼王解锁）");
+    fireEvent.click(screen.getByRole("button", { name: "垂钓金星奖章" }));
+    await waitFor(() => expect(cell(12, 2)).toHaveAttribute("data-color", "#F4C852"));
+    expect(screen.getByRole("tab", { name: copy.pixelTabStickers })).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("explains how to earn reward stickers while none are available", async () => {
+    server.use(
+      http.get("/api/v1/pixel-studio/manifest", () =>
+        HttpResponse.json({ ...manifest, unlockedStickers: [] }),
+      ),
+    );
+    renderStudio();
+
+    fireEvent.click(await screen.findByRole("tab", { name: copy.pixelTabStickers }));
+
+    expect(await screen.findByText(copy.pixelStickersEmpty)).toBeInTheDocument();
   });
 
   it("loads an existing icon as the starting picture", async () => {

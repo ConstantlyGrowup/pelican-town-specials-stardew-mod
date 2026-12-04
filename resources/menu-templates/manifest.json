@@ -1,0 +1,96 @@
+{
+  "schemaVersion": 1,
+  "canvasWidth": 1200,
+  "canvasHeight": 1600,
+  "defaultTemplateId": "tavern-oak",
+  "templates": [
+    {
+      "templateId": "tavern-oak",
+      "labelZh": "酒馆暖木单",
+      "labelEn": "Tavern Oak",
+      "paperPath": "tavern-oak/paper.png",
+      "thumbPath": "tavern-oak/thumb.png",
+      "primaryTextColor": "#2E1D12",
+      "secondaryTextColor": "#563826",
+      "cardBackgroundColor": "#FFFDF7",
+      "headerSafeRect": {
+        "x": 256,
+        "y": 56,
+        "width": 688,
+        "height": 76
+      },
+      "bodySafeRect": {
+        "x": 80,
+        "y": 200,
+        "width": 1040,
+        "height": 1300
+      }
+    },
+    {
+      "templateId": "star9ucks-chalk",
+      "labelZh": "星九克绿框黑板",
+      "labelEn": "Star9ucks Chalkboard",
+      "paperPath": "star9ucks-chalk/paper.png",
+      "thumbPath": "star9ucks-chalk/thumb.png",
+      "primaryTextColor": "#FAF4E6",
+      "secondaryTextColor": "#D7DECC",
+      "cardBackgroundColor": "#354037",
+      "headerSafeRect": {
+        "x": 300,
+        "y": 52,
+        "width": 672,
+        "height": 104
+      },
+      "bodySafeRect": {
+        "x": 80,
+        "y": 200,
+        "width": 1040,
+        "height": 1300
+      }
+    },
+    {
+      "templateId": "kutea-scroll",
+      "labelZh": "苦茶竹简茶卷",
+      "labelEn": "KuTea Bamboo Scroll",
+      "paperPath": "kutea-scroll/paper.png",
+      "thumbPath": "kutea-scroll/thumb.png",
+      "primaryTextColor": "#2C221A",
+      "secondaryTextColor": "#614B36",
+      "cardBackgroundColor": "#FFFBEF",
+      "headerSafeRect": {
+        "x": 228,
+        "y": 64,
+        "width": 720,
+        "height": 92
+      },
+      "bodySafeRect": {
+        "x": 80,
+        "y": 200,
+        "width": 1040,
+        "height": 1300
+      }
+    },
+    {
+      "templateId": "pelican-picnic",
+      "labelZh": "春日野餐手账",
+      "labelEn": "Pelican Spring Picnic",
+      "paperPath": "pelican-picnic/paper.png",
+      "thumbPath": "pelican-picnic/thumb.png",
+      "primaryTextColor": "#3A2618",
+      "secondaryTextColor": "#674B36",
+      "cardBackgroundColor": "#FBF7EC",
+      "headerSafeRect": {
+        "x": 260,
+        "y": 104,
+        "width": 680,
+        "height": 72
+      },
+      "bodySafeRect": {
+        "x": 80,
+        "y": 200,
+        "width": 1040,
+        "height": 1300
+      }
+    }
+  ]
+}

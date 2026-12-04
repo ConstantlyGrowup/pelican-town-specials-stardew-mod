@@ -1531,6 +1531,62 @@
           }
         }
       }
+    },
+    "/api/v1/fishing/stats": {
+      "get": {
+        "summary": "Get Fishing Stats",
+        "operationId": "get_fishing_stats_api_v1_fishing_stats_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FishingStatsView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/fishing/catches": {
+      "post": {
+        "summary": "Record Fishing Catch",
+        "operationId": "record_fishing_catch_api_v1_fishing_catches_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FishCatchRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FishCatchResultView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -2985,6 +3041,143 @@
         ],
         "title": "FieldAuthority"
       },
+      "FishCatchRequest": {
+        "properties": {
+          "speciesId": {
+            "type": "string",
+            "enum": [
+              "sunfish",
+              "carp",
+              "sardine",
+              "rainbow-trout",
+              "largemouth-bass",
+              "pufferfish",
+              "lava-eel",
+              "legend"
+            ],
+            "title": "Speciesid"
+          },
+          "goldEarned": {
+            "type": "integer",
+            "maximum": 10000.0,
+            "minimum": 1.0,
+            "title": "Goldearned"
+          },
+          "perfect": {
+            "type": "boolean",
+            "title": "Perfect"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "speciesId",
+          "goldEarned",
+          "perfect"
+        ],
+        "title": "FishCatchRequest"
+      },
+      "FishCatchResultView": {
+        "properties": {
+          "stats": {
+            "$ref": "#/components/schemas/FishingStatsView"
+          },
+          "newlyUnlockedStickerIds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Newlyunlockedstickerids"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "stats",
+          "newlyUnlockedStickerIds"
+        ],
+        "title": "FishCatchResultView"
+      },
+      "FishingStatsView": {
+        "properties": {
+          "schemaVersion": {
+            "type": "integer",
+            "title": "Schemaversion"
+          },
+          "totalFishCaught": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Totalfishcaught"
+          },
+          "totalGoldEarned": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Totalgoldearned"
+          },
+          "bestCatchGold": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Bestcatchgold"
+          },
+          "bestCatchSpeciesId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "sunfish",
+                  "carp",
+                  "sardine",
+                  "rainbow-trout",
+                  "largemouth-bass",
+                  "pufferfish",
+                  "lava-eel",
+                  "legend"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bestcatchspeciesid"
+          },
+          "caughtSpeciesIds": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "sunfish",
+                "carp",
+                "sardine",
+                "rainbow-trout",
+                "largemouth-bass",
+                "pufferfish",
+                "lava-eel",
+                "legend"
+              ]
+            },
+            "type": "array",
+            "title": "Caughtspeciesids"
+          },
+          "unlockedStickerIds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Unlockedstickerids"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "schemaVersion",
+          "totalFishCaught",
+          "totalGoldEarned",
+          "bestCatchGold",
+          "bestCatchSpeciesId",
+          "caughtSpeciesIds",
+          "unlockedStickerIds"
+        ],
+        "title": "FishingStatsView"
+      },
       "GameIngredient": {
         "properties": {
           "itemId": {
@@ -3572,6 +3765,14 @@
           "unlocked": {
             "type": "boolean",
             "title": "Unlocked"
+          },
+          "unlockHintZh": {
+            "type": "string",
+            "title": "Unlockhintzh"
+          },
+          "unlockHintEn": {
+            "type": "string",
+            "title": "Unlockhinten"
           }
         },
         "additionalProperties": false,
@@ -3581,7 +3782,9 @@
           "labelZh",
           "labelEn",
           "spriteUrl",
-          "unlocked"
+          "unlocked",
+          "unlockHintZh",
+          "unlockHintEn"
         ],
         "title": "PixelStickerView"
       },

@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "assets": {
+    "seed-pack/star9ucks_hazelnut_latte/cover.png": "ai-generated",
+    "seed-pack/star9ucks_hazelnut_latte/icon-16.png": "ai-generated",
+    "seed-pack/star9ucks_hazelnut_latte/preview.png": "ai-generated",
+    "seed-pack/star9ucks_matcha_frappe/cover.png": "ai-generated",
+    "seed-pack/star9ucks_matcha_frappe/icon-16.png": "ai-generated",
+    "seed-pack/star9ucks_matcha_frappe/preview.png": "ai-generated",
+    "seed-pack/star9ucks_maple_croissant/cover.png": "ai-generated",
+    "seed-pack/star9ucks_maple_croissant/icon-16.png": "ai-generated",
+    "seed-pack/star9ucks_maple_croissant/preview.png": "ai-generated",
+    "seed-pack/kutea_cheese_grape/cover.png": "ai-generated",
+    "seed-pack/kutea_cheese_grape/icon-16.png": "ai-generated",
+    "seed-pack/kutea_peach_oolong/cover.png": "ai-generated",
+    "seed-pack/kutea_peach_oolong/icon-16.png": "ai-generated",
+    "seed-pack/kutea_strawberry_tart/cover.png": "ai-generated",
+    "seed-pack/kutea_strawberry_tart/icon-16.png": "ai-generated",
+    "precached-dishes/sample_blueberry_tiramisu/photo.png": "workspace-extracted",
+    "precached-dishes/sample_blueberry_tiramisu/icon-16.png": "workspace-extracted",
+    "precached-dishes/sample_blueberry_tiramisu/preview.png": "workspace-extracted",
+    "precached-dishes/sample_blue_hawaii/photo.png": "workspace-extracted",
+    "precached-dishes/sample_blue_hawaii/icon-16.png": "workspace-extracted",
+    "precached-dishes/sample_blue_hawaii/preview.png": "workspace-extracted",
+    "precached-dishes/sample_burrata_salad/photo.png": "workspace-extracted",
+    "precached-dishes/sample_burrata_salad/icon-16.png": "workspace-extracted",
+    "precached-dishes/sample_burrata_salad/preview.png": "workspace-extracted"
+  }
+}

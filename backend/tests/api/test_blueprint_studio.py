@@ -540,41 +540,25 @@ def test_pixel_studio_manifest_and_sprites(studio: Studio) -> None:
         "toppings",
     ]
     assert sum(len(category["items"]) for category in body["categories"]) == 38
-    assert {sticker["id"]: sticker["unlocked"] for sticker in body["unlockedStickers"]} == {
-        "fish-pufferfish": False,
-        "fish-lava-eel": False,
-        "fish-legend": False,
+    # Reward stickers (Art Pack A5) are listed only once their PNGs exist;
+    # the T3 rare-fish stickers are never exposed again (Tech Pack T3B).
+    reward_ids = {
+        "reward-golden-star",
+        "reward-pearl-glaze",
+        "reward-legend-crown",
+        "reward-iridium-sparkle",
     }
+    assert {sticker["id"] for sticker in body["unlockedStickers"]} <= reward_ids
+    assert not any(sticker["unlocked"] for sticker in body["unlockedStickers"])
     first = body["categories"][0]["items"][0]
     sprite = studio.client.get(first["spriteUrl"], headers=studio.headers)
     assert sprite.status_code == 200
     assert sprite.headers["content-type"] == "image/png"
     with Image.open(io.BytesIO(sprite.content)) as image:
         assert image.size == (16, 16)
-    sticker = studio.client.get(
-        body["unlockedStickers"][0]["spriteUrl"], headers=studio.headers
-    )
-    assert sticker.status_code == 200
-
-
-def test_pixel_studio_reads_unlocked_stickers_from_fishing_stats(studio: Studio) -> None:
-    (studio.workspace.app_state_dir / "fishing-stats.json").write_text(
-        json.dumps(
-            {
-                "schemaVersion": 1,
-                "unlockedStickerIds": ["fish-lava-eel", "fish-unknown", 7],
-            }
-        ),
-        encoding="utf-8",
-    )
-
-    body = studio.client.get("/api/v1/pixel-studio/manifest", headers=studio.headers).json()
-
-    assert {sticker["id"]: sticker["unlocked"] for sticker in body["unlockedStickers"]} == {
-        "fish-pufferfish": False,
-        "fish-lava-eel": True,
-        "fish-legend": False,
-    }
+    for listed in body["unlockedStickers"]:
+        sticker = studio.client.get(listed["spriteUrl"], headers=studio.headers)
+        assert sticker.status_code == 200
 
 
 def test_pixel_studio_ignores_corrupt_fishing_stats(studio: Studio) -> None:
@@ -595,6 +579,8 @@ def test_pixel_studio_ignores_corrupt_fishing_stats(studio: Studio) -> None:
         "/api/v1/pixel-studio/sprites/secrets/plate-ivory",
         "/api/v1/pixel-studio/sprites/vessels/..%2F..%2Fmanifest",
         "/api/v1/pixel-studio/sprites/stickers/fish-carp",
+        "/api/v1/pixel-studio/sprites/stickers/fish-pufferfish",
+        "/api/v1/pixel-studio/sprites/stickers/fish-legend",
     ],
 )
 def test_pixel_studio_sprite_lookup_is_whitelisted(studio: Studio, path: str) -> None:
