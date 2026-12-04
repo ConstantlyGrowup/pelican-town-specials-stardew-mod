@@ -2,7 +2,16 @@ import { inflateSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import {
   GRID_SIZE,
+  MAX_FILLINGS,
+  MAX_GARNISHES,
   MAX_HISTORY,
+  addInstance,
+  canAdd,
+  hitTestInstance,
+  instanceBounds,
+  moveInstance,
+  orderedItems,
+  removeInstance,
   applyDab,
   binarizeAlpha,
   commit,
@@ -19,6 +28,8 @@ import {
   startHistory,
   undo,
   type Pixels,
+  type SpriteInstance,
+  type SpriteKind,
   type StudioState,
 } from "./pixelGrid";
 
@@ -33,39 +44,125 @@ function rgbaAt(pixels: Pixels, x: number, y: number): number[] {
   return Array.from(pixels.subarray(i, i + 4));
 }
 
-describe("pixel grid compositing", () => {
-  it("stacks base, vessel, filling, topping and paint in order", () => {
-    const state: StudioState = {
-      ...emptyStudio(solid(1, 1, [10, 10, 10, 255])),
-      layers: {
-        vessel: { spriteUrl: "v", pixels: solid(1, 1, [20, 0, 0, 255]), offsetX: 0, offsetY: 0 },
-        filling: { spriteUrl: "f", pixels: solid(1, 1, [0, 30, 0, 255]), offsetX: 0, offsetY: 0 },
-        topping: { spriteUrl: null, pixels: null, offsetX: 0, offsetY: 0 },
-      },
-    };
+let nextId = 0;
+function part(kind: SpriteKind, pixels: Pixels, offsetX = 0, offsetY = 0): SpriteInstance {
+  nextId += 1;
+  return {
+    instanceId: `${kind}-${nextId}`,
+    kind,
+    spriteId: `${kind}-sprite-${nextId}`,
+    spriteUrl: `/sprites/${kind}/${nextId}`,
+    labelZh: kind,
+    labelEn: kind,
+    pixels,
+    offsetX,
+    offsetY,
+  };
+}
 
-    expect(rgbaAt(composite(state), 1, 1)).toEqual([0, 30, 0, 255]);
+describe("pixel grid compositing", () => {
+  it("stacks base, vessel, fillings, toppings, stickers and paint in order", () => {
+    let state: StudioState = emptyStudio(solid(1, 1, [10, 10, 10, 255]));
+    // Added out of order on purpose: drawing order follows the kind.
+    state = addInstance(state, part("sticker", solid(1, 1, [0, 0, 40, 255])));
+    state = addInstance(state, part("filling", solid(1, 1, [0, 30, 0, 255])));
+    state = addInstance(state, part("vessel", solid(1, 1, [20, 0, 0, 255])));
+
+    expect(orderedItems(state.items).map((item) => item.kind)).toEqual(["vessel", "filling", "sticker"]);
+    expect(rgbaAt(composite(state), 1, 1)).toEqual([0, 0, 40, 255]);
     const painted = { ...state, paint: applyDab(state.paint, [indexOf(1, 1)], "#0000FF") };
     expect(rgbaAt(composite(painted), 1, 1)).toEqual([0, 0, 255, 255]);
     const erased = { ...state, paint: applyDab(state.paint, [indexOf(1, 1)], "erase") };
     expect(rgbaAt(composite(erased), 1, 1)).toEqual([0, 0, 0, 0]);
   });
 
-  it("shifts a sticker layer by its 1px offsets and clips at the edge", () => {
-    const state = emptyStudio();
-    state.layers.topping = {
-      spriteUrl: "t",
-      pixels: solid(15, 0, [200, 100, 50, 255]),
-      offsetX: -2,
-      offsetY: 3,
-    };
-    const pixels = composite(state);
+  it("shifts a part by its offsets and clips at the edge", () => {
+    const topping = part("topping", solid(15, 0, [200, 100, 50, 255]), -2, 3);
+    let state = addInstance(emptyStudio(), topping);
 
-    expect(rgbaAt(pixels, 13, 3)).toEqual([200, 100, 50, 255]);
-    expect(rgbaAt(pixels, 15, 0)).toEqual([0, 0, 0, 0]);
+    expect(rgbaAt(composite(state), 13, 3)).toEqual([200, 100, 50, 255]);
+    expect(rgbaAt(composite(state), 15, 0)).toEqual([0, 0, 0, 0]);
 
-    state.layers.topping = { ...state.layers.topping, offsetX: 1 };
+    state = moveInstance(state, topping.instanceId, 1, 3);
     expect(hasVisiblePixel(composite(state))).toBe(false);
+  });
+});
+
+describe("part stack (T4B)", () => {
+  it("keeps several fillings and garnishes but only one vessel", () => {
+    let state = emptyStudio();
+    state = addInstance(state, part("vessel", solid(0, 0, [1, 1, 1, 255])));
+    const plate = part("vessel", solid(0, 0, [2, 2, 2, 255]));
+    state = addInstance(state, plate);
+    state = addInstance(state, part("filling", solid(1, 1, [3, 3, 3, 255])));
+    state = addInstance(state, part("filling", solid(2, 2, [4, 4, 4, 255])));
+    state = addInstance(state, part("topping", solid(3, 3, [5, 5, 5, 255])));
+    state = addInstance(state, part("sticker", solid(4, 4, [6, 6, 6, 255])));
+
+    expect(state.items.filter((item) => item.kind === "vessel").map((item) => item.instanceId)).toEqual([
+      plate.instanceId,
+    ]);
+    expect(state.items.filter((item) => item.kind === "filling")).toHaveLength(2);
+    // A topping and a reward sticker no longer push each other out.
+    expect(state.items.map((item) => item.kind)).toContain("topping");
+    expect(state.items.map((item) => item.kind)).toContain("sticker");
+    expect(state.selectedInstanceId).toBe(state.items[state.items.length - 1].instanceId);
+  });
+
+  it("caps fillings at 4 and toppings plus stickers at 6", () => {
+    let state = emptyStudio();
+    for (let index = 0; index < MAX_FILLINGS; index += 1) {
+      state = addInstance(state, part("filling", emptyPixels()));
+    }
+    expect(canAdd(state, "filling")).toBe(false);
+    expect(addInstance(state, part("filling", emptyPixels()))).toBe(state);
+
+    for (let index = 0; index < MAX_GARNISHES; index += 1) {
+      state = addInstance(state, part(index % 2 ? "sticker" : "topping", emptyPixels()));
+    }
+    expect(canAdd(state, "topping")).toBe(false);
+    expect(canAdd(state, "sticker")).toBe(false);
+    expect(canAdd(state, "vessel")).toBe(true);
+  });
+
+  it("hit-tests the topmost visible part and moves or removes it", () => {
+    const filling = part("filling", solid(5, 5, [9, 9, 9, 255]));
+    const sticker = part("sticker", solid(5, 5, [8, 8, 8, 255]));
+    let state = addInstance(addInstance(emptyStudio(), sticker), filling);
+
+    expect(hitTestInstance(state, 5, 5)).toBe(sticker.instanceId);
+    expect(hitTestInstance(state, 6, 6)).toBeNull();
+
+    state = moveInstance(state, sticker.instanceId, 2, -1);
+    expect(hitTestInstance(state, 7, 4)).toBe(sticker.instanceId);
+    expect(hitTestInstance(state, 5, 5)).toBe(filling.instanceId);
+    expect(instanceBounds(state.items.find((item) => item.instanceId === sticker.instanceId) as SpriteInstance)).toEqual({
+      x: 7,
+      y: 4,
+      width: 1,
+      height: 1,
+    });
+
+    state = { ...state, selectedInstanceId: sticker.instanceId };
+    state = removeInstance(state, sticker.instanceId);
+    expect(state.selectedInstanceId).toBeNull();
+    expect(hitTestInstance(state, 7, 4)).toBeNull();
+  });
+
+  it("undoes and redoes placing, moving and removing parts", () => {
+    const sticker = part("sticker", solid(2, 2, [8, 8, 8, 255]));
+    let history = startHistory(emptyStudio());
+    history = commit(history, addInstance(history.present, sticker));
+    history = commit(history, moveInstance(history.present, sticker.instanceId, 3, 0));
+    history = commit(history, removeInstance(history.present, sticker.instanceId));
+
+    expect(history.present.items).toHaveLength(0);
+    history = undo(history);
+    expect(history.present.items[0].offsetX).toBe(3);
+    history = undo(history);
+    expect(history.present.items[0].offsetX).toBe(0);
+    history = redo(history);
+    expect(history.present.items[0].offsetX).toBe(3);
   });
 
   it("mirrors brush dabs across the vertical centre line", () => {

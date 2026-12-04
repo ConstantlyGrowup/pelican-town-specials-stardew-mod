@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   availableModes,
   cardLayout,
+  classicRowLayout,
   effectiveMode,
   fitRect,
   freeformRect,
@@ -94,8 +95,10 @@ describe("display modes", () => {
   const two = { previewAssetId: null, originalImageAssetId: "o", icon16AssetId: "i" };
 
   it("never offers the attribute preview for a two-picture dish", () => {
-    expect(availableModes(three)).toEqual(["PREVIEW", "ORIGINAL", "PIXEL_ICON"]);
-    expect(availableModes(two)).toEqual(["ORIGINAL", "PIXEL_ICON"]);
+    expect(availableModes(three)).toEqual(["PREVIEW", "ORIGINAL", "PIXEL_ICON", "NONE"]);
+    expect(availableModes(two)).toEqual(["ORIGINAL", "PIXEL_ICON", "NONE"]);
+    expect(effectiveMode("NONE", three)).toBe("NONE");
+    expect(imageAssetId("NONE", three)).toBeNull();
     expect(effectiveMode("PREVIEW", two)).toBe("ORIGINAL");
     expect(imageAssetId(effectiveMode("PREVIEW", two), two)).toBe("o");
     expect(imageAssetId("PIXEL_ICON", three)).toBe("i");
@@ -112,5 +115,35 @@ describe("text wrapping", () => {
 
   it("keeps English words whole", () => {
     expect(wrapText("Pumpkin soup tonight", 80, measure, 3)).toEqual(["Pumpkin", "soup", "tonight"]);
+  });
+});
+
+describe("classic price list (T4B)", () => {
+  it("lists up to ten lines in one column and switches to two columns beyond that", () => {
+    const ten = layoutBlocks("CLASSIC_LIST", Array.from({ length: 10 }, () => ({})), body);
+    expect(new Set(ten.map((rect) => rect.x)).size).toBe(1);
+    expect(ten[1].y).toBeGreaterThan(ten[0].y);
+    ten.forEach(inside);
+
+    const fourteen = layoutBlocks("CLASSIC_LIST", Array.from({ length: 14 }, () => ({})), body);
+    expect(new Set(fourteen.map((rect) => rect.x)).size).toBe(2);
+    // Column by column, like a printed price list.
+    expect(fourteen[1].x).toBe(fourteen[0].x);
+    fourteen.forEach(inside);
+  });
+
+  it("puts the name left, the price right and dotted leaders between", () => {
+    const row = classicRowLayout({ x: 80, y: 200, width: 1040, height: 150 });
+    expect(row.title.x).toBeLessThan(row.leader.x);
+    expect(row.leader.x + row.leader.width).toBeLessThanOrEqual(row.price.x);
+    expect(row.price.x + row.price.width).toBeLessThanOrEqual(80 + 1040);
+  });
+
+  it("gives a text-only card the whole width", () => {
+    const card = { x: 0, y: 0, width: 500, height: 300 };
+    const layout = cardLayout(card, false);
+    expect(layout.image.width).toBe(0);
+    expect(layout.title.x).toBe(18);
+    expect(layout.blurb.width).toBe(500 - 36);
   });
 });

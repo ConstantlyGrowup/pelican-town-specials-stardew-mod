@@ -2781,6 +2781,17 @@
             "title": "Origin",
             "default": "LOCAL"
           },
+          "sellPrice": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sellprice"
+          },
           "internalName": {
             "type": "string",
             "maxLength": 48,
@@ -2890,6 +2901,17 @@
             ],
             "title": "Origin",
             "default": "LOCAL"
+          },
+          "sellPrice": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sellprice"
           }
         },
         "additionalProperties": false,
@@ -3027,7 +3049,7 @@
               "format": "uuid"
             },
             "type": "array",
-            "maxItems": 12,
+            "maxItems": 36,
             "title": "Dishids"
           }
         },
@@ -4296,6 +4318,10 @@
           "layoutPreset": {
             "$ref": "#/components/schemas/MenuLayoutPreset"
           },
+          "pageCount": {
+            "type": "integer",
+            "title": "Pagecount"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/MenuItemView"
@@ -4341,6 +4367,7 @@
           "subtitle",
           "templateId",
           "layoutPreset",
+          "pageCount",
           "items",
           "origin",
           "importedFromAuthor",
@@ -4444,7 +4471,8 @@
         "enum": [
           "PREVIEW",
           "ORIGINAL",
-          "PIXEL_ICON"
+          "PIXEL_ICON",
+          "NONE"
         ],
         "title": "MenuImageDisplayMode"
       },
@@ -4506,6 +4534,31 @@
               }
             ],
             "title": "Pricelabeloverride"
+          },
+          "pageIndex": {
+            "type": "integer",
+            "maximum": 5.0,
+            "minimum": 0.0,
+            "title": "Pageindex",
+            "default": 0
+          },
+          "sellPriceOverride": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 50000.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sellpriceoverride"
+          },
+          "hideBlurb": {
+            "type": "boolean",
+            "title": "Hideblurb",
+            "default": false
           },
           "x": {
             "anyOf": [
@@ -4619,6 +4672,25 @@
             "type": "integer",
             "title": "Orderindex"
           },
+          "pageIndex": {
+            "type": "integer",
+            "title": "Pageindex"
+          },
+          "sellPriceOverride": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sellpriceoverride"
+          },
+          "hideBlurb": {
+            "type": "boolean",
+            "title": "Hideblurb"
+          },
           "x": {
             "anyOf": [
               {
@@ -4675,6 +4747,17 @@
             "type": "string",
             "title": "Pricelabel"
           },
+          "effectiveSellPrice": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effectivesellprice"
+          },
           "dish": {
             "anyOf": [
               {
@@ -4696,6 +4779,9 @@
           "blurbOverride",
           "priceLabelOverride",
           "orderIndex",
+          "pageIndex",
+          "sellPriceOverride",
+          "hideBlurb",
           "x",
           "y",
           "w",
@@ -4703,6 +4789,7 @@
           "title",
           "blurb",
           "priceLabel",
+          "effectiveSellPrice",
           "dish"
         ],
         "title": "MenuItemView"
@@ -4713,7 +4800,8 @@
           "TWO_HERO",
           "FOUR_GRID",
           "SIX_COLUMNS",
-          "FREEFORM"
+          "FREEFORM",
+          "CLASSIC_LIST"
         ],
         "title": "MenuLayoutPreset"
       },
@@ -4800,6 +4888,10 @@
           "layoutPreset": {
             "$ref": "#/components/schemas/MenuLayoutPreset"
           },
+          "pageCount": {
+            "type": "integer",
+            "title": "Pagecount"
+          },
           "itemCount": {
             "type": "integer",
             "title": "Itemcount"
@@ -4835,6 +4927,7 @@
           "subtitle",
           "templateId",
           "layoutPreset",
+          "pageCount",
           "itemCount",
           "origin",
           "icon16AssetIds",
@@ -5954,12 +6047,19 @@
           "layoutPreset": {
             "$ref": "#/components/schemas/MenuLayoutPreset"
           },
+          "pageCount": {
+            "type": "integer",
+            "maximum": 6.0,
+            "minimum": 1.0,
+            "title": "Pagecount",
+            "default": 1
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/MenuItemInput"
             },
             "type": "array",
-            "maxItems": 12,
+            "maxItems": 36,
             "title": "Items"
           }
         },

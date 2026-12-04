@@ -19,7 +19,11 @@ from PIL import Image
 from pelican_town_specials.api.app import create_app
 from pelican_town_specials.api.security import SecurityConfig, SecurityState
 from pelican_town_specials.application.trial import TrialAccessService
-from pelican_town_specials.domain.archive import ArchivedDish, ArchiveSource
+from pelican_town_specials.domain.archive import (
+    ArchivedDish,
+    ArchiveSource,
+    compute_content_hash,
+)
 from pelican_town_specials.domain.assets import AssetKind, MediaType
 from pelican_town_specials.domain.common import Language, utc_now
 from pelican_town_specials.domain.dish import VisualSpec
@@ -112,7 +116,9 @@ def _put(shop: Shop, kind: AssetKind, size: tuple[int, int], color: tuple[int, i
     return ref.asset_id
 
 
-def _archive_dish(shop: Shop, *, name: str, with_preview: bool, seed: int) -> ArchivedDish:
+def _archive_dish(
+    shop: Shop, *, name: str, with_preview: bool, seed: int, valid_hash: bool = False
+) -> ArchivedDish:
     draft = ask_gus_reviewable_fixture()
     assert draft.presentation is not None and draft.gameplay is not None and draft.visuals is not None
     original = _put(shop, AssetKind.ORIGINAL_IMAGE, (64, 48), (seed, 120, 80, 255))
@@ -136,7 +142,11 @@ def _archive_dish(shop: Shop, *, name: str, with_preview: bool, seed: int) -> Ar
         presentation=presentation,
         gameplay=draft.gameplay,
         visuals=visuals,
-        content_hash=hashlib.sha256(name.encode()).hexdigest(),
+        content_hash=(
+            compute_content_hash(presentation, draft.gameplay, visuals)
+            if valid_hash
+            else hashlib.sha256(name.encode()).hexdigest()
+        ),
         internal_provenance=draft.provenance,
         source_draft_id=uuid4(),
         source=ArchiveSource(original_image_asset_id=original, language=Language.ZH_CN),
@@ -438,3 +448,152 @@ def test_menu_slug_maps_to_a_valid_pack_slug() -> None:
     assert menu_slug_to_pack_slug("spring-menu") == "SpringMenu"
     assert menu_slug_to_pack_slug("2026-picnic") == "Menu2026Picnic"
     assert menu_slug_to_pack_slug("ab") == "AbMenu"
+
+
+# --- Tech Pack T4B ---------------------------------------------------------------
+
+
+def _mod_files(shop: Shop, export: dict[str, Any]) -> dict[str, Any]:
+    download = shop.client.get(f"/api/v1/exports/{export['exportId']}/download", headers=shop.headers)
+    assert download.status_code == 200
+    with zipfile.ZipFile(io.BytesIO(download.content)) as mod:
+        return {
+            name.split("/", 1)[-1]: json.loads(mod.read(name))
+            for name in mod.namelist()
+            if name.endswith(".json")
+        }
+
+
+def test_menu_edits_go_into_the_mod_without_touching_the_cookbook(shop: Shop) -> None:
+    latte = _archive_dish(shop, name="星九克榛果拿铁", with_preview=True, seed=31, valid_hash=True)
+    tea = _archive_dish(shop, name="苦茶桃桃乌龙", with_preview=False, seed=32, valid_hash=True)
+    menu = shop.post("/api/v1/menus", {"dishIds": [str(latte.dish_id), str(tea.dish_id)]})
+    blocks = menu["items"]
+    updated = shop.put(
+        f"/api/v1/menus/{menu['menuId']}",
+        {
+            "menuSlug": "autumn-menu",
+            "title": "秋日菜单",
+            "templateId": "tavern-oak",
+            "layoutPreset": "CLASSIC_LIST",
+            "items": [
+                {
+                    "blockId": blocks[0]["blockId"],
+                    "dishId": str(latte.dish_id),
+                    "displayMode": "NONE",
+                    "titleOverride": "秋日榛果拿铁",
+                    "blurbOverride": "加了一勺枫糖的热拿铁。",
+                    "sellPriceOverride": 888,
+                },
+                # A legacy numeric price label still counts as the price.
+                {"blockId": blocks[1]["blockId"], "dishId": str(tea.dish_id), "priceLabelOverride": "325G"},
+            ],
+        },
+    )
+    first, second = updated["items"]
+    assert (first["effectiveSellPrice"], first["priceLabel"], first["displayMode"]) == (888, "888G", "NONE")
+    assert (second["effectiveSellPrice"], second["priceLabel"]) == (325, "325G")
+
+    export = shop.post(
+        f"/api/v1/menus/{menu['menuId']}/export-mod", {}, **{"Idempotency-Key": "autumn"}
+    )
+    assert export["status"] == "SUCCEEDED", export
+    files = _mod_files(shop, export)
+    i18n = files["i18n/default.json"]
+    internal = latte.presentation.internal_name
+    assert i18n[f"item.{internal}.name"] == "秋日榛果拿铁"
+    assert i18n[f"item.{internal}.description"] == "加了一勺枫糖的热拿铁。"
+    assert i18n[f"item.{tea.presentation.internal_name}.name"] == "苦茶桃桃乌龙"
+    content = json.dumps(files["content.json"], ensure_ascii=False)
+    assert '"Price": 888' in content
+    assert '"Price": 325' in content
+    assert f'"Price": {latte.gameplay.sell_price}' not in content
+
+    # The cookbook keeps the original dish.
+    detail = shop.get(f"/api/v1/cookbook/{latte.dish_id}")
+    assert detail["displayName"] == "星九克榛果拿铁"
+    assert detail["gameplay"]["sellPrice"] == latte.gameplay.sell_price
+    assert shop.archives.get(latte.dish_id) == latte
+
+
+def _three_page_body(menu: dict[str, Any], dishes: list[ArchivedDish], **overrides: Any) -> dict[str, Any]:
+    return {
+        "menuSlug": "three-pages",
+        "title": "三页菜单",
+        "templateId": "pelican-picnic",
+        "layoutPreset": "CLASSIC_LIST",
+        "pageCount": 3,
+        "items": [
+            {"dishId": str(dishes[0].dish_id), "pageIndex": 0, "displayMode": "NONE", "hideBlurb": True},
+            {"dishId": str(dishes[1].dish_id), "pageIndex": 1, "sellPriceOverride": 99},
+            {"dishId": str(dishes[2].dish_id), "pageIndex": 2, "displayMode": "PIXEL_ICON"},
+        ],
+        **overrides,
+    }
+
+
+@pytest.mark.parametrize("page_count", [1, 2, 3])
+def test_multi_page_classic_menus_round_trip_through_ptsmenu(
+    shop: Shop, tmp_path: Path, page_count: int
+) -> None:
+    dishes = [
+        _archive_dish(shop, name=f"菜{index}", with_preview=index == 0, seed=40 + index)
+        for index in range(3)
+    ]
+    menu = shop.post("/api/v1/menus", {"dishIds": []})
+    body = _three_page_body(menu, dishes, pageCount=page_count)
+    for item in body["items"]:
+        item["pageIndex"] = min(item["pageIndex"], page_count - 1)
+    saved = shop.put(f"/api/v1/menus/{menu['menuId']}", body)
+    assert saved["pageCount"] == page_count
+    assert [item["pageIndex"] for item in saved["items"]] == [min(i, page_count - 1) for i in range(3)]
+    assert saved["items"][0]["hideBlurb"] is True
+    assert saved["items"][0]["displayMode"] == "NONE"
+
+    package = shop.client.get(f"/api/v1/menus/{menu['menuId']}/export-package", headers=shop.headers).content
+    friend = _open_shop(tmp_path / f"friend-{page_count}")
+    imported = friend.upload(package)
+    assert imported.status_code == 201, imported.text
+    copy = imported.json()
+    assert (copy["pageCount"], copy["layoutPreset"]) == (page_count, "CLASSIC_LIST")
+    for original, copied in zip(saved["items"], copy["items"], strict=True):
+        for field in ("pageIndex", "displayMode", "hideBlurb", "sellPriceOverride", "effectiveSellPrice", "orderIndex"):
+            assert copied[field] == original[field], field
+
+
+def test_items_beyond_the_page_count_are_rejected(shop: Shop) -> None:
+    dishes = [_archive_dish(shop, name=f"菜{index}", with_preview=False, seed=50 + index) for index in range(3)]
+    menu = shop.post("/api/v1/menus", {"dishIds": []})
+    response = shop.client.put(
+        f"/api/v1/menus/{menu['menuId']}",
+        json=_three_page_body(menu, dishes, pageCount=2),
+        headers=shop.mutation,
+    )
+    assert response.status_code == 422
+    assert response.json()["error"]["details"]["field"] == "pageIndex"
+    too_many = shop.client.put(
+        f"/api/v1/menus/{menu['menuId']}",
+        json=_three_page_body(menu, dishes, pageCount=7),
+        headers=shop.mutation,
+    )
+    assert too_many.status_code == 422
+
+
+def test_old_v1_menu_records_still_load(shop: Shop) -> None:
+    menu, _three, _two = _build_menu(shop)
+    path = shop.workspace.root / "menus" / menu["menuId"] / "record.json"
+    stored = json.loads(path.read_text(encoding="utf-8"))
+    stored.pop("pageCount")
+    for item in stored["items"]:
+        for key in ("pageIndex", "sellPriceOverride", "hideBlurb"):
+            item.pop(key)
+    path.write_text(json.dumps(stored), encoding="utf-8")
+    (path.parent / "record.json.bak").unlink(missing_ok=True)
+
+    loaded = shop.get(f"/api/v1/menus/{menu['menuId']}")
+
+    assert loaded["pageCount"] == 1
+    assert {item["pageIndex"] for item in loaded["items"]} == {0}
+    # The old "88G" label keeps working as the price.
+    assert loaded["items"][0]["effectiveSellPrice"] == 88
+

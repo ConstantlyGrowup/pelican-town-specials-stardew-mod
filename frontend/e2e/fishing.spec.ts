@@ -125,13 +125,17 @@ async function installRoutes(page: Page, pond: Pond): Promise<void> {
 }
 
 /**
- * Math.random() === 0 makes the cast deterministic: a Sunfish bites after
- * 1.2 s, dives into the resting green bar and is caught perfectly with an
- * 80 G treasure chest (118 G in total) about 3 s after the hook.
+ * A scripted Math.random makes the cast deterministic (Tech Pack T4B tuning):
+ * a Sunfish bites after 2.2 s and swims up to 0.80; holding the mouse parks
+ * the green bar at the top over it, landing it after ~6.3 s for 30 G.
  */
 async function pinRandom(page: Page) {
-  await page.addInitScript(() => {
-    Math.random = () => 0;
+  // Installed right before the cast: other code draws from Math.random while
+  // the page loads, which would shift the script.
+  await page.evaluate(() => {
+    const script = [0, 0, 0.5, 1];
+    let index = 0;
+    Math.random = () => (index < script.length ? script[index++] : 0.99);
   });
 }
 
@@ -147,7 +151,6 @@ test.describe("Ask Gus fishing corner", () => {
         brokenImages.push(response.url());
       }
     });
-    await pinRandom(page);
     await installRoutes(page, pond);
 
     await page.goto("/drafts/ask-gus");
@@ -158,11 +161,14 @@ test.describe("Ask Gus fishing corner", () => {
     await expect(river).toBeVisible();
     expect(await river.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBe(320);
 
+    await pinRandom(page);
     await corner.getByRole("button", { name: "🎣 甩竿钓鱼打发时间" }).click();
     const stage = corner.getByRole("button", { name: /像素钓鱼/ });
-    await expect(stage).toHaveAttribute("data-phase", "BITE_WINDOW");
+    await expect(stage).toHaveAttribute("data-phase", "BITE_WINDOW", { timeout: 8_000 });
     await expect(corner.getByText("咬钩了！快点一下或按空格！")).toBeVisible();
-    await stage.click();
+    // Hook on the bite and keep holding the button to lift the bar.
+    await stage.hover();
+    await page.mouse.down();
     await expect(stage).toHaveAttribute("data-phase", "REELING");
 
     // Gus finishes while the fish is still on the line.
@@ -172,11 +178,12 @@ test.describe("Ask Gus fishing corner", () => {
     await expect(page.getByRole("heading", { name: "南瓜汤" })).toBeVisible();
 
     const dialog = page.getByRole("dialog", { name: "🎉 新菜出锅 & 垂钓大丰收！" });
-    await expect(dialog).toBeVisible({ timeout: 8_000 });
+    await expect(dialog).toBeVisible({ timeout: 12_000 });
+    await page.mouse.up();
     await expect(dialog).toContainText("本次钓到 1 条鱼");
-    await expect(dialog).toContainText("共赚 118G");
-    await expect(dialog).toContainText("最佳渔获：太阳鱼（118G）");
-    expect(pond.catches).toEqual([{ speciesId: "sunfish", goldEarned: 118, perfect: true }]);
+    await expect(dialog).toContainText("共赚 30G");
+    await expect(dialog).toContainText("最佳渔获：太阳鱼（30G）");
+    expect(pond.catches).toEqual([{ speciesId: "sunfish", goldEarned: 30, perfect: false }]);
 
     await dialog.getByRole("button", { name: "去看新菜" }).click();
     await expect(dialog).toHaveCount(0);

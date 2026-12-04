@@ -21,15 +21,16 @@ export type FishingPhase =
   | "CAUGHT"
   | "ESCAPED";
 
-export const BITE_WAIT_MIN = 1.2;
-export const BITE_WAIT_MAX = 3.2;
+// Tech Pack T4B tuning: a natural wait, then a 6–9 s tug of war.
+export const BITE_WAIT_MIN = 2.2;
+export const BITE_WAIT_MAX = 5.2;
 export const BITE_WINDOW_SECONDS = 1.1;
 
-export const PROGRESS_START = 0.3;
-export const PROGRESS_GAIN_PER_SECOND = 0.24;
-export const PROGRESS_LOSS_PER_SECOND = 0.17;
+export const PROGRESS_START = 0.22;
+export const PROGRESS_GAIN_PER_SECOND = 0.135;
+export const PROGRESS_LOSS_PER_SECOND = 0.16;
 
-export const BAR_SIZE = 0.28;
+export const BAR_SIZE = 0.22;
 export const BAR_LIFT = 2.6;
 export const BAR_GRAVITY = 2.1;
 export const BAR_MAX_SPEED = 1.5;
@@ -37,6 +38,10 @@ export const BOTTOM_BOUNCE = 0.35;
 
 export const FISH_MIN = 0.04;
 export const FISH_MAX = 0.96;
+/** A fresh target is always at least this far away, so no fish idles in place. */
+export const MIN_TARGET_DISTANCE = 0.18;
+export const HOOK_TARGET_MIN = 0.45;
+export const HOOK_TARGET_SPAN = 0.35;
 
 export const PERFECT_MULTIPLIER = 1.25;
 export const TREASURE_CHANCE = 0.2;
@@ -144,10 +149,10 @@ export function hook(state: FishingState, random: Random): FishingState {
     timer: 0,
     barPosition: 0,
     barVelocity: 0,
-    // The fish starts inside the bar, like the first moment after the hook.
+    // The fish starts inside the bar but immediately bolts upward.
     fishPosition: BAR_SIZE / 2,
     fishVelocity: 0,
-    fishTarget: BAR_SIZE / 2,
+    fishTarget: HOOK_TARGET_MIN + random() * HOOK_TARGET_SPAN,
     progress: PROGRESS_START,
     perfect: true,
     treasure,
@@ -242,7 +247,7 @@ function stepFish(state: FishingState, species: FishSpecies, dt: number, random:
   const difficulty = species.difficulty;
   let target = state.fishTarget;
   // Harder fish change their mind more often.
-  const retargetRate = 0.45 + difficulty * 2.4;
+  const retargetRate = 0.95 + difficulty * 2.8;
   if (random() < retargetRate * dt) {
     target = nextTarget(state.fishPosition, species, random);
   }
@@ -260,8 +265,26 @@ function stepFish(state: FishingState, species: FishSpecies, dt: number, random:
   return { position, velocity, target };
 }
 
-function nextTarget(position: number, species: FishSpecies, random: Random): number {
-  const span = 0.15 + species.difficulty * 0.45;
+export function nextTarget(position: number, species: FishSpecies, random: Random): number {
+  return keepDistance(position, rawTarget(position, species, random));
+}
+
+function keepDistance(position: number, target: number): number {
+  const clamped = Math.min(Math.max(target, FISH_MIN), FISH_MAX);
+  if (Math.abs(clamped - position) >= MIN_TARGET_DISTANCE) {
+    return clamped;
+  }
+  // Too close: swim the same way (or the other way near an edge) by the minimum.
+  const direction = clamped >= position ? 1 : -1;
+  const ahead = position + direction * MIN_TARGET_DISTANCE;
+  if (ahead >= FISH_MIN && ahead <= FISH_MAX) {
+    return ahead;
+  }
+  return position - direction * MIN_TARGET_DISTANCE;
+}
+
+function rawTarget(position: number, species: FishSpecies, random: Random): number {
+  const span = 0.28 + species.difficulty * 0.52;
   const roll = random();
   let target: number;
   switch (species.motion) {

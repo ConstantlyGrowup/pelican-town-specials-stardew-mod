@@ -14,13 +14,21 @@ from enum import StrEnum
 from typing import Literal
 from uuid import UUID
 
-from pydantic import ConfigDict, Field, field_serializer, field_validator
+from pydantic import (
+    ConfigDict,
+    Field,
+    field_serializer,
+    field_validator,
+    model_validator,
+)
 from pydantic.alias_generators import to_camel
 
 from .common import StrictModel, ensure_utc
 
 MENU_SLUG_PATTERN = re.compile(r"^[a-z0-9][a-z0-9-]{1,47}$")
-MAX_MENU_ITEMS = 12
+MAX_MENU_ITEMS = 36
+MAX_MENU_PAGES = 6
+MAX_SELL_PRICE = 50_000
 MENU_SCHEMA_VERSION = 1
 
 MenuOrigin = Literal["LOCAL", "IMPORTED", "SEEDED"]
@@ -30,6 +38,7 @@ class MenuImageDisplayMode(StrEnum):
     PREVIEW = "PREVIEW"
     ORIGINAL = "ORIGINAL"
     PIXEL_ICON = "PIXEL_ICON"
+    NONE = "NONE"
 
 
 class MenuLayoutPreset(StrEnum):
@@ -37,6 +46,7 @@ class MenuLayoutPreset(StrEnum):
     FOUR_GRID = "FOUR_GRID"
     SIX_COLUMNS = "SIX_COLUMNS"
     FREEFORM = "FREEFORM"
+    CLASSIC_LIST = "CLASSIC_LIST"
 
 
 class _MenuModel(StrictModel):
@@ -63,6 +73,10 @@ class MenuItemBlock(_MenuModel):
     blurb_override: str | None = Field(default=None, max_length=400)
     price_label_override: str | None = Field(default=None, max_length=24)
     order_index: int = Field(ge=0, le=MAX_MENU_ITEMS - 1)
+    # Tech Pack T4B; defaults keep v1 menus and packages valid.
+    page_index: int = Field(default=0, ge=0, le=MAX_MENU_PAGES - 1)
+    sell_price_override: int | None = Field(default=None, ge=1, le=MAX_SELL_PRICE)
+    hide_blurb: bool = False
     x: float | None = Field(default=None, ge=0.0, le=1.0)
     y: float | None = Field(default=None, ge=0.0, le=1.0)
     w: float | None = Field(default=None, ge=0.0, le=1.0)
@@ -82,6 +96,7 @@ class MenuRecord(_MenuModel):
     subtitle: str | None = Field(default=None, max_length=120)
     template_id: str = Field(min_length=1, max_length=64)
     layout_preset: MenuLayoutPreset = MenuLayoutPreset.FOUR_GRID
+    page_count: int = Field(default=1, ge=1, le=MAX_MENU_PAGES)
     items: list[MenuItemBlock] = Field(default_factory=list, max_length=MAX_MENU_ITEMS)
     origin: MenuOrigin = "LOCAL"
     imported_from_author: str | None = Field(default=None, max_length=60)
@@ -113,6 +128,12 @@ class MenuRecord(_MenuModel):
     def _utc(cls, value: datetime) -> datetime:
         return ensure_utc(value)
 
+    @model_validator(mode="after")
+    def _items_fit_pages(self) -> MenuRecord:
+        if any(item.page_index >= self.page_count for item in self.items):
+            raise ValueError("every item pageIndex must be below pageCount")
+        return self
+
     @field_serializer("created_at", "updated_at", when_used="json")
     def _serialize_datetime(self, value: datetime) -> str:
         return ensure_utc(value).isoformat().replace("+00:00", "Z")
@@ -131,3 +152,25 @@ def menu_slug_to_pack_slug(menu_slug: str) -> str:
     if len(pack) < 3:
         pack = f"{pack}Menu"
     return pack[:48]
+
+
+_PRICE_LABEL = re.compile(r"^\s*(\d{1,6})\s*[Gg]?\s*$")
+
+
+def price_from_label(label: str | None) -> int | None:
+    """Legacy ``priceLabelOverride`` such as ``"325G"`` read as a sell price."""
+    if not label:
+        return None
+    match = _PRICE_LABEL.fullmatch(label)
+    if match is None:
+        return None
+    value = int(match.group(1))
+    return value if 1 <= value <= MAX_SELL_PRICE else None
+
+
+def effective_sell_price(block: MenuItemBlock, dish_sell_price: int) -> int:
+    """Menu override first, then a numeric legacy price label, then the dish price."""
+    if block.sell_price_override is not None:
+        return block.sell_price_override
+    legacy = price_from_label(block.price_label_override)
+    return legacy if legacy is not None else dish_sell_price

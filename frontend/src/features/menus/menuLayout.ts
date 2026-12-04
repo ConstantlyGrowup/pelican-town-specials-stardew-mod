@@ -7,14 +7,15 @@
 
 export const CANVAS_WIDTH = 1200;
 export const CANVAS_HEIGHT = 1600;
-export const MAX_MENU_ITEMS = 12;
+export const MAX_MENU_ITEMS = 36;
+export const MAX_MENU_PAGES = 6;
 const GAP = 24;
 const CARD_PADDING = 18;
 
 export type Rect = { x: number; y: number; width: number; height: number };
 
-export type LayoutPreset = "TWO_HERO" | "FOUR_GRID" | "SIX_COLUMNS" | "FREEFORM";
-export type DisplayMode = "PREVIEW" | "ORIGINAL" | "PIXEL_ICON";
+export type LayoutPreset = "TWO_HERO" | "FOUR_GRID" | "SIX_COLUMNS" | "FREEFORM" | "CLASSIC_LIST";
+export type DisplayMode = "PREVIEW" | "ORIGINAL" | "PIXEL_ICON" | "NONE";
 
 export type FreeformBox = {
   x?: number | null;
@@ -31,19 +32,28 @@ function grid(preset: Exclude<LayoutPreset, "FREEFORM">, count: number): { cols:
       return { cols: 2, rows: Math.max(2, Math.ceil(count / 2)) };
     case "SIX_COLUMNS":
       return { cols: 2, rows: Math.max(3, Math.ceil(count / 2)) };
+    case "CLASSIC_LIST": {
+      // A tavern price list: one column of 8–10 lines, two columns beyond that.
+      const cols = count > 10 ? 2 : 1;
+      return { cols, rows: Math.max(8, Math.ceil(count / cols)) };
+    }
   }
 }
+
+const CLASSIC_GAP = 12;
 
 /** Grid slot `index` of `count` blocks inside the body rectangle. */
 export function gridRect(preset: Exclude<LayoutPreset, "FREEFORM">, index: number, count: number, body: Rect): Rect {
   const { cols, rows } = grid(preset, count);
+  const gap = preset === "CLASSIC_LIST" ? CLASSIC_GAP : GAP;
   const width = (body.width - GAP * (cols - 1)) / cols;
-  const height = (body.height - GAP * (rows - 1)) / rows;
-  const col = index % cols;
-  const row = Math.floor(index / cols);
+  const height = (body.height - gap * (rows - 1)) / rows;
+  // Classic lists fill column by column, like a printed price list.
+  const col = preset === "CLASSIC_LIST" ? Math.floor(index / rows) : index % cols;
+  const row = preset === "CLASSIC_LIST" ? index % rows : Math.floor(index / cols);
   return {
     x: Math.round(body.x + col * (width + GAP)),
-    y: Math.round(body.y + row * (height + GAP)),
+    y: Math.round(body.y + row * (height + gap)),
     width: Math.round(width),
     height: Math.round(height),
   };
@@ -100,14 +110,34 @@ export type CardLayout = {
   horizontal: boolean;
 };
 
-/** Split one card into picture and text areas. */
-export function cardLayout(card: Rect): CardLayout {
+/** Split one card into picture and text areas; `withImage: false` is text only. */
+export function cardLayout(card: Rect, withImage = true): CardLayout {
   const inner: Rect = {
     x: card.x + CARD_PADDING,
     y: card.y + CARD_PADDING,
     width: card.width - CARD_PADDING * 2,
     height: card.height - CARD_PADDING * 2,
   };
+  if (!withImage) {
+    const titleHeight = Math.round(Math.min(56, Math.max(28, inner.height * 0.22)));
+    return {
+      horizontal: true,
+      image: { x: inner.x, y: inner.y, width: 0, height: 0 },
+      title: { x: inner.x, y: inner.y, width: Math.round(inner.width * 0.72), height: titleHeight },
+      price: {
+        x: inner.x + Math.round(inner.width * 0.72),
+        y: inner.y,
+        width: inner.width - Math.round(inner.width * 0.72),
+        height: titleHeight,
+      },
+      blurb: {
+        x: inner.x,
+        y: inner.y + titleHeight + 8,
+        width: inner.width,
+        height: Math.max(0, inner.height - titleHeight - 8),
+      },
+    };
+  }
   const horizontal = card.width >= card.height * 1.25;
   if (horizontal) {
     const imageSize = Math.min(inner.height, Math.round(inner.width * 0.48));
@@ -184,17 +214,21 @@ export type ImageSource = {
 /** The picture a block shows; a two-picture dish never offers PREVIEW. */
 export function availableModes(dish: ImageSource | null | undefined): DisplayMode[] {
   if (!dish) {
-    return [];
+    return ["NONE"];
   }
   const modes: DisplayMode[] = [];
   if (dish.previewAssetId) modes.push("PREVIEW");
   if (dish.originalImageAssetId) modes.push("ORIGINAL");
   if (dish.icon16AssetId) modes.push("PIXEL_ICON");
+  modes.push("NONE");
   return modes;
 }
 
 export function effectiveMode(mode: DisplayMode, dish: ImageSource | null | undefined): DisplayMode | null {
-  const modes = availableModes(dish);
+  if (mode === "NONE") {
+    return "NONE";
+  }
+  const modes = availableModes(dish).filter((candidate) => candidate !== "NONE");
   if (modes.includes(mode)) {
     return mode;
   }
@@ -202,7 +236,7 @@ export function effectiveMode(mode: DisplayMode, dish: ImageSource | null | unde
 }
 
 export function imageAssetId(mode: DisplayMode | null, dish: ImageSource | null | undefined): string | null {
-  if (!dish || !mode) return null;
+  if (!dish || !mode || mode === "NONE") return null;
   if (mode === "PREVIEW") return dish.previewAssetId ?? null;
   if (mode === "ORIGINAL") return dish.originalImageAssetId ?? null;
   return dish.icon16AssetId ?? null;
@@ -265,3 +299,19 @@ export function cardTypography(layout: CardLayout): CardTypography {
 }
 
 export const MENU_FONT_STACK = '"Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", sans-serif';
+
+export type ClassicRowLayout = { title: Rect; leader: Rect; price: Rect; fontSize: number };
+
+/** One `Dish name ········ 325G` line of the classic price list. */
+export function classicRowLayout(row: Rect): ClassicRowLayout {
+  const fontSize = Math.max(20, Math.min(40, Math.round(row.height * 0.42)));
+  const priceWidth = Math.round(fontSize * 4.2);
+  const titleWidth = Math.round((row.width - priceWidth) * 0.62);
+  const baseline = { y: row.y + Math.round((row.height - fontSize * 1.3) / 2), height: Math.round(fontSize * 1.3) };
+  return {
+    fontSize,
+    title: { x: row.x + 12, ...baseline, width: titleWidth - 12 },
+    leader: { x: row.x + titleWidth + 8, ...baseline, width: row.width - titleWidth - priceWidth - 16 },
+    price: { x: row.x + row.width - priceWidth, ...baseline, width: priceWidth - 12 },
+  };
+}

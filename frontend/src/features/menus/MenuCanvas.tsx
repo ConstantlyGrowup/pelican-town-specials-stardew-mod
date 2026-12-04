@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
 import { assetUrl } from "../../api/client";
 import { useCopy } from "../../i18n/locale";
-import { itemBlurb, itemPrice, itemTitle, type MenuDraft, type MenuTemplateView } from "./menuDraft";
+import { itemBlurb, itemPrice, itemTitle, itemsOnPage, type MenuDraft, type MenuTemplateView } from "./menuDraft";
 import {
   CANVAS_HEIGHT,
   CANVAS_WIDTH,
   MENU_FONT_STACK,
   cardLayout,
   cardTypography,
+  classicRowLayout,
   effectiveMode,
   imageAssetId,
   layoutBlocks,
@@ -17,16 +18,28 @@ import {
   type Rect,
 } from "./menuLayout";
 
+/** Where a dragged card would land: on another card, or at the end of a page. */
+export type DropTarget = { blockId: string | null; pageIndex: number };
+
 type MenuCanvasProps = {
   draft: MenuDraft;
   template: MenuTemplateView;
+  pageIndex: number;
+  /** The page new dishes are added to; highlighted when several pages show. */
+  active?: boolean;
   selectedBlockId: string | null;
+  dropTarget: DropTarget | null;
   onSelect: (blockId: string) => void;
+  onActivate?: () => void;
+  onRemove: (blockId: string) => void;
   /** FREEFORM only: a card was dragged or resized (normalized to the body rect). */
   onMoveBlock: (blockId: string, box: Required<{ [K in keyof FreeformBox]: number }>) => void;
+  onDragOver: (target: DropTarget | null) => void;
+  onDrop: (blockId: string, target: DropTarget) => void;
 };
 
 const FALLBACK_SCALE = 0.42;
+const DRAG_THRESHOLD = 5;
 
 function px(rect: Rect): CSSProperties {
   return { left: rect.x, top: rect.y, width: rect.width, height: rect.height };
@@ -34,18 +47,48 @@ function px(rect: Rect): CSSProperties {
 
 type Gesture = {
   blockId: string;
-  kind: "move" | "resize";
+  kind: "move" | "resize" | "reorder";
   startX: number;
   startY: number;
   rect: Rect;
+  dragging: boolean;
 };
 
+/** Find the card or page under the pointer, across every rendered page. */
+export function dropTargetAt(clientX: number, clientY: number, draggedId: string): DropTarget | null {
+  const stack = typeof document.elementsFromPoint === "function" ? document.elementsFromPoint(clientX, clientY) : [];
+  for (const element of stack) {
+    const card = element.closest<HTMLElement>("[data-block-id]");
+    if (card && card.dataset.blockId !== draggedId) {
+      return { blockId: card.dataset.blockId ?? null, pageIndex: Number(card.dataset.pageIndex ?? 0) };
+    }
+    const page = element.closest<HTMLElement>("[data-menu-page]");
+    if (page) {
+      return { blockId: null, pageIndex: Number(page.dataset.menuPage ?? 0) };
+    }
+  }
+  return null;
+}
+
 /**
- * WYSIWYG menu paper. Everything is laid out at the native 1200×1600 size and
- * scaled down with a CSS transform, so on-screen positions match the exported
- * poster exactly.
+ * WYSIWYG menu paper for one page. Everything is laid out at the native
+ * 1200×1600 size and scaled down with a CSS transform, so on-screen positions
+ * match the exported poster exactly.
  */
-export function MenuCanvas({ draft, template, selectedBlockId, onSelect, onMoveBlock }: MenuCanvasProps) {
+export function MenuCanvas({
+  draft,
+  template,
+  pageIndex,
+  active = false,
+  selectedBlockId,
+  dropTarget,
+  onSelect,
+  onActivate,
+  onRemove,
+  onMoveBlock,
+  onDragOver,
+  onDrop,
+}: MenuCanvasProps) {
   const copy = useCopy();
   const frameRef = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(FALLBACK_SCALE);
@@ -68,19 +111,21 @@ export function MenuCanvas({ draft, template, selectedBlockId, onSelect, onMoveB
   }, []);
 
   const body = template.bodySafeRect;
-  const rects = layoutBlocks(draft.layoutPreset, draft.items, body);
+  const items = itemsOnPage(draft, pageIndex);
+  const rects = layoutBlocks(draft.layoutPreset, items, body);
   const freeform = draft.layoutPreset === "FREEFORM";
+  const classic = draft.layoutPreset === "CLASSIC_LIST";
 
   useEffect(() => {
     if (!gesture) {
       return;
     }
-    const active = gesture;
+    const current = gesture;
     function rectFor(event: PointerEvent): Rect {
-      const dx = (event.clientX - active.startX) / scale;
-      const dy = (event.clientY - active.startY) / scale;
-      const start = active.rect;
-      if (active.kind === "move") {
+      const dx = (event.clientX - current.startX) / scale;
+      const dy = (event.clientY - current.startY) / scale;
+      const start = current.rect;
+      if (current.kind === "move") {
         return {
           ...start,
           x: Math.min(Math.max(body.x, start.x + dx), body.x + body.width - start.width),
@@ -93,11 +138,28 @@ export function MenuCanvas({ draft, template, selectedBlockId, onSelect, onMoveB
         height: Math.min(Math.max(body.height * 0.12, start.height + dy), body.y + body.height - start.y),
       };
     }
+    function moved(event: PointerEvent): boolean {
+      return Math.hypot(event.clientX - current.startX, event.clientY - current.startY) >= DRAG_THRESHOLD;
+    }
     function onMove(event: PointerEvent) {
-      setPreview({ blockId: active.blockId, rect: rectFor(event) });
+      if (current.kind === "reorder") {
+        if (!current.dragging && !moved(event)) return;
+        current.dragging = true;
+        onDragOver(dropTargetAt(event.clientX, event.clientY, current.blockId));
+        return;
+      }
+      setPreview({ blockId: current.blockId, rect: rectFor(event) });
     }
     function onUp(event: PointerEvent) {
-      onMoveBlock(active.blockId, toFreeform(rectFor(event), body));
+      if (current.kind === "reorder") {
+        if (current.dragging || moved(event)) {
+          const target = dropTargetAt(event.clientX, event.clientY, current.blockId);
+          if (target) onDrop(current.blockId, target);
+        }
+        onDragOver(null);
+      } else if (moved(event)) {
+        onMoveBlock(current.blockId, toFreeform(rectFor(event), body));
+      }
       setGesture(null);
       setPreview(null);
     }
@@ -107,31 +169,35 @@ export function MenuCanvas({ draft, template, selectedBlockId, onSelect, onMoveB
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
     };
-  }, [gesture, scale, body, onMoveBlock]);
+  }, [gesture, scale, body, onMoveBlock, onDragOver, onDrop]);
 
   function startGesture(event: ReactPointerEvent, blockId: string, rect: Rect, kind: Gesture["kind"]) {
     onSelect(blockId);
-    if (!freeform || event.button !== 0) {
+    onActivate?.();
+    if (event.button !== 0) {
       return;
     }
     event.preventDefault();
     event.stopPropagation();
-    setGesture({ blockId, kind, startX: event.clientX, startY: event.clientY, rect });
+    setGesture({ blockId, kind, startX: event.clientX, startY: event.clientY, rect, dragging: false });
   }
 
   const header = template.headerSafeRect;
   const titleSize = Math.min(56, Math.round(header.height * (draft.subtitle ? 0.5 : 0.7)));
+  const pageDropping = dropTarget?.blockId === null && dropTarget.pageIndex === pageIndex;
 
   return (
     <div
-      className="menu-canvas-frame"
+      className={`menu-canvas-frame${active ? " is-active-page" : ""}${pageDropping ? " is-drop-target" : ""}`}
       ref={frameRef}
+      data-menu-page={pageIndex}
       style={{ aspectRatio: `${CANVAS_WIDTH} / ${CANVAS_HEIGHT}` }}
+      onPointerDown={() => onActivate?.()}
     >
       <div
         className="menu-canvas"
         role="region"
-        aria-label={copy.menuCanvasLabel}
+        aria-label={copy.menuCanvasPageLabel.replace("{page}", String(pageIndex + 1))}
         style={{
           width: CANVAS_WIDTH,
           height: CANVAS_HEIGHT,
@@ -155,77 +221,129 @@ export function MenuCanvas({ draft, template, selectedBlockId, onSelect, onMoveB
           )}
         </div>
 
-        {draft.items.length === 0 && (
+        {items.length === 0 && (
           <div className="menu-canvas__empty" style={px(body)}>
             {copy.menuCanvasEmpty}
           </div>
         )}
 
-        {draft.items.map((item, index) => {
+        {items.map((item, index) => {
           const rect = preview?.blockId === item.blockId ? preview.rect : rects[index];
-          const layout = cardLayout(rect);
-          const type = cardTypography(layout);
-          const mode = effectiveMode(item.displayMode, item.dish);
-          const url = assetUrl(imageAssetId(mode, item.dish));
-          const iconRect = pixelIconRect(layout.image);
+          const selected = item.blockId === selectedBlockId;
+          const dropping = dropTarget?.blockId === item.blockId;
           const relative = (inner: Rect): CSSProperties => ({
             left: inner.x - rect.x,
             top: inner.y - rect.y,
             width: inner.width,
             height: inner.height,
           });
-          const selected = item.blockId === selectedBlockId;
+          const title = itemTitle(item) || copy.menuDishMissing;
+          const remove = (
+            <button
+              type="button"
+              className="menu-card__remove"
+              aria-label={copy.menuRemoveDish.replace("{name}", title)}
+              onPointerDown={(event) => event.stopPropagation()}
+              onClick={(event) => {
+                event.stopPropagation();
+                onRemove(item.blockId);
+              }}
+            >
+              ×
+            </button>
+          );
+          const className = `menu-card${classic ? " is-classic" : ""}${selected ? " is-selected" : ""}${
+            freeform ? " is-freeform" : ""
+          }${dropping ? " is-drop-target" : ""}${item.dish ? "" : " is-missing"}`;
+
+          if (classic) {
+            const row = classicRowLayout(rect);
+            return (
+              <div
+                key={item.blockId}
+                className={className}
+                data-block-id={item.blockId}
+                data-page-index={pageIndex}
+                style={px(rect)}
+                onPointerDown={(event) => startGesture(event, item.blockId, rect, "reorder")}
+              >
+                <div className="menu-row__title" style={{ ...relative(row.title), fontSize: row.fontSize }}>
+                  {title}
+                </div>
+                <div
+                  className="menu-row__leader"
+                  style={{ ...relative(row.leader), borderColor: template.secondaryTextColor }}
+                  aria-hidden="true"
+                />
+                <div className="menu-row__price" style={{ ...relative(row.price), fontSize: row.fontSize }}>
+                  {itemPrice(item)}
+                </div>
+                {remove}
+              </div>
+            );
+          }
+
+          const mode = effectiveMode(item.displayMode, item.dish);
+          const withImage = mode !== null && mode !== "NONE";
+          const layout = cardLayout(rect, withImage);
+          const type = cardTypography(layout);
+          const url = assetUrl(imageAssetId(mode, item.dish));
+          const iconRect = pixelIconRect(layout.image);
           return (
             <div
               key={item.blockId}
-              className={`menu-card${selected ? " is-selected" : ""}${freeform ? " is-freeform" : ""}${
-                item.dish ? "" : " is-missing"
-              }`}
+              className={className}
               data-block-id={item.blockId}
+              data-page-index={pageIndex}
               style={{
                 ...px(rect),
                 backgroundColor: template.cardBackgroundColor,
                 borderColor: template.secondaryTextColor,
               }}
-              onPointerDown={(event) => startGesture(event, item.blockId, rect, "move")}
+              onPointerDown={(event) => startGesture(event, item.blockId, rect, freeform ? "move" : "reorder")}
             >
-              <div className={`menu-card__image is-${(mode ?? "none").toLowerCase()}`} style={relative(layout.image)}>
-                {url && mode === "PIXEL_ICON" && (
-                  <img
-                    src={url}
-                    alt=""
-                    draggable={false}
-                    style={{
-                      position: "absolute",
-                      left: iconRect.x - layout.image.x,
-                      top: iconRect.y - layout.image.y,
-                      width: iconRect.width,
-                      height: iconRect.height,
-                    }}
-                  />
-                )}
-                {url && mode !== "PIXEL_ICON" && <img src={url} alt="" draggable={false} />}
-              </div>
+              {withImage && (
+                <div className={`menu-card__image is-${(mode ?? "none").toLowerCase()}`} style={relative(layout.image)}>
+                  {url && mode === "PIXEL_ICON" && (
+                    <img
+                      src={url}
+                      alt=""
+                      draggable={false}
+                      style={{
+                        position: "absolute",
+                        left: iconRect.x - layout.image.x,
+                        top: iconRect.y - layout.image.y,
+                        width: iconRect.width,
+                        height: iconRect.height,
+                      }}
+                    />
+                  )}
+                  {url && mode !== "PIXEL_ICON" && <img src={url} alt="" draggable={false} />}
+                </div>
+              )}
               <div className="menu-card__title" style={{ ...relative(layout.title), fontSize: type.titleSize }}>
-                {itemTitle(item) || copy.menuDishMissing}
+                {title}
               </div>
               <div
-                className={`menu-card__price${layout.horizontal ? "" : " is-right"}`}
+                className={`menu-card__price${layout.horizontal && withImage ? "" : " is-right"}`}
                 style={{ ...relative(layout.price), fontSize: type.priceSize }}
               >
                 {itemPrice(item)}
               </div>
-              <div
-                className="menu-card__blurb"
-                style={{
-                  ...relative(layout.blurb),
-                  fontSize: type.blurbSize,
-                  color: template.secondaryTextColor,
-                  WebkitLineClamp: type.blurbLines,
-                }}
-              >
-                {itemBlurb(item)}
-              </div>
+              {!item.hideBlurb && (
+                <div
+                  className="menu-card__blurb"
+                  style={{
+                    ...relative(layout.blurb),
+                    fontSize: type.blurbSize,
+                    color: template.secondaryTextColor,
+                    WebkitLineClamp: type.blurbLines,
+                  }}
+                >
+                  {itemBlurb(item)}
+                </div>
+              )}
+              {remove}
               {freeform && selected && (
                 <span
                   className="menu-card__resize"

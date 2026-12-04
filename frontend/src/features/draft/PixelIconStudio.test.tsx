@@ -1,6 +1,6 @@
 import "@testing-library/jest-dom/vitest";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -170,24 +170,105 @@ describe("PixelIconStudio", () => {
     expect(screen.getByRole("button", { name: copy.pixelToolBrush })).toHaveAttribute("aria-pressed", "true");
   });
 
-  it("places stickers on the active layer, nudges them and clears the layer", async () => {
+  it("stacks several fillings, toppings and a reward sticker without nudge buttons", async () => {
+    const colors: Record<string, [number, number, number, number]> = {
+      "/f/egg": [255, 220, 80, 255],
+      "/f/bacon": [180, 60, 40, 255],
+      "/t/herb": [80, 160, 60, 255],
+      "/api/v1/pixel-studio/sprites/stickers/reward-golden-star": [244, 200, 82, 255],
+    };
+    const spots: Record<string, [number, number]> = {
+      "/f/egg": [3, 3],
+      "/f/bacon": [5, 5],
+      "/t/herb": [7, 7],
+      "/api/v1/pixel-studio/sprites/stickers/reward-golden-star": [9, 9],
+    };
+    decoder.decodeSprite.mockImplementation(async (url: string) => pixelAt(...spots[url], colors[url]));
+    server.use(
+      http.get("/api/v1/pixel-studio/manifest", () =>
+        HttpResponse.json({
+          ...manifest,
+          categories: [
+            manifest.categories[0],
+            {
+              id: "fillings",
+              labelZh: "主体",
+              labelEn: "Main",
+              items: [
+                { id: "egg", labelZh: "煎蛋", labelEn: "Egg", spriteUrl: "/f/egg" },
+                { id: "bacon", labelZh: "培根", labelEn: "Bacon", spriteUrl: "/f/bacon" },
+              ],
+            },
+            {
+              id: "toppings",
+              labelZh: "点缀",
+              labelEn: "Toppings",
+              items: [{ id: "herb", labelZh: "香草", labelEn: "Herb", spriteUrl: "/t/herb" }],
+            },
+          ],
+        }),
+      ),
+    );
+    renderStudio();
+
+    fireEvent.click(await screen.findByRole("tab", { name: copy.pixelTabFillings }));
+    fireEvent.click(await screen.findByRole("button", { name: "煎蛋" }));
+    await waitFor(() => expect(cell(3, 3)).toHaveAttribute("data-color", "#FFDC50"));
+    fireEvent.click(screen.getByRole("button", { name: "培根" }));
+    await waitFor(() => expect(cell(5, 5)).toHaveAttribute("data-color", "#B43C28"));
+    fireEvent.click(screen.getByRole("tab", { name: copy.pixelTabToppings }));
+    fireEvent.click(await screen.findByRole("button", { name: "香草" }));
+    await waitFor(() => expect(cell(7, 7)).toHaveAttribute("data-color", "#50A03C"));
+    fireEvent.click(screen.getByRole("tab", { name: copy.pixelTabStickers }));
+    fireEvent.click(screen.getByRole("button", { name: "垂钓金星奖章" }));
+    await waitFor(() => expect(cell(9, 9)).toHaveAttribute("data-color", "#F4C852"));
+
+    // Nothing replaced anything: both fillings and the topping are still there.
+    expect(cell(3, 3)).toHaveAttribute("data-color", "#FFDC50");
+    expect(cell(7, 7)).toHaveAttribute("data-color", "#50A03C");
+    const placed = screen.getByRole("list", { name: copy.pixelPlacedLabel });
+    expect(within(placed).getAllByRole("listitem")).toHaveLength(4);
+    for (const name of [copy.pixelNudgeUp, copy.pixelNudgeDown, copy.pixelNudgeLeft, copy.pixelNudgeRight]) {
+      expect(screen.queryByRole("button", { name })).toBeNull();
+    }
+    expect(screen.getAllByRole("button").filter((button) => /^[↑↓←→]$/.test(button.textContent ?? ""))).toEqual([]);
+  });
+
+  it("drags a placed part with the select tool as one undo step and deletes it", async () => {
     decoder.decodeSprite.mockResolvedValue(pixelAt(4, 4, [255, 253, 247, 255]));
     renderStudio();
 
     fireEvent.click(await screen.findByRole("button", { name: "象牙白瓷盘" }));
     await waitFor(() => expect(cell(4, 4)).toHaveAttribute("data-color", "#FFFDF7"));
-    expect(decoder.decodeSprite).toHaveBeenCalledWith(
-      "/api/v1/pixel-studio/sprites/vessels/plate-ivory",
-    );
+    // A freshly placed part is selected and the select tool is active.
+    expect(screen.getByRole("button", { name: copy.pixelToolSelect })).toHaveAttribute("aria-pressed", "true");
+    expect(document.querySelector(".pixel-selection")).not.toBeNull();
 
-    fireEvent.click(screen.getByRole("button", { name: copy.pixelNudgeRight }));
-    fireEvent.click(screen.getByRole("button", { name: copy.pixelNudgeDown }));
-    expect(cell(5, 5)).toHaveAttribute("data-color", "#FFFDF7");
+    fireEvent.pointerDown(cell(4, 4));
+    fireEvent.pointerEnter(cell(5, 5));
+    fireEvent.pointerEnter(cell(6, 7));
+    fireEvent.pointerUp(window);
+    expect(cell(6, 7)).toHaveAttribute("data-color", "#FFFDF7");
     expect(cell(4, 4)).toHaveAttribute("data-color", "");
-    expect(screen.getByText("偏移 1, 1")).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: copy.pixelClearLayer }));
-    expect(cell(5, 5)).toHaveAttribute("data-color", "");
+    fireEvent.click(screen.getByRole("button", { name: copy.pixelUndo }));
+    expect(cell(4, 4)).toHaveAttribute("data-color", "#FFFDF7");
+    fireEvent.click(screen.getByRole("button", { name: copy.pixelRedo }));
+    expect(cell(6, 7)).toHaveAttribute("data-color", "#FFFDF7");
+
+    // Clicking empty canvas deselects; clicking the part selects it again.
+    fireEvent.pointerDown(cell(0, 15));
+    fireEvent.pointerUp(window);
+    expect(document.querySelector(".pixel-selection")).toBeNull();
+    fireEvent.pointerDown(cell(6, 7));
+    fireEvent.pointerUp(window);
+    fireEvent.keyDown(window, { key: "Delete" });
+    expect(cell(6, 7)).toHaveAttribute("data-color", "");
+
+    fireEvent.click(screen.getByRole("button", { name: copy.pixelUndo }));
+    expect(cell(6, 7)).toHaveAttribute("data-color", "#FFFDF7");
+    fireEvent.click(screen.getByRole("button", { name: copy.pixelRemoveInstance.replace("{name}", "象牙白瓷盘") }));
+    expect(cell(6, 7)).toHaveAttribute("data-color", "");
   });
 
   it("offers unlocked reward stickers as a topping and explains locked ones", async () => {

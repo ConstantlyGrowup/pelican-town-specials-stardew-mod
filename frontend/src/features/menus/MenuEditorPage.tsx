@@ -1,22 +1,31 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { apiClient, assetUrl } from "../../api/client";
+import { apiClient } from "../../api/client";
 import type { components } from "../../api/generated/schema";
 import { useCopy, useLocale } from "../../i18n/locale";
-import { MenuCanvas } from "./MenuCanvas";
+import { CookbookPickerModal } from "./CookbookPickerModal";
+import { MenuCanvas, type DropTarget } from "./MenuCanvas";
 import {
+  addPage,
   draftFromView,
   itemTitle,
+  itemsOnPage,
+  moveToPage,
+  removeItem,
+  removePage,
   sameDraft,
+  swapItems,
   toUpdateBody,
   type DraftItem,
   type MenuDetailView,
   type MenuDraft,
+  type MenuTemplateView,
   type MenuTemplatesView,
 } from "./menuDraft";
 import {
   MAX_MENU_ITEMS,
+  MAX_MENU_PAGES,
   availableModes,
   effectiveMode,
   layoutBlocks,
@@ -28,8 +37,8 @@ import { downloadBlob, renderMenuPoster } from "./menuPoster";
 
 type CookbookDishSummary = components["schemas"]["CookbookDishSummary"];
 
-const PRESETS: LayoutPreset[] = ["TWO_HERO", "FOUR_GRID", "SIX_COLUMNS", "FREEFORM"];
-const MODES: DisplayMode[] = ["PREVIEW", "ORIGINAL", "PIXEL_ICON"];
+const PRESETS: LayoutPreset[] = ["TWO_HERO", "FOUR_GRID", "SIX_COLUMNS", "CLASSIC_LIST", "FREEFORM"];
+const MODES: DisplayMode[] = ["PREVIEW", "ORIGINAL", "PIXEL_ICON", "NONE"];
 
 type MessageKey =
   | "menuSaved"
@@ -38,13 +47,28 @@ type MessageKey =
   | "menuPosterFailed"
   | "menuPackageFailed"
   | "menuExportModFailed"
-  | "menuDishMissingError";
+  | "menuDishMissingError"
+  | "menuPageMerged";
 
 function newKey(): string {
   if (typeof crypto !== "undefined" && "randomUUID" in crypto) {
     return crypto.randomUUID();
   }
   return `menu-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+}
+
+/** Freeform boxes for every block still laid out by a grid preset. */
+function withFreeformBoxes(draft: MenuDraft, template: MenuTemplateView): MenuDraft {
+  const boxes = new Map<string, ReturnType<typeof toFreeform>>();
+  for (let page = 0; page < draft.pageCount; page += 1) {
+    const items = itemsOnPage(draft, page);
+    const rects = layoutBlocks(draft.layoutPreset, items, template.bodySafeRect);
+    items.forEach((item, index) => boxes.set(item.blockId, toFreeform(rects[index], template.bodySafeRect)));
+  }
+  return {
+    ...draft,
+    items: draft.items.map((item) => (item.x == null ? { ...item, ...boxes.get(item.blockId) } : item)),
+  };
 }
 
 export function MenuEditorPage() {
@@ -56,6 +80,10 @@ export function MenuEditorPage() {
   const [draft, setDraft] = useState<MenuDraft | null>(null);
   const [saved, setSaved] = useState<MenuDraft | null>(null);
   const [selectedBlockId, setSelectedBlockId] = useState<string | null>(null);
+  const [activePage, setActivePage] = useState(0);
+  const [flip, setFlip] = useState<"next" | "prev" | null>(null);
+  const [dropTarget, setDropTarget] = useState<DropTarget | null>(null);
+  const [picking, setPicking] = useState(false);
   const [busy, setBusy] = useState<null | "save" | "poster" | "package" | "game">(null);
   const [message, setMessage] = useState<{ key: MessageKey; tone: "ok" | "error" } | null>(null);
   const [origin, setOrigin] = useState<{ origin: string; author: string | null } | null>(null);
@@ -96,6 +124,7 @@ export function MenuEditorPage() {
     setDraft(next);
     setSaved(next);
     setOrigin({ origin: view.origin, author: view.importedFromAuthor });
+    setActivePage((page) => Math.min(page, next.pageCount - 1));
   }, []);
 
   useEffect(() => {
@@ -117,13 +146,16 @@ export function MenuEditorPage() {
     setMessage(null);
   }
 
-  function updateItem(blockId: string, patch: Partial<DraftItem>) {
-    setDraft((current) =>
-      current
-        ? { ...current, items: current.items.map((item) => (item.blockId === blockId ? { ...item, ...patch } : item)) }
-        : current,
-    );
+  function change(transform: (current: MenuDraft) => MenuDraft) {
+    setDraft((current) => (current ? transform(current) : current));
     setMessage(null);
+  }
+
+  function updateItem(blockId: string, patch: Partial<DraftItem>) {
+    change((current) => ({
+      ...current,
+      items: current.items.map((item) => (item.blockId === blockId ? { ...item, ...patch } : item)),
+    }));
   }
 
   async function persist(next: MenuDraft): Promise<MenuDetailView | null> {
@@ -176,6 +208,9 @@ export function MenuEditorPage() {
           titleOverride: null,
           blurbOverride: null,
           priceLabelOverride: null,
+          sellPriceOverride: null,
+          hideBlurb: false,
+          pageIndex: activePage,
           x: null,
           y: null,
           w: null,
@@ -192,43 +227,73 @@ export function MenuEditorPage() {
   }
 
   function onRemove(blockId: string) {
-    if (!draft) return;
-    update({ items: draft.items.filter((item) => item.blockId !== blockId) });
+    change((current) => removeItem(current, blockId));
     if (selectedBlockId === blockId) setSelectedBlockId(null);
   }
 
-  function onMove(blockId: string, delta: -1 | 1) {
-    if (!draft) return;
-    const index = draft.items.findIndex((item) => item.blockId === blockId);
-    const target = index + delta;
-    if (index < 0 || target < 0 || target >= draft.items.length) return;
-    const items = [...draft.items];
-    [items[index], items[target]] = [items[target], items[index]];
-    update({ items });
-  }
+  const onDrop = useCallback((blockId: string, target: DropTarget) => {
+    setDraft((current) => {
+      if (!current) return current;
+      if (target.blockId) return swapItems(current, blockId, target.blockId);
+      return moveToPage(current, blockId, target.pageIndex);
+    });
+    setMessage(null);
+  }, []);
+
+  const onMoveBlock = useCallback(
+    (blockId: string, box: { x: number; y: number; w: number; h: number }) => {
+      setDraft((current) =>
+        current
+          ? { ...current, items: current.items.map((item) => (item.blockId === blockId ? { ...item, ...box } : item)) }
+          : current,
+      );
+    },
+    [],
+  );
 
   function onPreset(preset: LayoutPreset) {
     if (!draft || !template) return;
     if (preset === "FREEFORM" && draft.layoutPreset !== "FREEFORM") {
       // Start free placement from where the cards are now.
-      const rects = layoutBlocks(draft.layoutPreset, draft.items, template.bodySafeRect);
-      update({
-        layoutPreset: preset,
-        items: draft.items.map((item, index) =>
-          item.x == null ? { ...item, ...toFreeform(rects[index], template.bodySafeRect) } : item,
-        ),
-      });
+      change((current) => ({ ...withFreeformBoxes(current, template), layoutPreset: preset }));
       return;
     }
     update({ layoutPreset: preset });
   }
 
-  async function onPoster() {
+  function goToPage(page: number) {
+    if (!draft || page < 0 || page >= draft.pageCount || page === activePage) return;
+    setFlip(page > activePage ? "next" : "prev");
+    setActivePage(page);
+  }
+
+  function onAddPage() {
+    if (!draft || draft.pageCount >= MAX_MENU_PAGES) return;
+    const page = draft.pageCount;
+    change(addPage);
+    setFlip("next");
+    setActivePage(page);
+  }
+
+  function onRemovePage() {
+    if (!draft || draft.pageCount <= 1) return;
+    const hadItems = itemsOnPage(draft, activePage).length > 0;
+    change((current) => removePage(current, activePage));
+    setActivePage((page) => Math.max(0, page - 1));
+    setFlip("prev");
+    if (hadItems) setMessage({ key: "menuPageMerged", tone: "ok" });
+  }
+
+  async function onPoster(allPages: boolean) {
     if (!draft || !template) return;
     setBusy("poster");
     try {
-      const blob = await renderMenuPoster(draft, template);
-      downloadBlob(blob, `${draft.menuSlug}.png`);
+      const pages = allPages ? Array.from({ length: draft.pageCount }, (_, page) => page) : [activePage];
+      for (const page of pages) {
+        const blob = await renderMenuPoster(draft, template, page);
+        const suffix = draft.pageCount > 1 ? `-p${page + 1}` : "";
+        downloadBlob(blob, `${draft.menuSlug}${suffix}.png`);
+      }
     } catch {
       setMessage({ key: "menuPosterFailed", tone: "error" });
     }
@@ -292,20 +357,49 @@ export function MenuEditorPage() {
 
   const inMenu = new Set(draft.items.map((item) => item.dishId));
   const full = draft.items.length >= MAX_MENU_ITEMS;
+  const page = Math.min(activePage, draft.pageCount - 1);
   const presetLabels: Record<LayoutPreset, string> = {
     TWO_HERO: copy.menuPresetTwoHero,
     FOUR_GRID: copy.menuPresetFourGrid,
     SIX_COLUMNS: copy.menuPresetSixColumns,
+    CLASSIC_LIST: copy.menuPresetClassic,
     FREEFORM: copy.menuPresetFreeform,
   };
   const modeLabels: Record<DisplayMode, string> = {
     PREVIEW: copy.menuModePreview,
     ORIGINAL: copy.menuModeOriginal,
     PIXEL_ICON: copy.menuModePixel,
+    NONE: copy.menuModeNone,
   };
   const label = (item: { labelZh: string; labelEn: string }) => (locale === "zh-CN" ? item.labelZh : item.labelEn);
   const working = busy !== null;
   const selectedModes = availableModes(selected?.dish);
+  const classic = draft.layoutPreset === "CLASSIC_LIST";
+
+  const canvasFor = (pageIndex: number) =>
+    template && (
+      <div className="menu-page" key={`page-${pageIndex}`}>
+        <MenuCanvas
+          draft={draft}
+          template={template}
+          pageIndex={pageIndex}
+          active={draft.pageCount > 1 && pageIndex === page}
+          selectedBlockId={selectedBlockId}
+          dropTarget={dropTarget}
+          onSelect={setSelectedBlockId}
+          onActivate={() => setActivePage(pageIndex)}
+          onRemove={onRemove}
+          onMoveBlock={onMoveBlock}
+          onDragOver={setDropTarget}
+          onDrop={onDrop}
+        />
+        {draft.pageCount > 1 && (
+          <span className={`menu-page__label${pageIndex === page ? " is-active" : ""}`}>
+            {copy.menuPageLabel.replace("{page}", String(pageIndex + 1))}
+          </span>
+        )}
+      </div>
+    );
 
   return (
     <main className="menu-editor-page">
@@ -326,9 +420,14 @@ export function MenuEditorPage() {
           <button className="btn btn-primary" type="button" onClick={() => void onSave()} disabled={working || !dirty}>
             {busy === "save" ? copy.menuSaving : copy.menuSave}
           </button>
-          <button className="btn" type="button" onClick={() => void onPoster()} disabled={working || !template}>
-            {copy.menuExportPoster}
+          <button className="btn" type="button" onClick={() => void onPoster(false)} disabled={working || !template}>
+            {draft.pageCount > 1 ? copy.menuExportPosterPage : copy.menuExportPoster}
           </button>
+          {draft.pageCount > 1 && (
+            <button className="btn" type="button" onClick={() => void onPoster(true)} disabled={working || !template}>
+              {copy.menuExportPosterAll}
+            </button>
+          )}
           <button
             className="btn"
             type="button"
@@ -414,88 +513,83 @@ export function MenuEditorPage() {
                 </button>
               ))}
             </div>
-            {draft.layoutPreset === "FREEFORM" && <small className="hint">{copy.menuFreeformHint}</small>}
-          </fieldset>
-
-          <fieldset className="menu-fieldset">
-            <legend>
-              {copy.menuDishesField.replace("{count}", String(draft.items.length)).replace("{max}", String(MAX_MENU_ITEMS))}
-            </legend>
-            {draft.items.length === 0 && <p className="hint">{copy.menuNoDishesYet}</p>}
-            <ol className="menu-item-list">
-              {draft.items.map((item, index) => (
-                <li key={item.blockId} className={item.blockId === selectedBlockId ? "is-selected" : undefined}>
-                  <button type="button" className="menu-item-list__name" onClick={() => setSelectedBlockId(item.blockId)}>
-                    {item.dish?.icon16AssetId && (
-                      <img src={assetUrl(item.dish.icon16AssetId) ?? ""} alt="" width={24} height={24} />
-                    )}
-                    <span>{itemTitle(item) || copy.menuDishMissing}</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-small"
-                    aria-label={copy.menuMoveUp.replace("{name}", itemTitle(item))}
-                    disabled={index === 0}
-                    onClick={() => onMove(item.blockId, -1)}
-                  >
-                    ↑
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-small"
-                    aria-label={copy.menuMoveDown.replace("{name}", itemTitle(item))}
-                    disabled={index === draft.items.length - 1}
-                    onClick={() => onMove(item.blockId, 1)}
-                  >
-                    ↓
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-small"
-                    aria-label={copy.menuRemoveDish.replace("{name}", itemTitle(item))}
-                    onClick={() => onRemove(item.blockId)}
-                  >
-                    ×
-                  </button>
-                </li>
-              ))}
-            </ol>
-          </fieldset>
-
-          <fieldset className="menu-fieldset">
-            <legend>{copy.menuPickFromCookbook}</legend>
-            {cookbook.data && cookbook.data.length === 0 && <p className="hint">{copy.menuCookbookEmpty}</p>}
-            <ul className="menu-dish-picker">
-              {(cookbook.data ?? []).map((dish) => (
-                <li key={dish.dishId}>
-                  {dish.icon16AssetId && <img src={assetUrl(dish.icon16AssetId) ?? ""} alt="" width={24} height={24} />}
-                  <span>{dish.displayName}</span>
-                  <button
-                    type="button"
-                    className="btn btn-small"
-                    disabled={working || full || inMenu.has(dish.dishId)}
-                    aria-label={copy.menuAddDish.replace("{name}", dish.displayName)}
-                    onClick={() => void onAddDish(dish)}
-                  >
-                    {inMenu.has(dish.dishId) ? copy.menuDishAdded : "+"}
-                  </button>
-                </li>
-              ))}
-            </ul>
+            <small className="hint">
+              {draft.layoutPreset === "FREEFORM"
+                ? copy.menuFreeformHint
+                : classic
+                  ? copy.menuClassicHint
+                  : copy.menuDragHint}
+            </small>
           </fieldset>
         </aside>
 
         <section className="menu-stage">
-          {template ? (
-            <MenuCanvas
-              draft={draft}
-              template={template}
-              selectedBlockId={selectedBlockId}
-              onSelect={setSelectedBlockId}
-              onMoveBlock={(blockId, box) => updateItem(blockId, box)}
-            />
-          ) : (
+          <div className="menu-page-bar" role="toolbar" aria-label={copy.menuPagesToolbar}>
+            <button
+              className="btn btn-primary btn-small"
+              type="button"
+              onClick={() => setPicking(true)}
+              disabled={working}
+            >
+              {copy.menuOpenPicker}
+            </button>
+            <span className="menu-page-bar__count">
+              {copy.menuDishCount.replace("{count}", String(draft.items.length)).replace("{max}", String(MAX_MENU_ITEMS))}
+            </span>
+            {draft.pageCount >= 3 && (
+              <button
+                className="btn btn-small"
+                type="button"
+                onClick={() => goToPage(page - 1)}
+                disabled={page === 0}
+                aria-label={copy.menuPrevPage}
+              >
+                ◀
+              </button>
+            )}
+            <span className="menu-page-bar__indicator" aria-live="polite">
+              {copy.menuPageIndicator
+                .replace("{page}", String(page + 1))
+                .replace("{total}", String(draft.pageCount))}
+            </span>
+            {draft.pageCount >= 3 && (
+              <button
+                className="btn btn-small"
+                type="button"
+                onClick={() => goToPage(page + 1)}
+                disabled={page >= draft.pageCount - 1}
+                aria-label={copy.menuNextPage}
+              >
+                ▶
+              </button>
+            )}
+            <button
+              className="btn btn-small"
+              type="button"
+              onClick={onAddPage}
+              disabled={draft.pageCount >= MAX_MENU_PAGES}
+            >
+              {copy.menuAddPage}
+            </button>
+            {draft.pageCount > 1 && (
+              <button className="btn btn-small" type="button" onClick={onRemovePage}>
+                {copy.menuRemovePage}
+              </button>
+            )}
+          </div>
+
+          {!template ? (
             <p className="hint">{copy.menuTemplateMissing}</p>
+          ) : draft.pageCount === 1 ? (
+            <div className="menu-pages is-single">{canvasFor(0)}</div>
+          ) : draft.pageCount === 2 ? (
+            <div className="menu-pages is-spread">{[0, 1].map(canvasFor)}</div>
+          ) : (
+            <div className="menu-pages is-book" data-page={page}>
+              <div key={`${page}-${flip ?? "none"}`} className={`menu-book__leaf${flip ? ` is-flip-${flip}` : ""}`}>
+                {canvasFor(page)}
+              </div>
+            </div>
           )}
         </section>
 
@@ -524,6 +618,14 @@ export function MenuEditorPage() {
                 })}
                 {!selected.dish?.previewAssetId && <small className="hint">{copy.menuNoPreviewHint}</small>}
               </fieldset>
+              <label className="menu-mode menu-hide-blurb">
+                <input
+                  type="checkbox"
+                  checked={selected.hideBlurb}
+                  onChange={(event) => updateItem(selected.blockId, { hideBlurb: event.target.checked })}
+                />
+                <span>{copy.menuHideBlurb}</span>
+              </label>
               <label className="menu-field">
                 <span>{copy.menuItemTitleField}</span>
                 <input
@@ -545,18 +647,61 @@ export function MenuEditorPage() {
               </label>
               <label className="menu-field">
                 <span>{copy.menuItemPriceField}</span>
-                <input
-                  value={selected.priceLabelOverride ?? ""}
-                  maxLength={24}
-                  placeholder={selected.dish ? `${selected.dish.sellPrice}G` : ""}
-                  onChange={(event) => updateItem(selected.blockId, { priceLabelOverride: event.target.value })}
-                />
+                <span className="menu-price-input">
+                  <input
+                    type="number"
+                    aria-label={copy.menuItemPriceField}
+                    inputMode="numeric"
+                    min={1}
+                    max={50000}
+                    step={1}
+                    value={selected.sellPriceOverride ?? ""}
+                    placeholder={selected.dish ? String(selected.dish.sellPrice) : ""}
+                    onChange={(event) => {
+                      const raw = event.target.value;
+                      const value = raw === "" ? null : Math.min(50000, Math.max(1, Math.round(Number(raw))));
+                      // A typed price replaces any legacy free-text price label.
+                      updateItem(selected.blockId, {
+                        sellPriceOverride: Number.isFinite(value) ? value : null,
+                        priceLabelOverride: null,
+                      });
+                    }}
+                  />
+                  <span aria-hidden="true">G</span>
+                </span>
               </label>
+              {draft.pageCount > 1 && (
+                <label className="menu-field">
+                  <span>{copy.menuMoveToPageField}</span>
+                  <select
+                    value={selected.pageIndex}
+                    onChange={(event) => change((current) => moveToPage(current, selected.blockId, Number(event.target.value)))}
+                  >
+                    {Array.from({ length: draft.pageCount }, (_, index) => (
+                      <option key={index} value={index}>
+                        {copy.menuPageLabel.replace("{page}", String(index + 1))}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
               <small className="hint">{copy.menuOverrideHint}</small>
             </>
           )}
         </aside>
       </div>
+
+      {picking && (
+        <CookbookPickerModal
+          dishes={cookbook.data ?? []}
+          inMenu={inMenu}
+          targetPage={page + 1}
+          full={full}
+          busy={working}
+          onAdd={(dish) => void onAddDish(dish)}
+          onClose={() => setPicking(false)}
+        />
+      )}
     </main>
   );
 }

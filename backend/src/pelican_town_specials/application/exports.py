@@ -8,7 +8,7 @@ so a staging ZIP can never be downloaded.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from datetime import datetime
 from pathlib import Path
 from typing import BinaryIO
@@ -105,7 +105,13 @@ class ExportService:
         spec: ExportSpec,
         *,
         idempotency_key: str,
+        dish_overrides: Mapping[UUID, ArchivedDish] | None = None,
     ) -> ExportRecord:
+        """Validate and compile; ``dish_overrides`` swaps in read-only menu edits.
+
+        The overrides (Tech Pack T4B menu name/blurb/price edits) only feed this
+        export's validation, hashes and compiled mod; the archive is untouched.
+        """
         normalized_key = idempotency_key.strip()
         if not normalized_key:
             raise self._idempotency_key_required_error()
@@ -130,7 +136,10 @@ class ExportService:
             # Idempotent replay: this key already produced an export.
             return record
 
-        dishes = self._resolve_dishes(spec.dish_ids)
+        dishes = [
+            (dish_overrides or {}).get(dish.dish_id, dish)
+            for dish in self._resolve_dishes(spec.dish_ids)
+        ]
         dish_content_hashes = {
             str(dish.dish_id): dish.content_hash for dish in dishes
         }

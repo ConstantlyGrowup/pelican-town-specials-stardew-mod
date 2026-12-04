@@ -42,12 +42,15 @@ from pelican_town_specials.domain.errors import AppError
 from pelican_town_specials.domain.export import ExportRecord, ExportSpec
 from pelican_town_specials.domain.menu import (
     MAX_MENU_ITEMS,
+    MAX_MENU_PAGES,
+    MAX_SELL_PRICE,
     MENU_SLUG_PATTERN,
     MenuImageDisplayMode,
     MenuItemBlock,
     MenuLayoutPreset,
     MenuOrigin,
     MenuRecord,
+    effective_sell_price,
     menu_slug_to_pack_slug,
 )
 from pelican_town_specials.domain.validation import ValidationSeverity
@@ -239,6 +242,9 @@ class MenuItemView(StrictModel):
     blurb_override: str | None
     price_label_override: str | None
     order_index: int
+    page_index: int
+    sell_price_override: int | None
+    hide_blurb: bool
     x: float | None
     y: float | None
     w: float | None
@@ -246,6 +252,7 @@ class MenuItemView(StrictModel):
     title: str
     blurb: str
     price_label: str
+    effective_sell_price: int | None
     dish: MenuDishView | None
 
 
@@ -256,6 +263,7 @@ class MenuDetailView(StrictModel):
     subtitle: str | None
     template_id: str
     layout_preset: MenuLayoutPreset
+    page_count: int
     items: list[MenuItemView]
     origin: MenuOrigin
     imported_from_author: str | None
@@ -270,6 +278,7 @@ class MenuSummaryView(StrictModel):
     subtitle: str | None
     template_id: str
     layout_preset: MenuLayoutPreset
+    page_count: int
     item_count: int
     origin: MenuOrigin
     icon_16_asset_ids: list[UUID]
@@ -316,6 +325,9 @@ class MenuItemInput(StrictModel):
     title_override: str | None = Field(default=None, max_length=60)
     blurb_override: str | None = Field(default=None, max_length=400)
     price_label_override: str | None = Field(default=None, max_length=24)
+    page_index: int = Field(default=0, ge=0, le=MAX_MENU_PAGES - 1)
+    sell_price_override: int | None = Field(default=None, ge=1, le=MAX_SELL_PRICE)
+    hide_blurb: bool = False
     x: float | None = Field(default=None, ge=0.0, le=1.0)
     y: float | None = Field(default=None, ge=0.0, le=1.0)
     w: float | None = Field(default=None, ge=0.0, le=1.0)
@@ -343,6 +355,7 @@ class UpdateMenuRequest(StrictModel):
     subtitle: str | None = Field(default=None, max_length=120)
     template_id: str = Field(min_length=1, max_length=64)
     layout_preset: MenuLayoutPreset
+    page_count: int = Field(default=1, ge=1, le=MAX_MENU_PAGES)
     items: list[MenuItemInput] = Field(default_factory=list, max_length=MAX_MENU_ITEMS)
 
     @field_validator("layout_preset", mode="before")
@@ -451,6 +464,8 @@ class MenuService:
             raise _menu_invalid("menuSlug", "menuSlug must match ^[a-z0-9][a-z0-9-]{1,47}$")
         if self._slug_taken(request.menu_slug, menu_id):
             raise _menu_invalid("menuSlug", "another menu already uses this menuSlug")
+        if any(item.page_index >= request.page_count for item in request.items):
+            raise _menu_invalid("pageIndex", "every item pageIndex must be below pageCount")
         seen_blocks: set[UUID] = set()
         items: list[MenuItemBlock] = []
         for index, item in enumerate(request.items):
@@ -466,6 +481,9 @@ class MenuService:
                     blurb_override=item.blurb_override,
                     price_label_override=item.price_label_override,
                     order_index=index,
+                    page_index=item.page_index,
+                    sell_price_override=item.sell_price_override,
+                    hide_blurb=item.hide_blurb,
                     x=item.x,
                     y=item.y,
                     w=item.w,
@@ -479,6 +497,7 @@ class MenuService:
             subtitle=request.subtitle,
             template_id=request.template_id,
             layout_preset=request.layout_preset,
+            page_count=request.page_count,
             items=items,
             origin=current.origin,
             imported_from_author=current.imported_from_author,
@@ -506,6 +525,12 @@ class MenuService:
         missing = [str(dish_id) for dish_id in dish_ids if dish_id not in dishes]
         if missing:
             raise _menu_dishes_missing(missing)
+        # Tech Pack T4B: the menu's name, blurb and price edits go into the mod.
+        # The overrides live only in memory; the cookbook dish never changes.
+        overrides: dict[UUID, ArchivedDish] = {}
+        for block in _ordered(record.items):
+            if block.dish_id not in overrides:
+                overrides[block.dish_id] = _menu_dish(dishes[block.dish_id], block)
         spec = ExportSpec.model_validate(
             {
                 "dish_ids": dish_ids,
@@ -516,7 +541,9 @@ class MenuService:
                 "language": request.language,
             }
         )
-        return self._exports.create_export(spec, idempotency_key=idempotency_key)
+        return self._exports.create_export(
+            spec, idempotency_key=idempotency_key, dish_overrides=overrides
+        )
 
     # .ptsmenu export
     def export_package(self, menu_id: UUID) -> MenuPackage:
@@ -629,6 +656,7 @@ class MenuService:
                 else self._templates.default_template_id()
             ),
             layout_preset=menu.layout_preset,
+            page_count=menu.page_count,
             items=[
                 MenuItemBlock.model_validate(
                     {
@@ -711,6 +739,7 @@ class MenuService:
             subtitle=record.subtitle,
             template_id=record.template_id,
             layout_preset=record.layout_preset,
+            page_count=record.page_count,
             item_count=len(record.items),
             origin=record.origin,
             icon_16_asset_ids=icons[:_COVER_ICON_LIMIT],
@@ -721,13 +750,15 @@ class MenuService:
         items: list[MenuItemView] = []
         for item in _ordered(record.items):
             dish = dishes.get(item.dish_id)
+            price = effective_sell_price(item, dish.gameplay.sell_price) if dish else item.sell_price_override
             items.append(
                 MenuItemView(
                     **item.model_dump(),
                     title=item.title_override or (dish.presentation.display_name if dish else ""),
                     blurb=item.blurb_override or (dish.presentation.description if dish else ""),
                     price_label=item.price_label_override
-                    or (f"{dish.gameplay.sell_price}{_DEFAULT_PRICE_SUFFIX}" if dish else ""),
+                    or (f"{price}{_DEFAULT_PRICE_SUFFIX}" if price is not None else ""),
+                    effective_sell_price=price,
                     dish=_dish_view(dish) if dish else None,
                 )
             )
@@ -738,6 +769,7 @@ class MenuService:
             subtitle=record.subtitle,
             template_id=record.template_id,
             layout_preset=record.layout_preset,
+            page_count=record.page_count,
             items=items,
             origin=record.origin,
             imported_from_author=record.imported_from_author,
@@ -750,7 +782,36 @@ class MenuService:
 
 
 def _ordered(items: list[MenuItemBlock]) -> list[MenuItemBlock]:
-    return sorted(items, key=lambda item: item.order_index)
+    return sorted(items, key=lambda item: (item.page_index, item.order_index))
+
+
+def _menu_dish(dish: ArchivedDish, block: MenuItemBlock) -> ArchivedDish:
+    """The dish as this menu shows it: name, blurb and price edits applied."""
+    presentation = dish.presentation.model_copy(
+        update={
+            "display_name": block.title_override or dish.presentation.display_name,
+            "description": block.blurb_override or dish.presentation.description,
+        }
+    )
+    gameplay = dish.gameplay.model_copy(
+        update={"sell_price": effective_sell_price(block, dish.gameplay.sell_price)}
+    )
+    if presentation == dish.presentation and gameplay == dish.gameplay:
+        return dish
+    return ArchivedDish(
+        schema_version=dish.schema_version,
+        dish_id=dish.dish_id,
+        archive_revision=dish.archive_revision,
+        archived_at=dish.archived_at,
+        presentation=presentation,
+        gameplay=gameplay,
+        visuals=dish.visuals,
+        content_hash=compute_content_hash(presentation, gameplay, dish.visuals),
+        internal_provenance=dish.internal_provenance,
+        source_draft_id=dish.source_draft_id,
+        source=dish.source,
+        origin=dish.origin,
+    )
 
 
 def _iso(value: Any) -> str:
@@ -783,7 +844,7 @@ def _default_mode(dish: ArchivedDish) -> MenuImageDisplayMode:
 
 def _fit_mode(mode: MenuImageDisplayMode, dish: ArchivedDish | None) -> MenuImageDisplayMode:
     """A two-picture dish cannot show a preview: fall back to the photo or icon."""
-    if dish is None:
+    if dish is None or mode is MenuImageDisplayMode.NONE:
         return mode
     if mode is MenuImageDisplayMode.PREVIEW and dish.visuals.preview_asset_id is None:
         return _default_mode(dish)

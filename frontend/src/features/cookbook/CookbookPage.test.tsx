@@ -195,7 +195,8 @@ describe("cookbook", () => {
       "src",
       "/api/v1/assets/00000000-0000-4000-8000-000000000002",
     );
-    expect(screen.getByRole("img", { name: "春日面碗像素图标" })).toHaveAttribute(
+    fireEvent.click(screen.getByRole("button", { name: copy.galleryIcon }));
+    expect((await screen.findByRole("img", { name: "春日面碗像素图标" }))).toHaveAttribute(
       "src",
       "/api/v1/assets/00000000-0000-4000-8000-000000000003",
     );

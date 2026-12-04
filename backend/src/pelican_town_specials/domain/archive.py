@@ -206,6 +206,7 @@ class CookbookDishSummary(StrictModel):
     preview_asset_id: UUID | None = None
     icon_16_asset_id: UUID | None = None
     origin: DishOrigin = "LOCAL"
+    sell_price: int | None = None
 
     @field_validator("dish_id", mode="before")
     @classmethod
@@ -239,6 +240,7 @@ class CookbookDishSummary(StrictModel):
             preview_asset_id=archive.visuals.preview_asset_id,
             icon_16_asset_id=archive.visuals.icon_16_asset_id,
             origin=archive.origin,
+            sell_price=archive.gameplay.sell_price,
         )
 
 

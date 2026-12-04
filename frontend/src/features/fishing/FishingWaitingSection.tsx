@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { apiClient } from "../../api/client";
 import type { components } from "../../api/generated/schema";
+import anglerPortraitUrl from "../../assets/fishing/angler-portrait.png";
 import basketTrophyUrl from "../../assets/fishing/basket-trophy.png";
 import coinUrl from "../../assets/fishing/coin-g.png";
 import riverUrl from "../../assets/fishing/river-strip-bg.png";
@@ -31,6 +32,9 @@ type SessionHaul = {
   best: { speciesId: FishSpeciesId; gold: number } | null;
   newStickerIds: string[];
 };
+
+/** Reads Math.random at call time, so a page-level override is honoured. */
+const liveRandom: Random = () => Math.random();
 
 const EMPTY_HAUL: SessionHaul = { fishCaught: 0, gold: 0, best: null, newStickerIds: [] };
 
@@ -74,7 +78,7 @@ export function FishingWaitingSection({
   generating,
   resultReady,
   onShowResult,
-  random = Math.random,
+  random = liveRandom,
 }: FishingWaitingSectionProps) {
   const copy = useCopy();
   const queryClient = useQueryClient();
@@ -352,9 +356,18 @@ export function FishingWaitingSection({
             </div>
           )}
           <div className="fishing-corner__heading">
-            <div>
-              <p className="eyebrow">{copy.fishingEyebrow}</p>
-              <h2>{copy.fishingTitle}</h2>
+            <div className="fishing-corner__title">
+              <img
+                className="fishing-angler-portrait"
+                src={anglerPortraitUrl}
+                alt={copy.fishingAnglerAlt}
+                width={64}
+                height={64}
+              />
+              <div>
+                <p className="eyebrow">{copy.fishingEyebrow}</p>
+                <h2>{copy.fishingTitle}</h2>
+              </div>
             </div>
             {lifetime && (
               <p className="fishing-lifetime" aria-label={copy.fishingLifetimeAria}>
@@ -451,7 +464,16 @@ export function FishingWaitingSection({
                 <span key={index} style={{ ["--i" as string]: index }} />
               ))}
             </div>
-            <img src={basketTrophyUrl} alt="" width={72} height={72} className="fishing-celebration__trophy" />
+            <div className="fishing-celebration__hero">
+              <img
+                src={anglerPortraitUrl}
+                alt={copy.fishingAnglerAlt}
+                width={64}
+                height={64}
+                className="fishing-angler-portrait"
+              />
+              <img src={basketTrophyUrl} alt="" width={72} height={72} className="fishing-celebration__trophy" />
+            </div>
             <p>{copy.fishingCelebrationIntro}</p>
             <ul className="fishing-celebration__facts">
               <li>{copy.fishingCelebrationFish.replace("{count}", String(haul.fishCaught))}</li>

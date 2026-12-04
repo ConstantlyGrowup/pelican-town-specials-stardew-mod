@@ -162,7 +162,8 @@ describe("ask gus review", () => {
       "src",
       "/api/v1/assets/preview-1",
     );
-    expect(screen.getByRole("img", { name: "南瓜汤像素图标" })).toHaveAttribute(
+    fireEvent.click(screen.getByRole("button", { name: copy.galleryIcon }));
+    expect((await screen.findByRole("img", { name: "南瓜汤像素图标" }))).toHaveAttribute(
       "src",
       "/api/v1/assets/icon-1",
     );

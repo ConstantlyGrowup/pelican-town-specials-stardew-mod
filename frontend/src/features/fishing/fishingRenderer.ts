@@ -1,11 +1,18 @@
 /**
- * Canvas drawing for the fishing minigame (browser only; tests mock this module).
+ * Canvas drawing for the fishing minigame.
  *
  * One 368×96 logical canvas: the 320×96 river strip on the left, a 48×96
- * wooden fishing meter on the right. Every sprite is drawn at integer scale
- * with smoothing off so the 16×16 pixel art stays crisp.
+ * wooden fishing meter on the right. Abigail stands on the jetty in every
+ * phase (Tech Pack T4B) and lifts the catch above her head. Sprites are drawn
+ * at integer scale with smoothing off so the pixel art stays crisp.
+ *
+ * `drawFishingFrame` is pure apart from the context and sprite provider, so
+ * tests can inject both; `createFishingRenderer` wires the browser versions.
  */
 
+import anglerCelebrateUrl from "../../assets/fishing/angler-celebrate.png";
+import anglerIdleUrl from "../../assets/fishing/angler-idle.png";
+import anglerReelingUrl from "../../assets/fishing/angler-reeling.png";
 import biteAlertUrl from "../../assets/fishing/bite-alert.png";
 import bobberUrl from "../../assets/fishing/bobber.png";
 import riverUrl from "../../assets/fishing/river-strip-bg.png";
@@ -16,10 +23,21 @@ import { BAR_SIZE, treasureVisible, type FishingState } from "./fishingEngine";
 export const CANVAS_WIDTH = 368;
 export const CANVAS_HEIGHT = 96;
 
+export const ANGLER_SPRITES = {
+  idle: anglerIdleUrl,
+  reeling: anglerReelingUrl,
+  celebrate: anglerCelebrateUrl,
+} as const;
+export const ANGLER_POSITION = { x: 2, y: 24 };
+export const ROD_TIP_IDLE = { x: 47, y: 38 };
+export const ROD_TIP_REELING = { x: 45, y: 34 };
+/** The caught fish sits on Abigail's raised hands (y minus a small bounce). */
+export const HELD_FISH = { x: 12, y: 25 };
+export const DECK_TREASURE = { x: 30, y: 54 };
+
 const SCENE_WIDTH = 320;
 const BOBBER_X = 188;
 const BOBBER_Y = 58;
-const ROD_TIP = { x: 46, y: 20 };
 
 const METER_X = SCENE_WIDTH;
 const TROUGH = { x: METER_X + 6, y: 4, width: 20, height: 88 };
@@ -34,15 +52,42 @@ const COLORS = {
   bar: "#56883B",
   barLight: "#8FC46A",
   line: "#FFFDF7",
+  outline: "#FFFDF7",
   progressLow: "#C93B2B",
   progressMid: "#F4C852",
   progressHigh: "#56883B",
   ripple: "#D6E6F0",
 };
 
-const images = new Map<string, HTMLImageElement>();
+export type Drawable = CanvasImageSource & { width: number; height: number };
 
-function sprite(url: string): HTMLImageElement {
+export type SpriteProvider = {
+  /** A loaded sprite, or null while it is still loading. */
+  get: (url: string) => Drawable | null;
+  /** The sprite as a solid warm-white silhouette, for 1px outlines. */
+  outline: (url: string) => Drawable | null;
+};
+
+export type FishingRenderer = {
+  draw: (state: FishingState, seconds: number) => void;
+};
+
+export function heldFishBounce(seconds: number): number {
+  return Math.round(Math.abs(Math.sin(seconds * 7)) * 2);
+}
+
+export function anglerFor(phase: FishingState["phase"]): keyof typeof ANGLER_SPRITES {
+  if (phase === "CAUGHT") return "celebrate";
+  if (phase === "BITE_WINDOW" || phase === "REELING") return "reeling";
+  return "idle";
+}
+
+// --- browser sprite provider ----------------------------------------------------
+
+const images = new Map<string, HTMLImageElement>();
+const silhouettes = new Map<string, HTMLCanvasElement | null>();
+
+function loadImage(url: string): HTMLImageElement {
   let image = images.get(url);
   if (!image) {
     image = new Image();
@@ -56,8 +101,34 @@ function ready(image: HTMLImageElement): boolean {
   return image.complete && image.naturalWidth > 0;
 }
 
-export type FishingRenderer = {
-  draw: (state: FishingState, seconds: number) => void;
+const browserSprites: SpriteProvider = {
+  get(url) {
+    const image = loadImage(url);
+    return ready(image) ? image : null;
+  },
+  outline(url) {
+    if (silhouettes.has(url)) {
+      return silhouettes.get(url) ?? null;
+    }
+    const image = loadImage(url);
+    if (!ready(image)) {
+      return null;
+    }
+    const canvas = document.createElement("canvas");
+    canvas.width = image.naturalWidth;
+    canvas.height = image.naturalHeight;
+    const context = canvas.getContext("2d");
+    if (!context) {
+      silhouettes.set(url, null);
+      return null;
+    }
+    context.drawImage(image, 0, 0);
+    context.globalCompositeOperation = "source-in";
+    context.fillStyle = COLORS.outline;
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    silhouettes.set(url, canvas);
+    return canvas;
+  },
 };
 
 export function createFishingRenderer(canvas: HTMLCanvasElement): FishingRenderer | null {
@@ -68,21 +139,44 @@ export function createFishingRenderer(canvas: HTMLCanvasElement): FishingRendere
   canvas.width = CANVAS_WIDTH;
   canvas.height = CANVAS_HEIGHT;
   // Warm the sprite cache so the first bite does not flash.
-  [riverUrl, bobberUrl, biteAlertUrl, treasureUrl, ...FISH_SPECIES.map((s) => s.sprite)].forEach(sprite);
+  [
+    riverUrl,
+    bobberUrl,
+    biteAlertUrl,
+    treasureUrl,
+    ...Object.values(ANGLER_SPRITES),
+    ...FISH_SPECIES.map((species) => species.sprite),
+  ].forEach(loadImage);
   return {
-    draw(state, seconds) {
-      context.imageSmoothingEnabled = false;
-      context.clearRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
-      drawScene(context, state, seconds);
-      drawMeter(context, state);
-    },
+    draw: (state, seconds) => drawFishingFrame(context, state, seconds, browserSprites),
   };
 }
 
-function drawImage(context: CanvasRenderingContext2D, url: string, x: number, y: number, scale = 1) {
-  const image = sprite(url);
-  if (ready(image)) {
-    context.drawImage(image, Math.round(x), Math.round(y), image.naturalWidth * scale, image.naturalHeight * scale);
+// --- drawing ------------------------------------------------------------------------
+
+export function drawFishingFrame(
+  context: CanvasRenderingContext2D,
+  state: FishingState,
+  seconds: number,
+  sprites: SpriteProvider,
+) {
+  context.imageSmoothingEnabled = false;
+  context.clearRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+  drawScene(context, state, seconds, sprites);
+  drawMeter(context, state, sprites);
+}
+
+function drawSprite(
+  context: CanvasRenderingContext2D,
+  sprites: SpriteProvider,
+  url: string,
+  x: number,
+  y: number,
+  scale = 1,
+) {
+  const image = sprites.get(url);
+  if (image) {
+    context.drawImage(image, Math.round(x), Math.round(y), image.width * scale, image.height * scale);
   }
 }
 
@@ -114,11 +208,37 @@ function pixelLine(context: CanvasRenderingContext2D, from: { x: number; y: numb
   }
 }
 
-function drawScene(context: CanvasRenderingContext2D, state: FishingState, seconds: number) {
-  drawImage(context, riverUrl, 0, 0);
+function drawScene(context: CanvasRenderingContext2D, state: FishingState, seconds: number, sprites: SpriteProvider) {
+  drawSprite(context, sprites, riverUrl, 0, 0);
+  const pose = anglerFor(state.phase);
+  drawSprite(context, sprites, ANGLER_SPRITES[pose], ANGLER_POSITION.x, ANGLER_POSITION.y);
+
+  if (state.phase === "CAUGHT") {
+    if (state.species) {
+      const x = HELD_FISH.x;
+      const y = HELD_FISH.y - heldFishBounce(seconds);
+      const outline = sprites.outline(state.species.sprite);
+      if (outline) {
+        for (const [dx, dy] of [
+          [1, 0],
+          [-1, 0],
+          [0, 1],
+          [0, -1],
+        ]) {
+          context.drawImage(outline, x + dx, y + dy, outline.width, outline.height);
+        }
+      }
+      drawSprite(context, sprites, state.species.sprite, x, y);
+    }
+    if (state.treasure?.collected) {
+      drawSprite(context, sprites, treasureUrl, DECK_TREASURE.x, DECK_TREASURE.y);
+    }
+    return;
+  }
   if (state.phase === "IDLE") {
     return;
   }
+
   let bobberY = BOBBER_Y + Math.round(Math.sin(seconds * 2.4));
   let bobberX = BOBBER_X;
   if (state.phase === "BITE_WINDOW") {
@@ -129,7 +249,7 @@ function drawScene(context: CanvasRenderingContext2D, state: FishingState, secon
   }
 
   context.fillStyle = COLORS.line;
-  pixelLine(context, ROD_TIP, { x: bobberX + 8, y: bobberY + 3 });
+  pixelLine(context, pose === "reeling" ? ROD_TIP_REELING : ROD_TIP_IDLE, { x: bobberX + 8, y: bobberY + 3 });
 
   if (state.phase === "WAITING_BITE" || state.phase === "REELING") {
     // A soft ripple ring that slowly breathes around the bobber.
@@ -138,19 +258,10 @@ function drawScene(context: CanvasRenderingContext2D, state: FishingState, secon
     context.fillRect(bobberX + 8 - radius, bobberY + 13, 4, 1);
     context.fillRect(bobberX + 4 + radius, bobberY + 13, 4, 1);
   }
-  if (state.phase !== "CAUGHT") {
-    drawImage(context, bobberUrl, bobberX, bobberY);
-  }
+  drawSprite(context, sprites, bobberUrl, bobberX, bobberY);
   if (state.phase === "BITE_WINDOW") {
     const hop = Math.round(Math.abs(Math.sin(seconds * 9)) * 2);
-    drawImage(context, biteAlertUrl, bobberX, bobberY - 34 - hop, 2);
-  }
-  if (state.phase === "CAUGHT" && state.species) {
-    const leap = Math.round(Math.min(state.timer * 60, 18));
-    drawImage(context, state.species.sprite, bobberX - 8, BOBBER_Y - 10 - leap, 2);
-    if (state.treasure?.collected) {
-      drawImage(context, treasureUrl, bobberX + 26, BOBBER_Y - 4 - leap);
-    }
+    drawSprite(context, sprites, biteAlertUrl, bobberX, bobberY - 34 - hop, 2);
   }
 }
 
@@ -158,7 +269,7 @@ function meterY(position: number): number {
   return TROUGH.y + TROUGH.height * (1 - position);
 }
 
-function drawMeter(context: CanvasRenderingContext2D, state: FishingState) {
+function drawMeter(context: CanvasRenderingContext2D, state: FishingState, sprites: SpriteProvider) {
   context.fillStyle = COLORS.woodDark;
   context.fillRect(METER_X, 0, CANVAS_WIDTH - METER_X, CANVAS_HEIGHT);
   context.fillStyle = COLORS.wood;
@@ -187,13 +298,13 @@ function drawMeter(context: CanvasRenderingContext2D, state: FishingState) {
   const treasure = state.treasure;
   if (treasure && treasureVisible(state)) {
     const y = Math.round(meterY(treasure.position)) - 8;
-    drawImage(context, treasureUrl, TROUGH.x + 2, y);
+    drawSprite(context, sprites, treasureUrl, TROUGH.x + 2, y);
     context.fillStyle = COLORS.progressMid;
     context.fillRect(TROUGH.x + 2, y + 16, Math.round(16 * treasure.progress), 1);
   }
 
   if (state.species) {
-    drawImage(context, state.species.sprite, TROUGH.x + 2, Math.round(meterY(state.fishPosition)) - 8);
+    drawSprite(context, sprites, state.species.sprite, TROUGH.x + 2, Math.round(meterY(state.fishPosition)) - 8);
   }
 
   const filled = Math.round(PROGRESS.height * state.progress);

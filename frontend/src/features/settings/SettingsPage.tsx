@@ -115,28 +115,6 @@ export function SettingsPage() {
     },
   });
 
-  const [restoreBusy, setRestoreBusy] = useState(false);
-  const [restoreResult, setRestoreResult] = useState<
-    { dishes: number; menus: number } | "failed" | null
-  >(null);
-
-  // Tech Pack T5B: bring back the official Star9ucks & KuTea samples on request.
-  async function onRestoreSamples() {
-    setRestoreBusy(true);
-    setRestoreResult(null);
-    const { data, error } = await apiClient.POST("/api/v1/onboarding/restore-samples", {
-      body: { language: locale },
-    });
-    setRestoreBusy(false);
-    if (error || !data) {
-      setRestoreResult("failed");
-      return;
-    }
-    setRestoreResult({ dishes: data.restoredDishCount, menus: data.restoredMenuCount });
-    void queryClient.invalidateQueries({ queryKey: ["cookbook"] });
-    void queryClient.invalidateQueries({ queryKey: ["menus"] });
-  }
-
   async function onEnableTrial() {
     const { data, error } = await apiClient.POST("/api/v1/settings/provider/trial");
     if (error || !data) {
@@ -592,38 +570,6 @@ export function SettingsPage() {
           </>
         )}
         {trialMessage && <p role="status">{copy[trialMessage]}</p>}
-      </section>
-
-      <section
-        className="paper-panel settings-samples-panel"
-        aria-labelledby="samples-section-title"
-      >
-        <div className="panel-section-heading">
-          <div>
-            <p className="eyebrow">{copy.eyebrowSamples}</p>
-            <h2 id="samples-section-title">{copy.samplesSectionTitle}</h2>
-          </div>
-        </div>
-        <p>{copy.samplesSectionDescription}</p>
-        <button
-          className="btn"
-          type="button"
-          disabled={restoreBusy}
-          onClick={() => void onRestoreSamples()}
-        >
-          {restoreBusy ? copy.samplesRestoring : copy.samplesRestoreButton}
-        </button>
-        {restoreResult && (
-          <p className="status-banner status-info" role="status">
-            {restoreResult === "failed"
-              ? copy.samplesRestoreFailed
-              : restoreResult.dishes + restoreResult.menus === 0
-                ? copy.samplesNothingToRestore
-                : copy.samplesRestored
-                    .replace("{dishes}", String(restoreResult.dishes))
-                    .replace("{menus}", String(restoreResult.menus))}
-          </p>
-        )}
       </section>
     </main>
   );

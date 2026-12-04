@@ -14,12 +14,22 @@ export type Pixels = Uint8ClampedArray;
 /** Paint overrides: undefined = untouched, "erase" = forced transparent. */
 export type PaintCell = string | "erase" | undefined;
 
-export type StickerLayerId = "vessel" | "filling" | "topping";
-export const STICKER_LAYERS: readonly StickerLayerId[] = ["vessel", "filling", "topping"];
+/** Tech Pack T4B: every placed part is its own instance on a stack. */
+export type SpriteKind = "vessel" | "filling" | "topping" | "sticker";
+export const SPRITE_KIND_ORDER: readonly SpriteKind[] = ["vessel", "filling", "topping", "sticker"];
+export const MAX_VESSELS = 1;
+export const MAX_FILLINGS = 4;
+/** Toppings and fishing reward stickers share one budget. */
+export const MAX_GARNISHES = 6;
 
-export type StickerLayer = {
-  spriteUrl: string | null;
-  pixels: Pixels | null;
+export type SpriteInstance = {
+  instanceId: string;
+  kind: SpriteKind;
+  spriteId: string;
+  spriteUrl: string;
+  labelZh: string;
+  labelEn: string;
+  pixels: Pixels;
   offsetX: number;
   offsetY: number;
 };
@@ -27,7 +37,9 @@ export type StickerLayer = {
 export type StudioState = {
   /** Imported picture or the existing icon of a cloned dish. */
   base: Pixels | null;
-  layers: Record<StickerLayerId, StickerLayer>;
+  /** Placed parts in insertion order; drawn grouped by kind. */
+  items: SpriteInstance[];
+  selectedInstanceId: string | null;
   paint: PaintCell[];
 };
 
@@ -38,16 +50,97 @@ export function emptyPixels(): Pixels {
   return new Uint8ClampedArray(PIXEL_COUNT * 4);
 }
 
-export function emptyLayer(): StickerLayer {
-  return { spriteUrl: null, pixels: null, offsetX: 0, offsetY: 0 };
-}
-
 export function emptyStudio(base: Pixels | null = null): StudioState {
   return {
     base,
-    layers: { vessel: emptyLayer(), filling: emptyLayer(), topping: emptyLayer() },
+    items: [],
+    selectedInstanceId: null,
     paint: new Array<PaintCell>(PIXEL_COUNT).fill(undefined),
   };
+}
+
+/** Drawing order: vessel → fillings → toppings → stickers, insertion order within a kind. */
+export function orderedItems(items: readonly SpriteInstance[]): SpriteInstance[] {
+  return SPRITE_KIND_ORDER.flatMap((kind) => items.filter((item) => item.kind === kind));
+}
+
+function isGarnish(kind: SpriteKind): boolean {
+  return kind === "topping" || kind === "sticker";
+}
+
+/** Whether one more part of `kind` fits (a vessel always fits: it replaces). */
+export function canAdd(state: StudioState, kind: SpriteKind): boolean {
+  if (kind === "vessel") return true;
+  if (kind === "filling") return state.items.filter((item) => item.kind === "filling").length < MAX_FILLINGS;
+  return state.items.filter((item) => isGarnish(item.kind)).length < MAX_GARNISHES;
+}
+
+/** Add a part and select it. A new vessel replaces the old one; full kinds are left unchanged. */
+export function addInstance(state: StudioState, instance: SpriteInstance): StudioState {
+  if (!canAdd(state, instance.kind)) {
+    return state;
+  }
+  const items =
+    instance.kind === "vessel" ? state.items.filter((item) => item.kind !== "vessel") : [...state.items];
+  return { ...state, items: [...items, instance], selectedInstanceId: instance.instanceId };
+}
+
+export function moveInstance(state: StudioState, instanceId: string, offsetX: number, offsetY: number): StudioState {
+  return {
+    ...state,
+    items: state.items.map((item) =>
+      item.instanceId === instanceId
+        ? { ...item, offsetX: clampOffset(offsetX), offsetY: clampOffset(offsetY) }
+        : item,
+    ),
+  };
+}
+
+export function removeInstance(state: StudioState, instanceId: string): StudioState {
+  return {
+    ...state,
+    items: state.items.filter((item) => item.instanceId !== instanceId),
+    selectedInstanceId: state.selectedInstanceId === instanceId ? null : state.selectedInstanceId,
+  };
+}
+
+export function selectInstance(state: StudioState, instanceId: string | null): StudioState {
+  return { ...state, selectedInstanceId: instanceId };
+}
+
+/** The topmost placed part with a visible pixel at (x, y), or null. */
+export function hitTestInstance(state: StudioState, x: number, y: number): string | null {
+  const stack = orderedItems(state.items);
+  for (let index = stack.length - 1; index >= 0; index -= 1) {
+    const item = stack[index];
+    const sx = x - item.offsetX;
+    const sy = y - item.offsetY;
+    if (inBounds(sx, sy) && item.pixels[indexOf(sx, sy) * 4 + 3] > 0) {
+      return item.instanceId;
+    }
+  }
+  return null;
+}
+
+/** Pixel bounds of a part as placed on the canvas (null when fully transparent). */
+export function instanceBounds(item: SpriteInstance): { x: number; y: number; width: number; height: number } | null {
+  let minX = GRID_SIZE;
+  let minY = GRID_SIZE;
+  let maxX = -1;
+  let maxY = -1;
+  for (let y = 0; y < GRID_SIZE; y += 1) {
+    for (let x = 0; x < GRID_SIZE; x += 1) {
+      if (item.pixels[indexOf(x, y) * 4 + 3] === 0) continue;
+      const tx = x + item.offsetX;
+      const ty = y + item.offsetY;
+      if (!inBounds(tx, ty)) continue;
+      minX = Math.min(minX, tx);
+      minY = Math.min(minY, ty);
+      maxX = Math.max(maxX, tx);
+      maxY = Math.max(maxY, ty);
+    }
+  }
+  return maxX < 0 ? null : { x: minX, y: minY, width: maxX - minX + 1, height: maxY - minY + 1 };
 }
 
 export function indexOf(x: number, y: number): number {
@@ -111,17 +204,14 @@ function drawPixels(dst: Pixels, src: Pixels, offsetX = 0, offsetY = 0): void {
   }
 }
 
-/** Final icon: base → vessel → filling → topping → paint overrides. */
+/** Final icon: base → vessel → fillings → toppings → stickers → paint overrides. */
 export function composite(state: StudioState): Pixels {
   const out = emptyPixels();
   if (state.base) {
     drawPixels(out, state.base);
   }
-  for (const id of STICKER_LAYERS) {
-    const layer = state.layers[id];
-    if (layer.pixels) {
-      drawPixels(out, layer.pixels, layer.offsetX, layer.offsetY);
-    }
+  for (const item of orderedItems(state.items)) {
+    drawPixels(out, item.pixels, item.offsetX, item.offsetY);
   }
   state.paint.forEach((cell, index) => {
     if (cell === undefined) {

@@ -5,27 +5,33 @@ import type { components } from "../../api/generated/schema";
 import { useCopy, useLocale } from "../../i18n/locale";
 import {
   GRID_SIZE,
-  STICKER_LAYERS,
+  SPRITE_KIND_ORDER,
+  addInstance,
   applyDab,
-  clampOffset,
+  canAdd,
   commit,
   composite,
   cssColorAt,
   dabIndices,
-  emptyLayer,
   emptyStudio,
   encodePng,
   floodFill,
   hasVisiblePixel,
   hexAt,
+  hitTestInstance,
+  instanceBounds,
+  moveInstance,
+  orderedItems,
   pngDataUrl,
   redo,
+  removeInstance,
+  selectInstance,
   startHistory,
   toBase64,
   undo,
   type History,
   type PaintCell,
-  type StickerLayerId,
+  type SpriteKind,
   type StudioState,
 } from "./pixelStudio/pixelGrid";
 import { decodeSprite, importPicture } from "./pixelStudio/spriteDecoder";
@@ -38,17 +44,32 @@ export type PixelIconSnapshot = {
   pngBase64: string | null;
 };
 
-type Tool = "brush" | "eraser" | "fill" | "eyedropper";
+type Tool = "select" | "brush" | "eraser" | "fill" | "eyedropper";
 type TabId = "vessels" | "fillings" | "toppings" | "stickers";
 
 const TABS: readonly TabId[] = ["vessels", "fillings", "toppings", "stickers"];
-const TAB_LAYER: Record<TabId, StickerLayerId> = {
+const TAB_KIND: Record<TabId, SpriteKind> = {
   vessels: "vessel",
   fillings: "filling",
   toppings: "topping",
-  // Fishing reward stickers are garnishes that sit on top of the dish.
-  stickers: "topping",
+  // Fishing reward stickers are garnishes drawn on top of the dish.
+  stickers: "sticker",
 };
+
+let instanceCounter = 0;
+function newInstanceId(): string {
+  instanceCounter += 1;
+  return `part-${Date.now().toString(36)}-${instanceCounter}`;
+}
+
+type Drag = { instanceId: string; startX: number; startY: number; offsetX: number; offsetY: number; moved: boolean };
+
+function isTyping(target: EventTarget | null): boolean {
+  return (
+    target instanceof HTMLElement &&
+    (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName))
+  );
+}
 const FALLBACK_PALETTE = [
   "#3B2313",
   "#6E4226",
@@ -80,7 +101,9 @@ export function PixelIconStudio({ initialIconUrl, resetKey, disabled = false, on
   const [mirror, setMirror] = useState(false);
   const [tab, setTab] = useState<TabId>("vessels");
   const [spriteError, setSpriteError] = useState(false);
+  const [limitKind, setLimitKind] = useState<SpriteKind | null>(null);
   const strokeActive = useRef(false);
+  const drag = useRef<Drag | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
 
   const manifest = useQuery({
@@ -130,13 +153,32 @@ export function PixelIconStudio({ initialIconUrl, resetKey, disabled = false, on
   useEffect(() => {
     const endStroke = () => {
       strokeActive.current = false;
+      drag.current = null;
     };
     window.addEventListener("pointerup", endStroke);
     return () => window.removeEventListener("pointerup", endStroke);
   }, []);
 
-  const activeLayerId = TAB_LAYER[tab];
-  const activeLayer = state.layers[activeLayerId];
+  // Delete / Backspace removes the selected part (never while typing).
+  const selectedId = state.selectedInstanceId;
+  useEffect(() => {
+    if (!selectedId || disabled) {
+      return;
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.key === "Delete" || event.key === "Backspace") && !isTyping(event.target)) {
+        event.preventDefault();
+        setHistory((current) => commit(current, removeInstance(current.present, selectedId)));
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [selectedId, disabled]);
+
+  const activeKind = TAB_KIND[tab];
+  const placed = orderedItems(state.items);
+  const selectedItem = state.items.find((item) => item.instanceId === selectedId) ?? null;
+  const selectionBox = selectedItem ? instanceBounds(selectedItem) : null;
   const palette = manifest.data?.recommendedPalette.length
     ? manifest.data.recommendedPalette
     : FALLBACK_PALETTE;
@@ -147,8 +189,38 @@ export function PixelIconStudio({ initialIconUrl, resetKey, disabled = false, on
     );
   }
 
+  /** Select tool: grab the topmost part under the pointer and drag it by whole cells. */
+  function selectAt(x: number, y: number) {
+    const hit = hitTestInstance(state, x, y);
+    update(selectInstance(state, hit), { newStep: false });
+    const item = state.items.find((candidate) => candidate.instanceId === hit);
+    drag.current = item
+      ? { instanceId: item.instanceId, startX: x, startY: y, offsetX: item.offsetX, offsetY: item.offsetY, moved: false }
+      : null;
+  }
+
+  function dragTo(x: number, y: number) {
+    const current = drag.current;
+    if (!current) {
+      return;
+    }
+    const next = moveInstance(
+      state,
+      current.instanceId,
+      current.offsetX + x - current.startX,
+      current.offsetY + y - current.startY,
+    );
+    // The whole drag is one undo step.
+    update(next, { newStep: !current.moved });
+    current.moved = true;
+  }
+
   function paintAt(x: number, y: number, newStep: boolean) {
     if (disabled) {
+      return;
+    }
+    if (tool === "select") {
+      if (newStep) selectAt(x, y);
       return;
     }
     if (tool === "eyedropper") {
@@ -172,39 +244,36 @@ export function PixelIconStudio({ initialIconUrl, resetKey, disabled = false, on
     );
   }
 
-  function updateLayer(layerId: StickerLayerId, patch: Partial<StudioState["layers"][StickerLayerId]>) {
-    update(
-      {
-        ...state,
-        layers: { ...state.layers, [layerId]: { ...state.layers[layerId], ...patch } },
-      },
-      { newStep: true },
-    );
-  }
-
   async function placeSprite(sprite: PixelSpriteView) {
     setSpriteError(false);
+    if (!canAdd(state, activeKind)) {
+      setLimitKind(activeKind);
+      return;
+    }
+    setLimitKind(null);
     try {
       const spritePixels = await decodeSprite(sprite.spriteUrl);
-      updateLayer(activeLayerId, {
-        spriteUrl: sprite.spriteUrl,
-        pixels: spritePixels,
-        offsetX: 0,
-        offsetY: 0,
-      });
+      setHistory((current) =>
+        commit(
+          current,
+          addInstance(current.present, {
+            instanceId: newInstanceId(),
+            kind: activeKind,
+            spriteId: sprite.id,
+            spriteUrl: sprite.spriteUrl,
+            labelZh: sprite.labelZh,
+            labelEn: sprite.labelEn,
+            pixels: spritePixels,
+            offsetX: 0,
+            offsetY: 0,
+          }),
+        ),
+      );
+      // A freshly placed part is selected and ready to drag into place.
+      setTool("select");
     } catch {
       setSpriteError(true);
     }
-  }
-
-  function nudge(dx: number, dy: number) {
-    if (!activeLayer.pixels) {
-      return;
-    }
-    updateLayer(activeLayerId, {
-      offsetX: clampOffset(activeLayer.offsetX + dx),
-      offsetY: clampOffset(activeLayer.offsetY + dy),
-    });
   }
 
   async function onImport(event: ChangeEvent<HTMLInputElement>) {
@@ -229,6 +298,7 @@ export function PixelIconStudio({ initialIconUrl, resetKey, disabled = false, on
     stickers: copy.pixelTabStickers,
   };
   const toolLabels: Record<Tool, string> = {
+    select: copy.pixelToolSelect,
     brush: copy.pixelToolBrush,
     eraser: copy.pixelToolEraser,
     fill: copy.pixelToolFill,
@@ -291,7 +361,7 @@ export function PixelIconStudio({ initialIconUrl, resetKey, disabled = false, on
           <div className="pixel-sticker-grid" role="tabpanel" aria-label={tabLabels[tab]}>
             {tabItems.map((item) => {
               const locked = item.unlocked === false;
-              const selected = activeLayer.spriteUrl === item.spriteUrl;
+              const selected = state.items.some((placedItem) => placedItem.spriteUrl === item.spriteUrl);
               return (
                 <button
                   key={item.id}
@@ -308,33 +378,11 @@ export function PixelIconStudio({ initialIconUrl, resetKey, disabled = false, on
               );
             })}
           </div>
-          <div className="pixel-layer-controls" aria-label={copy.pixelLayerControlsLabel} role="group">
-            <span className="hint">
-              {copy.pixelLayerOffset
-                .replace("{x}", String(activeLayer.offsetX))
-                .replace("{y}", String(activeLayer.offsetY))}
-            </span>
-            <button type="button" className="btn btn-small" onClick={() => nudge(0, -1)} disabled={disabled || !activeLayer.pixels} aria-label={copy.pixelNudgeUp}>
-              ↑
-            </button>
-            <button type="button" className="btn btn-small" onClick={() => nudge(0, 1)} disabled={disabled || !activeLayer.pixels} aria-label={copy.pixelNudgeDown}>
-              ↓
-            </button>
-            <button type="button" className="btn btn-small" onClick={() => nudge(-1, 0)} disabled={disabled || !activeLayer.pixels} aria-label={copy.pixelNudgeLeft}>
-              ←
-            </button>
-            <button type="button" className="btn btn-small" onClick={() => nudge(1, 0)} disabled={disabled || !activeLayer.pixels} aria-label={copy.pixelNudgeRight}>
-              →
-            </button>
-            <button
-              type="button"
-              className="btn btn-small"
-              onClick={() => updateLayer(activeLayerId, emptyLayer())}
-              disabled={disabled || !activeLayer.pixels}
-            >
-              {copy.pixelClearLayer}
-            </button>
-          </div>
+          {limitKind && (
+            <p className="hint pixel-limit" role="status">
+              {limitKind === "filling" ? copy.pixelLimitFillings : copy.pixelLimitGarnishes}
+            </p>
+          )}
         </div>
 
         <div className="pixel-studio-canvas-column">
@@ -387,6 +435,18 @@ export function PixelIconStudio({ initialIconUrl, resetKey, disabled = false, on
               strokeActive.current = false;
             }}
           >
+            {selectionBox && (
+              <span
+                className="pixel-selection"
+                aria-hidden="true"
+                style={{
+                  left: `${(selectionBox.x / GRID_SIZE) * 100}%`,
+                  top: `${(selectionBox.y / GRID_SIZE) * 100}%`,
+                  width: `${(selectionBox.width / GRID_SIZE) * 100}%`,
+                  height: `${(selectionBox.height / GRID_SIZE) * 100}%`,
+                }}
+              />
+            )}
             {Array.from({ length: GRID_SIZE * GRID_SIZE }, (_, index) => {
               const x = index % GRID_SIZE;
               const y = Math.floor(index / GRID_SIZE);
@@ -405,7 +465,9 @@ export function PixelIconStudio({ initialIconUrl, resetKey, disabled = false, on
                     paintAt(x, y, true);
                   }}
                   onPointerEnter={() => {
-                    if (strokeActive.current && (tool === "brush" || tool === "eraser")) {
+                    if (tool === "select") {
+                      dragTo(x, y);
+                    } else if (strokeActive.current && (tool === "brush" || tool === "eraser")) {
                       paintAt(x, y, false);
                     }
                   }}
@@ -413,6 +475,37 @@ export function PixelIconStudio({ initialIconUrl, resetKey, disabled = false, on
               );
             })}
           </div>
+
+          {placed.length > 0 && (
+            <ul className="pixel-placed" aria-label={copy.pixelPlacedLabel}>
+              {placed.map((item) => (
+                <li key={item.instanceId} className={item.instanceId === selectedId ? "is-selected" : undefined}>
+                  <button
+                    type="button"
+                    className="pixel-placed__pick"
+                    aria-pressed={item.instanceId === selectedId}
+                    onClick={() => {
+                      update(selectInstance(state, item.instanceId), { newStep: false });
+                      setTool("select");
+                    }}
+                    disabled={disabled}
+                  >
+                    <img src={item.spriteUrl} alt="" width={20} height={20} />
+                    <span>{label(item)}</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="pixel-placed__remove"
+                    aria-label={copy.pixelRemoveInstance.replace("{name}", label(item))}
+                    onClick={() => update(removeInstance(state, item.instanceId), { newStep: true })}
+                    disabled={disabled}
+                  >
+                    ×
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
 
           <div className="pixel-palette" role="group" aria-label={copy.pixelPaletteLabel}>
             {palette.map((swatch) => (
@@ -505,7 +598,7 @@ export function PixelIconStudio({ initialIconUrl, resetKey, disabled = false, on
       <p className="hint">
         {copy.pixelLayerOrderHint.replace(
           "{layers}",
-          STICKER_LAYERS.map((id) => copy.pixelLayerNames[id]).join(" → "),
+          SPRITE_KIND_ORDER.map((kind) => copy.pixelLayerNames[kind]).join(" → "),
         )}
       </p>
     </section>

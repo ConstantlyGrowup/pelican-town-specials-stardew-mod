@@ -687,7 +687,10 @@ test.describe("full journey", () => {
     await page.getByRole("button", { name: "开始生成" }).click();
     await expect(page.getByRole("heading", { name: "南瓜汤" })).toBeVisible();
     await expect(page.getByRole("img", { name: "南瓜汤预览" })).toBeVisible();
+    // T4B gallery: the photo is one click away below the preview.
+    await page.getByRole("button", { name: "实物原图", exact: true }).click();
     await expect(page.getByRole("img", { name: "南瓜汤的实物原图" })).toBeVisible();
+    await page.getByRole("button", { name: "属性预览图", exact: true }).click();
     await expect(page.getByRole("button", { name: "接受并加入收集品" })).toBeVisible();
 
     // Ask Gus must offer only full regeneration: no partial redo controls.

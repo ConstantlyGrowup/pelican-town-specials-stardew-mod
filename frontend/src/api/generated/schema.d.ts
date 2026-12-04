@@ -1157,6 +1157,8 @@ export interface components {
              * @enum {string}
              */
             origin: "LOCAL" | "IMPORTED" | "SEEDED";
+            /** Sellprice */
+            sellPrice?: number | null;
             /** Internalname */
             internalName: string;
             gameplay: components["schemas"]["GameplaySpec"];
@@ -1191,6 +1193,8 @@ export interface components {
              * @enum {string}
              */
             origin: "LOCAL" | "IMPORTED" | "SEEDED";
+            /** Sellprice */
+            sellPrice?: number | null;
         };
         /** CookbookVisuals */
         CookbookVisuals: {
@@ -1690,6 +1694,8 @@ export interface components {
             /** Templateid */
             templateId: string;
             layoutPreset: components["schemas"]["MenuLayoutPreset"];
+            /** Pagecount */
+            pageCount: number;
             /** Items */
             items: components["schemas"]["MenuItemView"][];
             /**
@@ -1737,7 +1743,7 @@ export interface components {
          * MenuImageDisplayMode
          * @enum {string}
          */
-        MenuImageDisplayMode: "PREVIEW" | "ORIGINAL" | "PIXEL_ICON";
+        MenuImageDisplayMode: "PREVIEW" | "ORIGINAL" | "PIXEL_ICON" | "NONE";
         /** MenuItemInput */
         MenuItemInput: {
             /** Blockid */
@@ -1755,6 +1761,18 @@ export interface components {
             blurbOverride?: string | null;
             /** Pricelabeloverride */
             priceLabelOverride?: string | null;
+            /**
+             * Pageindex
+             * @default 0
+             */
+            pageIndex: number;
+            /** Sellpriceoverride */
+            sellPriceOverride?: number | null;
+            /**
+             * Hideblurb
+             * @default false
+             */
+            hideBlurb: boolean;
             /** X */
             x?: number | null;
             /** Y */
@@ -1785,6 +1803,12 @@ export interface components {
             priceLabelOverride: string | null;
             /** Orderindex */
             orderIndex: number;
+            /** Pageindex */
+            pageIndex: number;
+            /** Sellpriceoverride */
+            sellPriceOverride: number | null;
+            /** Hideblurb */
+            hideBlurb: boolean;
             /** X */
             x: number | null;
             /** Y */
@@ -1799,13 +1823,15 @@ export interface components {
             blurb: string;
             /** Pricelabel */
             priceLabel: string;
+            /** Effectivesellprice */
+            effectiveSellPrice: number | null;
             dish: components["schemas"]["MenuDishView"] | null;
         };
         /**
          * MenuLayoutPreset
          * @enum {string}
          */
-        MenuLayoutPreset: "TWO_HERO" | "FOUR_GRID" | "SIX_COLUMNS" | "FREEFORM";
+        MenuLayoutPreset: "TWO_HERO" | "FOUR_GRID" | "SIX_COLUMNS" | "FREEFORM" | "CLASSIC_LIST";
         /** MenuListView */
         MenuListView: {
             /** Items */
@@ -1838,6 +1864,8 @@ export interface components {
             /** Templateid */
             templateId: string;
             layoutPreset: components["schemas"]["MenuLayoutPreset"];
+            /** Pagecount */
+            pageCount: number;
             /** Itemcount */
             itemCount: number;
             /**
@@ -2267,6 +2295,11 @@ export interface components {
             /** Templateid */
             templateId: string;
             layoutPreset: components["schemas"]["MenuLayoutPreset"];
+            /**
+             * Pagecount
+             * @default 1
+             */
+            pageCount: number;
             /** Items */
             items?: components["schemas"]["MenuItemInput"][];
         };

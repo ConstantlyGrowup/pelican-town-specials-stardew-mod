@@ -60,6 +60,7 @@ function menuView(items: unknown[], body: Record<string, unknown> = {}) {
     subtitle: null,
     templateId: "tavern-oak",
     layoutPreset: "TWO_HERO",
+    pageCount: 1,
     origin: "LOCAL",
     importedFromAuthor: null,
     createdAt: "2026-12-04T00:00:00Z",
@@ -77,6 +78,10 @@ function itemView(entry: Record<string, unknown>, index: number) {
     titleOverride: entry.titleOverride ?? null,
     blurbOverride: entry.blurbOverride ?? null,
     priceLabelOverride: entry.priceLabelOverride ?? null,
+    sellPriceOverride: entry.sellPriceOverride ?? null,
+    hideBlurb: entry.hideBlurb ?? false,
+    pageIndex: entry.pageIndex ?? 0,
+    effectiveSellPrice: (entry.sellPriceOverride as number) ?? 180,
     orderIndex: index,
     x: entry.x ?? null,
     y: entry.y ?? null,
@@ -84,7 +89,7 @@ function itemView(entry: Record<string, unknown>, index: number) {
     h: entry.h ?? null,
     title: (entry.titleOverride as string) ?? dish.displayName,
     blurb: (entry.blurbOverride as string) ?? dish.description,
-    priceLabel: (entry.priceLabelOverride as string) ?? "180G",
+    priceLabel: (entry.priceLabelOverride as string) ?? `${(entry.sellPriceOverride as number) ?? 180}G`,
     dish,
   };
 }
@@ -140,6 +145,7 @@ async function install(page: Page, state: State) {
               subtitle: null,
               templateId: state.menu.templateId,
               layoutPreset: state.menu.layoutPreset,
+              pageCount: state.menu.pageCount,
               itemCount: (state.menu.items as unknown[]).length,
               origin: "LOCAL",
               icon16AssetIds: [],
@@ -203,20 +209,29 @@ test.describe("Menu Studio", () => {
     await page.getByRole("button", { name: "新建空白菜单" }).click();
     await expect(page).toHaveURL(new RegExp(`/menus/${MENU_ID}$`));
 
-    await page.getByRole("button", { name: "把「榛果拿铁」加入菜单" }).click();
-    const canvas = page.getByRole("region", { name: "菜单画布" });
+    await page.getByRole("button", { name: "+ 从收集品添加菜品" }).click();
+    const picker = page.getByRole("dialog", { name: "从收集品添加菜品" });
+    await picker.getByRole("searchbox").fill("榛果");
+    await picker.getByRole("button", { name: "把「榛果拿铁」加入第 1 页" }).click();
+    await expect(picker.getByRole("button", { name: "「榛果拿铁」已在菜单里" })).toBeDisabled();
+    await picker.getByRole("button", { name: "完成" }).click();
+    const canvas = page.getByRole("region", { name: "菜单画布 第 1 页" });
     await expect(canvas.getByText("榛果拿铁", { exact: true })).toBeVisible();
     await expect(canvas.getByText("180G")).toBeVisible();
 
     // A two-picture dish: no attribute preview to choose.
-    await page.getByRole("button", { name: "榛果拿铁" }).first().click();
+    await canvas.locator("[data-block-id]").first().click();
     await expect(page.getByLabel("属性预览图")).toBeDisabled();
-    await page.getByLabel("推荐语").fill("店长推荐的秋日热饮");
+    await page.getByLabel("推荐语", { exact: true }).fill("店长推荐的秋日热饮");
+    await page.getByLabel("售价", { exact: true }).fill("888");
+    await expect(canvas.getByText("888G")).toBeVisible();
     await page.getByRole("button", { name: /苦茶竹简茶卷/ }).click();
     await expect(canvas.getByText("店长推荐的秋日热饮")).toBeVisible();
     await page.getByRole("button", { name: "保存菜单" }).click();
     await expect(page.getByText("菜单已保存。")).toBeVisible();
     expect(state.menu?.templateId).toBe("kutea-scroll");
+    const savedItems = state.menu?.items as Array<Record<string, unknown>>;
+    expect(savedItems[0]).toMatchObject({ sellPriceOverride: 888, blurbOverride: "店长推荐的秋日热饮" });
 
     const posterDownload = page.waitForEvent("download");
     await page.getByRole("button", { name: "导出高清海报 PNG" }).click();
@@ -229,5 +244,42 @@ test.describe("Menu Studio", () => {
     await page.getByRole("button", { name: "一键打包带进游戏" }).click();
     await expect(page).toHaveURL(/\/bring-in-game\/export-1$/);
     expect(state.exports).toBe(1);
+  });
+
+  test("classic list on two side-by-side pages with a card moved across", async ({ page }) => {
+    const state: State = { menu: null, exports: 0 };
+    await install(page, state);
+    await page.setViewportSize({ width: 1360, height: 860 });
+    await page.goto("/menus");
+    await page.getByRole("button", { name: "新建空白菜单" }).click();
+    await page.getByRole("button", { name: "+ 从收集品添加菜品" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "把「榛果拿铁」加入第 1 页" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "完成" }).click();
+
+    await page.getByRole("button", { name: "经典纯文字" }).click();
+    await page.getByRole("button", { name: "+ 增加一页" }).click();
+    const first = page.getByRole("region", { name: "菜单画布 第 1 页" });
+    const second = page.getByRole("region", { name: "菜单画布 第 2 页" });
+    await expect(first).toBeVisible();
+    await expect(second).toBeVisible();
+    await expect(first.locator(".menu-card.is-classic")).toHaveCount(1);
+    await expect(first.locator(".menu-card img")).toHaveCount(0);
+
+    // Drag the line from page 1 onto the empty second page.
+    const row = first.locator("[data-block-id]").first();
+    const from = await row.boundingBox();
+    const to = await second.boundingBox();
+    if (!from || !to) throw new Error("missing boxes");
+    await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 8 });
+    await page.mouse.up();
+    await expect(second.locator("[data-block-id]")).toHaveCount(1);
+
+    await page.getByRole("button", { name: "保存菜单" }).click();
+    await expect(page.getByText("菜单已保存。")).toBeVisible();
+    expect(state.menu?.pageCount).toBe(2);
+    expect(state.menu?.layoutPreset).toBe("CLASSIC_LIST");
+    expect((state.menu?.items as Array<Record<string, unknown>>)[0]).toMatchObject({ pageIndex: 1 });
   });
 });

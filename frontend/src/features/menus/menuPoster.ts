@@ -4,13 +4,14 @@
  */
 
 import { assetUrl } from "../../api/client";
-import { itemBlurb, itemPrice, itemTitle, type MenuDraft, type MenuTemplateView } from "./menuDraft";
+import { itemBlurb, itemPrice, itemTitle, itemsOnPage, type MenuDraft, type MenuTemplateView } from "./menuDraft";
 import {
   CANVAS_HEIGHT,
   CANVAS_WIDTH,
   MENU_FONT_STACK,
   cardLayout,
   cardTypography,
+  classicRowLayout,
   effectiveMode,
   fitRect,
   imageAssetId,
@@ -44,7 +45,13 @@ function drawCover(context: CanvasRenderingContext2D, image: HTMLImageElement, b
   context.restore();
 }
 
-export async function renderMenuPoster(draft: MenuDraft, template: MenuTemplateView): Promise<Blob> {
+/** Render one page of the menu (Tech Pack T4B: menus may have up to six). */
+export async function renderMenuPoster(
+  draft: MenuDraft,
+  template: MenuTemplateView,
+  pageIndex = 0,
+): Promise<Blob> {
+  const pageItems = itemsOnPage(draft, pageIndex);
   const canvas = document.createElement("canvas");
   canvas.width = CANVAS_WIDTH;
   canvas.height = CANVAS_HEIGHT;
@@ -81,18 +88,40 @@ export async function renderMenuPoster(draft: MenuDraft, template: MenuTemplateV
     context.fillText(titleLine, centerX, header.y + header.height / 2);
   }
 
-  const rects = layoutBlocks(draft.layoutPreset, draft.items, template.bodySafeRect);
+  const rects = layoutBlocks(draft.layoutPreset, pageItems, template.bodySafeRect);
+  const classic = draft.layoutPreset === "CLASSIC_LIST";
   const pictures = await Promise.all(
-    draft.items.map((item) => {
+    pageItems.map((item) => {
+      if (classic) return Promise.resolve(null);
       const id = imageAssetId(effectiveMode(item.displayMode, item.dish), item.dish);
       const url = assetUrl(id);
       return url ? loadImage(url) : Promise.resolve(null);
     }),
   );
 
-  draft.items.forEach((item, index) => {
+  pageItems.forEach((item, index) => {
     const card = rects[index];
-    const layout = cardLayout(card);
+    if (classic) {
+      // `Dish name ·········· 325G`
+      const row = classicRowLayout(card);
+      const measureRow = (value: string) => context.measureText(value).width;
+      context.textBaseline = "middle";
+      context.textAlign = "left";
+      context.fillStyle = template.primaryTextColor;
+      context.font = `700 ${row.fontSize}px ${MENU_FONT_STACK}`;
+      const centerY = row.title.y + row.title.height / 2;
+      context.fillText(wrapText(itemTitle(item), row.title.width, measureRow, 1)[0] ?? "", row.title.x, centerY);
+      context.textAlign = "right";
+      context.fillText(itemPrice(item), row.price.x + row.price.width, centerY);
+      context.fillStyle = template.secondaryTextColor;
+      for (let dotX = row.leader.x; dotX < row.leader.x + row.leader.width; dotX += 14) {
+        context.fillRect(dotX, centerY + row.fontSize * 0.3, 4, 4);
+      }
+      return;
+    }
+    const mode = effectiveMode(item.displayMode, item.dish);
+    const withImage = mode !== null && mode !== "NONE";
+    const layout = cardLayout(card, withImage);
     const type = cardTypography(layout);
     context.fillStyle = hexToRgba(template.cardBackgroundColor, 0.9);
     context.fillRect(card.x, card.y, card.width, card.height);
@@ -100,8 +129,7 @@ export async function renderMenuPoster(draft: MenuDraft, template: MenuTemplateV
     context.lineWidth = 3;
     context.strokeRect(card.x + 1.5, card.y + 1.5, card.width - 3, card.height - 3);
 
-    const mode = effectiveMode(item.displayMode, item.dish);
-    const picture = pictures[index];
+    const picture = withImage ? pictures[index] : null;
     if (picture && mode === "PIXEL_ICON") {
       context.imageSmoothingEnabled = false;
       const icon = pixelIconRect(layout.image, picture.naturalWidth || 16);
@@ -123,7 +151,7 @@ export async function renderMenuPoster(draft: MenuDraft, template: MenuTemplateV
     context.fillText(title, layout.title.x, layout.title.y);
 
     context.font = `700 ${type.priceSize}px ${MENU_FONT_STACK}`;
-    if (layout.horizontal) {
+    if (layout.horizontal && withImage) {
       context.fillText(itemPrice(item), layout.price.x, layout.price.y);
     } else {
       context.textAlign = "right";
@@ -133,7 +161,7 @@ export async function renderMenuPoster(draft: MenuDraft, template: MenuTemplateV
 
     context.fillStyle = template.secondaryTextColor;
     context.font = `400 ${type.blurbSize}px ${MENU_FONT_STACK}`;
-    const lines = wrapText(itemBlurb(item), layout.blurb.width, measure, type.blurbLines);
+    const lines = item.hideBlurb ? [] : wrapText(itemBlurb(item), layout.blurb.width, measure, type.blurbLines);
     lines.forEach((line, lineIndex) => {
       context.fillText(line, layout.blurb.x, layout.blurb.y + lineIndex * Math.round(type.blurbSize * 1.4));
     });

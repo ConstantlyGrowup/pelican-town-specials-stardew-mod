@@ -228,31 +228,11 @@ describe("settings onboarding samples (T5B)", () => {
     expect(await screen.findByTestId("trial-quota")).toHaveTextContent("剩余 1 / 1 次真实免费试用");
   });
 
-  it("restores missing official samples on request", async () => {
-    const restore = vi.fn();
-    server.use(
-      http.post("/api/v1/onboarding/restore-samples", async ({ request }) => {
-        restore(await request.json());
-        return HttpResponse.json({ restoredDishCount: 2, restoredMenuCount: 1 });
-      }),
-    );
+  it("no longer renders the official samples section", async () => {
     renderPageWithLocale();
-    fireEvent.click(await screen.findByRole("button", { name: copy.samplesRestoreButton }));
-    expect(
-      await screen.findByText(copy.samplesRestored.replace("{dishes}", "2").replace("{menus}", "1")),
-    ).toBeVisible();
-    expect(restore).toHaveBeenCalledWith({ language: "zh-CN" });
-  });
-
-  it("says when there is nothing to restore", async () => {
-    server.use(
-      http.post("/api/v1/onboarding/restore-samples", () =>
-        HttpResponse.json({ restoredDishCount: 0, restoredMenuCount: 0 }),
-      ),
-    );
-    renderPageWithLocale();
-    fireEvent.click(await screen.findByRole("button", { name: copy.samplesRestoreButton }));
-    expect(await screen.findByText(copy.samplesNothingToRestore)).toBeVisible();
+    await screen.findByTestId("trial-quota");
+    expect(screen.queryByRole("heading", { name: copy.samplesSectionTitle })).toBeNull();
+    expect(screen.queryByRole("button", { name: copy.samplesRestoreButton })).toBeNull();
   });
 });
 

@@ -72,6 +72,9 @@ function item(dish: Dish, blockId: string, overrides: Record<string, unknown> = 
     titleOverride: null,
     blurbOverride: null,
     priceLabelOverride: null,
+    sellPriceOverride: null,
+    hideBlurb: false,
+    pageIndex: 0,
     orderIndex: 0,
     x: null,
     y: null,
@@ -80,6 +83,7 @@ function item(dish: Dish, blockId: string, overrides: Record<string, unknown> = 
     title: dish.displayName,
     blurb: dish.description,
     priceLabel: `${dish.sellPrice}G`,
+    effectiveSellPrice: dish.sellPrice,
     dish,
     ...overrides,
   };
@@ -93,6 +97,7 @@ function menu(items: unknown[], overrides: Record<string, unknown> = {}) {
     subtitle: null,
     templateId: "tavern-oak",
     layoutPreset: "FOUR_GRID",
+    pageCount: 1,
     items,
     origin: "LOCAL",
     importedFromAuthor: null,
@@ -102,68 +107,60 @@ function menu(items: unknown[], overrides: Record<string, unknown> = {}) {
   };
 }
 
+function summary(index: number, name: string, category = "甜点", tags: string[] = []) {
+  return {
+    dishId: `cccccccc-cccc-4ccc-8ccc-${String(index).padStart(12, "0")}`,
+    archivedAt: "2026-12-04T00:00:00Z",
+    displayName: name,
+    categoryLabel: category,
+    description: "酥脆。",
+    tags,
+    originalImageAssetId: `o-${index}`,
+    previewAssetId: null,
+    icon16AssetId: `i-${index}`,
+    origin: "LOCAL",
+    sellPrice: 90 + index,
+  };
+}
+
+const cookbookItems = [
+  { ...summary(0, latte.displayName, "饮品"), dishId: latte.dishId, previewAssetId: "p-1" },
+  summary(1, "枫糖可颂", "甜点", ["maple"]),
+  ...Array.from({ length: 9 }, (_, index) => summary(index + 2, `示范甜点${index + 2}`)),
+];
+
 let puts: Array<Record<string, unknown>> = [];
+let initialMenu: Record<string, unknown> = {};
 
 beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
 beforeEach(() => {
   window.localStorage.removeItem(LOCALE_STORAGE_KEY);
   puts = [];
+  initialMenu = menu([item(latte, "b-1"), item(oolong, "b-2", { orderIndex: 1 })]);
   poster.renderMenuPoster.mockClear();
   poster.downloadBlob.mockClear();
   server.use(
     http.get("/api/v1/menu-templates", () => HttpResponse.json(templates)),
-    http.get(`/api/v1/menus/${MENU_ID}`, () =>
-      HttpResponse.json(menu([item(latte, "b-1"), item(oolong, "b-2", { orderIndex: 1 })])),
-    ),
+    http.get(`/api/v1/menus/${MENU_ID}`, () => HttpResponse.json(initialMenu)),
     http.get("/api/v1/cookbook", () =>
-      HttpResponse.json({
-        items: [
-          {
-            dishId: latte.dishId,
-            archivedAt: "2026-12-04T00:00:00Z",
-            displayName: latte.displayName,
-            categoryLabel: "饮品",
-            description: latte.description,
-            tags: [],
-            originalImageAssetId: "o-1",
-            previewAssetId: "p-1",
-            icon16AssetId: "i-1",
-            origin: "LOCAL",
-          },
-          {
-            dishId: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
-            archivedAt: "2026-12-04T00:00:00Z",
-            displayName: "枫糖可颂",
-            categoryLabel: "甜点",
-            description: "酥脆。",
-            tags: [],
-            originalImageAssetId: "o-3",
-            previewAssetId: null,
-            icon16AssetId: "i-3",
-            origin: "LOCAL",
-          },
-        ],
-        nextCursor: null,
-        total: 2,
-      }),
+      HttpResponse.json({ items: cookbookItems, nextCursor: null, total: cookbookItems.length }),
     ),
     http.put(`/api/v1/menus/${MENU_ID}`, async ({ request }) => {
       const body = (await request.json()) as Record<string, unknown>;
       puts.push(body);
       const items = (body.items as Array<Record<string, unknown>>).map((entry, index) => {
-        const dish =
-          entry.dishId === latte.dishId
-            ? latte
-            : entry.dishId === oolong.dishId
-              ? oolong
-              : { ...oolong, dishId: String(entry.dishId), displayName: "枫糖可颂", sellPrice: 95 };
+        const known = entry.dishId === latte.dishId ? latte : entry.dishId === oolong.dishId ? oolong : null;
+        const dish = known ?? { ...oolong, dishId: String(entry.dishId), displayName: "枫糖可颂", sellPrice: 95 };
         return item(dish, String(entry.blockId), { ...entry, orderIndex: index });
       });
       return HttpResponse.json(menu(items, { ...body, items, menuId: MENU_ID }));
     }),
   );
 });
-afterEach(() => server.resetHandlers());
+afterEach(() => {
+  server.resetHandlers();
+  vi.restoreAllMocks();
+});
 afterAll(() => server.close());
 
 function LocationProbe() {
@@ -190,82 +187,221 @@ function panel(name: string) {
   return screen.getByRole("complementary", { name });
 }
 
+function pageCanvas(page: number) {
+  return screen.getByRole("region", { name: copy.menuCanvasPageLabel.replace("{page}", String(page)) });
+}
+
+function card(blockId: string): HTMLElement {
+  const element = document.querySelector<HTMLElement>(`[data-block-id="${blockId}"]`);
+  if (!element) throw new Error(`card ${blockId} missing`);
+  return element;
+}
+
+function select(blockId: string) {
+  fireEvent.pointerDown(card(blockId), { button: 0, clientX: 10, clientY: 10 });
+  fireEvent.pointerUp(window, { button: 0, clientX: 10, clientY: 10 });
+}
+
+/** Drag a card and drop it on whatever `under` returns for the pointer. */
+function drag(blockId: string, under: () => Element[]) {
+  Object.defineProperty(document, "elementsFromPoint", { value: vi.fn(under), configurable: true });
+  fireEvent.pointerDown(card(blockId), { button: 0, clientX: 10, clientY: 10 });
+  fireEvent.pointerMove(window, { clientX: 80, clientY: 90 });
+  fireEvent.pointerUp(window, { clientX: 80, clientY: 90 });
+}
+
+async function save() {
+  fireEvent.click(screen.getByRole("button", { name: copy.menuSave }));
+  await waitFor(() => expect(puts.length).toBeGreaterThan(0));
+  return puts[puts.length - 1] as { pageCount: number; items: Array<Record<string, unknown>>; layoutPreset: string };
+}
+
 describe("MenuEditorPage", () => {
-  it("renders the menu on the paper canvas with resolved texts", async () => {
+  it("shows the paper page without the old side lists", async () => {
     renderEditor();
-    const canvas = await screen.findByRole("region", { name: copy.menuCanvasLabel });
+    const canvas = await screen.findByRole("region", { name: copy.menuCanvasPageLabel.replace("{page}", "1") });
     expect(within(canvas).getByText("春日茶点")).toBeInTheDocument();
     expect(within(canvas).getByText("榛果拿铁")).toBeInTheDocument();
     expect(within(canvas).getAllByText("180G")).toHaveLength(2);
-    expect(screen.getByText(copy.menuAllSaved)).toBeInTheDocument();
+    expect(screen.getByText(copy.menuPageIndicator.replace("{page}", "1").replace("{total}", "1"))).toBeInTheDocument();
+    // The cookbook list and the ↑ / ↓ list are gone from the side panel.
+    expect(screen.queryByRole("button", { name: /↑|↓/ })).toBeNull();
+    expect(screen.queryByText(copy.menuPickFromCookbook)).toBeNull();
+    expect(screen.getByRole("button", { name: copy.menuOpenPicker })).toBeInTheDocument();
   });
 
-  it("offers only photo and pixel icon for a two-picture dish", async () => {
+  it("offers photo, pixel icon or no picture for a two-picture dish", async () => {
     renderEditor();
-    fireEvent.click(await screen.findByRole("button", { name: "桃桃乌龙" }));
+    await screen.findByRole("region", { name: copy.menuCanvasPageLabel.replace("{page}", "1") });
+    select("b-2");
     const block = panel(copy.menuBlockPanel);
     expect(within(block).getByLabelText(copy.menuModePreview)).toBeDisabled();
     expect(within(block).getByLabelText(copy.menuModeOriginal)).toBeChecked();
-    expect(within(block).getByText(copy.menuNoPreviewHint)).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole("button", { name: "榛果拿铁" }));
+    expect(within(block).getByLabelText(copy.menuModeNone)).toBeEnabled();
+    select("b-1");
     expect(within(panel(copy.menuBlockPanel)).getByLabelText(copy.menuModePreview)).toBeChecked();
   });
 
-  it("edits blurbs, template, preset and order, then saves the whole menu", async () => {
+  it("searches and pages the cookbook picker and adds several dishes in a row", async () => {
     renderEditor();
-    fireEvent.click(await screen.findByRole("button", { name: "榛果拿铁" }));
-    fireEvent.change(within(panel(copy.menuBlockPanel)).getByLabelText(copy.menuItemBlurbField), {
-      target: { value: "店长推荐" },
+    fireEvent.click(await screen.findByRole("button", { name: copy.menuOpenPicker }));
+    const dialog = screen.getByRole("dialog", { name: copy.menuPickerTitle });
+
+    expect(within(dialog).getAllByRole("listitem")).toHaveLength(8);
+    expect(within(dialog).getByText(copy.menuPickerPage.replace("{page}", "1").replace("{total}", "2"))).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: copy.menuDishAddedLabel.replace("{name}", "榛果拿铁") })).toBeDisabled();
+    fireEvent.click(within(dialog).getByRole("button", { name: copy.menuPickerNext }));
+    expect(within(dialog).getAllByRole("listitem")).toHaveLength(3);
+
+    fireEvent.change(within(dialog).getByRole("searchbox", { name: copy.menuPickerSearch }), {
+      target: { value: "maple" },
     });
-    fireEvent.click(screen.getByRole("button", { name: /苦茶竹简茶卷/ }));
-    fireEvent.click(screen.getByRole("button", { name: copy.menuPresetTwoHero }));
-    fireEvent.click(screen.getByRole("button", { name: copy.menuMoveDown.replace("{name}", "榛果拿铁") }));
-    expect(screen.getByText(copy.menuUnsaved)).toBeInTheDocument();
+    expect(within(dialog).getAllByRole("listitem")).toHaveLength(1);
+    expect(within(dialog).getByText("枫糖可颂")).toBeInTheDocument();
+    expect(within(dialog).getByText(/· 91G/)).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: copy.menuSave }));
-
+    fireEvent.click(
+      within(dialog).getByRole("button", {
+        name: copy.menuAddDishToPage.replace("{name}", "枫糖可颂").replace("{page}", "1"),
+      }),
+    );
     await waitFor(() => expect(puts).toHaveLength(1));
-    expect(puts[0]).toMatchObject({
-      templateId: "kutea-scroll",
-      layoutPreset: "TWO_HERO",
-      items: [
-        { dishId: oolong.dishId, blurbOverride: null },
-        { dishId: latte.dishId, blurbOverride: "店长推荐" },
-      ],
+    expect(puts[0].items).toHaveLength(3);
+    expect((puts[0].items as Array<Record<string, unknown>>)[2]).toMatchObject({ pageIndex: 0 });
+    expect(
+      await within(dialog).findByRole("button", { name: copy.menuDishAddedLabel.replace("{name}", "枫糖可颂") }),
+    ).toBeDisabled();
+
+    fireEvent.change(within(dialog).getByRole("searchbox", { name: copy.menuPickerSearch }), {
+      target: { value: "示范甜点3" },
     });
-    expect(await screen.findByText(copy.menuSaved)).toBeInTheDocument();
-    expect(screen.getByText(copy.menuAllSaved)).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole("button", { name: /示范甜点3/ }));
+    await waitFor(() => expect(puts).toHaveLength(2));
+    expect(puts[1].items).toHaveLength(4);
+
+    fireEvent.click(within(dialog).getByRole("button", { name: copy.menuPickerDone }));
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
-  it("adds a cookbook dish by saving so its price and pictures resolve", async () => {
+  it("removes a card with its × button", async () => {
     renderEditor();
-    fireEvent.click(await screen.findByRole("button", { name: copy.menuAddDish.replace("{name}", "枫糖可颂") }));
-    await waitFor(() => expect(puts).toHaveLength(1));
-    expect((puts[0].items as unknown[]).length).toBe(3);
-    const canvas = screen.getByRole("region", { name: copy.menuCanvasLabel });
-    expect(await within(canvas).findByText("95G")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: copy.menuAddDish.replace("{name}", "榛果拿铁") })).toBeDisabled();
+    await screen.findByRole("region", { name: copy.menuCanvasPageLabel.replace("{page}", "1") });
+    fireEvent.click(screen.getByRole("button", { name: copy.menuRemoveDish.replace("{name}", "榛果拿铁") }));
+    expect(document.querySelector('[data-block-id="b-1"]')).toBeNull();
+    const body = await save();
+    expect(body.items.map((entry) => entry.blockId)).toEqual(["b-2"]);
+  });
+
+  it("swaps two cards by dragging one onto the other", async () => {
+    renderEditor();
+    await screen.findByRole("region", { name: copy.menuCanvasPageLabel.replace("{page}", "1") });
+    drag("b-1", () => [card("b-2")]);
+    const body = await save();
+    expect(body.items.map((entry) => entry.blockId)).toEqual(["b-2", "b-1"]);
+  });
+
+  it("shows two pages side by side and drags a card across", async () => {
+    renderEditor();
+    await screen.findByRole("region", { name: copy.menuCanvasPageLabel.replace("{page}", "1") });
+    fireEvent.click(screen.getByRole("button", { name: copy.menuAddPage }));
+
+    expect(pageCanvas(1)).toBeInTheDocument();
+    expect(pageCanvas(2)).toBeInTheDocument();
+    expect(screen.getByText(copy.menuPageIndicator.replace("{page}", "2").replace("{total}", "2"))).toBeInTheDocument();
+    const secondPage = document.querySelector('[data-menu-page="1"]') as Element;
+    drag("b-1", () => [secondPage]);
+
+    const body = await save();
+    expect(body.pageCount).toBe(2);
+    expect(body.items.find((entry) => entry.blockId === "b-1")).toMatchObject({ pageIndex: 1 });
+    expect(within(pageCanvas(2)).getByText("榛果拿铁")).toBeInTheDocument();
+  });
+
+  it("turns three or more pages into a book with flip navigation", async () => {
+    initialMenu = menu(
+      [item(latte, "b-1"), item(oolong, "b-2", { pageIndex: 1, orderIndex: 1 })],
+      { pageCount: 3 },
+    );
+    renderEditor();
+    await screen.findByText(copy.menuPageIndicator.replace("{page}", "1").replace("{total}", "3"));
+    expect(screen.queryByRole("region", { name: copy.menuCanvasPageLabel.replace("{page}", "2") })).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: copy.menuNextPage }));
+    expect(screen.getByText(copy.menuPageIndicator.replace("{page}", "2").replace("{total}", "3"))).toBeInTheDocument();
+    expect(within(pageCanvas(2)).getByText("桃桃乌龙")).toBeInTheDocument();
+    expect(document.querySelector(".menu-book__leaf")).toHaveClass("is-flip-next");
+
+    fireEvent.click(screen.getByRole("button", { name: copy.menuPrevPage }));
+    expect(document.querySelector(".menu-book__leaf")).toHaveClass("is-flip-prev");
+    expect(screen.getByRole("button", { name: copy.menuPrevPage })).toBeDisabled();
+
+    // Deleting page 2 keeps its dish by moving it onto page 1.
+    fireEvent.click(screen.getByRole("button", { name: copy.menuNextPage }));
+    fireEvent.click(screen.getByRole("button", { name: copy.menuRemovePage }));
+    expect(screen.getByText(copy.menuPageMerged)).toBeInTheDocument();
+    const body = await save();
+    expect(body.pageCount).toBe(2);
+    expect(body.items.map((entry) => entry.pageIndex)).toEqual([0, 0]);
+  });
+
+  it("saves the price override, hidden blurb and no-picture mode", async () => {
+    renderEditor();
+    await screen.findByRole("region", { name: copy.menuCanvasPageLabel.replace("{page}", "1") });
+    select("b-1");
+    const block = panel(copy.menuBlockPanel);
+    fireEvent.change(within(block).getByLabelText(copy.menuItemPriceField), { target: { value: "888" } });
+    fireEvent.click(within(block).getByLabelText(copy.menuHideBlurb));
+    fireEvent.click(within(block).getByLabelText(copy.menuModeNone));
+    expect(within(block).getByText(copy.menuOverrideHint)).toBeInTheDocument();
+
+    const canvas = pageCanvas(1);
+    expect(within(canvas).getByText("888G")).toBeInTheDocument();
+    expect(card("b-1").querySelector(".menu-card__blurb")).toBeNull();
+    expect(card("b-1").querySelector(".menu-card__image")).toBeNull();
+
+    const body = await save();
+    expect(body.items[0]).toMatchObject({
+      sellPriceOverride: 888,
+      hideBlurb: true,
+      displayMode: "NONE",
+      priceLabelOverride: null,
+    });
+  });
+
+  it("lays out the classic text price list without pictures or blurbs", async () => {
+    renderEditor();
+    await screen.findByRole("region", { name: copy.menuCanvasPageLabel.replace("{page}", "1") });
+    fireEvent.click(screen.getByRole("button", { name: copy.menuPresetClassic }));
+    expect(card("b-1")).toHaveClass("is-classic");
+    expect(card("b-1").querySelector("img")).toBeNull();
+    expect(within(card("b-1")).getByText("180G")).toBeInTheDocument();
+    expect(within(pageCanvas(1)).queryByText("香浓顺滑。")).toBeNull();
+    const body = await save();
+    expect(body.layoutPreset).toBe("CLASSIC_LIST");
   });
 
   it("switches to freeform with each card keeping its current place", async () => {
     renderEditor();
     fireEvent.click(await screen.findByRole("button", { name: copy.menuPresetFreeform }));
-    fireEvent.click(screen.getByRole("button", { name: copy.menuSave }));
-    await waitFor(() => expect(puts).toHaveLength(1));
-    const [first, second] = puts[0].items as Array<Record<string, number>>;
+    const body = await save();
+    const [first, second] = body.items as Array<Record<string, number>>;
     expect(first.x).toBe(0);
     expect(first.w).toBeGreaterThan(0.4);
     expect(second.x).toBeGreaterThan(0.5);
   });
 
-  it("exports the poster from the current draft", async () => {
+  it("exports the current page or every page as posters", async () => {
+    initialMenu = menu([item(latte, "b-1"), item(oolong, "b-2", { pageIndex: 1 })], { pageCount: 2 });
     renderEditor();
-    fireEvent.click(await screen.findByRole("button", { name: copy.menuExportPoster }));
-    await waitFor(() => expect(poster.downloadBlob).toHaveBeenCalledWith(expect.any(Blob), "spring-tea.png"));
+    fireEvent.click(await screen.findByRole("button", { name: copy.menuExportPosterPage }));
+    await waitFor(() => expect(poster.downloadBlob).toHaveBeenCalledWith(expect.any(Blob), "spring-tea-p1.png"));
+
+    fireEvent.click(screen.getByRole("button", { name: copy.menuExportPosterAll }));
+    await waitFor(() => expect(poster.downloadBlob).toHaveBeenCalledWith(expect.any(Blob), "spring-tea-p2.png"));
     expect(poster.renderMenuPoster).toHaveBeenCalledWith(
-      expect.objectContaining({ menuSlug: "spring-tea" }),
+      expect.objectContaining({ menuSlug: "spring-tea", pageCount: 2 }),
       expect.objectContaining({ templateId: "tavern-oak" }),
+      1,
     );
   });
 
@@ -286,10 +422,7 @@ describe("MenuEditorPage", () => {
   it("explains a taken menu code", async () => {
     server.use(
       http.put(`/api/v1/menus/${MENU_ID}`, () =>
-        HttpResponse.json(
-          { error: { code: "PTS_MENU_INVALID", details: { field: "menuSlug" } } },
-          { status: 422 },
-        ),
+        HttpResponse.json({ error: { code: "PTS_MENU_INVALID", details: { field: "menuSlug" } } }, { status: 422 }),
       ),
     );
     renderEditor();
