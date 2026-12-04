@@ -15,7 +15,7 @@
 | current_task | 无；最近完成 Task 68 产品页面响应式布局 |
 | blocker | 无；默认 RAG 切换已经用户授权（2026-09-24） |
 | next_action | Task68 已经独立复审 PASS 并本地 focused commit；等待用户审阅与是否授权推送。正式 Release 仍为 v1.5.7；JEV 真实付费试跑仍由用户主动点击启动。 |
-| collaboration_model | 2026-12-03 起启用「纯顶层规划会话（只给规划与任务包，不改业务代码、不亲自执行验收）+ 外部实施 Agent + 外部独立 QA 验收 Agent」范式（详见 `AGENTS.md`）；旧 Session 记录仅作历史 |
+| collaboration_model | 2026-12-03 起启用「纯顶层规划会话（只给规划与任务包，不改代码、不亲自验收）+ 外部开发自跑测试 / 美术自查复看 + 用户亲自打开应用验收」范式（不再单独设 QA Agent，详见 `AGENTS.md`）；旧 Session 记录仅作历史 |
 
 ### 2026-12-03 v1 规划文档统一归档
 

@@ -1,0 +1,37 @@
+{
+  "schemaVersion": 1,
+  "stickers": [
+    {
+      "id": "reward-golden-star",
+      "labelZh": "垂钓金星奖章",
+      "labelEn": "Angler's Gold Star",
+      "unlockHintZh": "首次钓到鼓鼓河豚解锁",
+      "unlockHintEn": "Catch your first Pufferfish",
+      "file": "reward-golden-star.png"
+    },
+    {
+      "id": "reward-pearl-glaze",
+      "labelZh": "珠光糖珠点缀",
+      "labelEn": "Pearl Glaze",
+      "unlockHintZh": "首次钓到熔岩红鳗解锁",
+      "unlockHintEn": "Catch your first Lava Eel",
+      "file": "reward-pearl-glaze.png"
+    },
+    {
+      "id": "reward-legend-crown",
+      "labelZh": "传说主厨金冠",
+      "labelEn": "Legend Chef Crown",
+      "unlockHintZh": "首次钓到鹈鹕镇传说鱼王解锁",
+      "unlockHintEn": "Catch The Legend",
+      "file": "reward-legend-crown.png"
+    },
+    {
+      "id": "reward-iridium-sparkle",
+      "labelZh": "铱星紫晶星辉",
+      "labelEn": "Iridium Sparkle",
+      "unlockHintZh": "累计钓到 10 条鱼解锁",
+      "unlockHintEn": "Catch 10 fish in total",
+      "file": "reward-iridium-sparkle.png"
+    }
+  ]
+}

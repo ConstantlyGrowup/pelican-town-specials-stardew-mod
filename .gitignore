@@ -44,3 +44,10 @@ output/
 *.docx
 *.pdf
 *.zip
+
+# Local design prototypes, sample images and tool settings (not committed).
+/prototype pages design/
+/samples/20-E2E-pics/
+/samples/image-edit/
+/samples/牛肉0.jpg
+/.codebuddy/
