@@ -8,6 +8,7 @@ import { PixelModal } from "../../components/ui/PixelModal";
 import { GameUiIcon } from "../../components/ui/GameAssetIcon";
 import type { components } from "../../api/generated/schema";
 import { useCopy } from "../../i18n/locale";
+import { FishingCodexPanel } from "./FishingCodexPanel";
 import {
   clearSelectionFor,
   getSelectedDishIds,
@@ -65,6 +66,18 @@ export function CookbookPage() {
   const allDishes = query.data ?? [];
   const totalPages = Math.ceil(allDishes.length / COOKBOOK_PAGE_SIZE);
   const requestedPage = parsePage(searchParams.get("page"));
+  // Tech Pack T4C: the fish codex & badges live in a second tab (?tab=fishing).
+  const tab = searchParams.get("tab") === "fishing" ? "fishing" : "dishes";
+
+  function setTab(next: "dishes" | "fishing") {
+    const params = new URLSearchParams(searchParams);
+    if (next === "fishing") {
+      params.set("tab", "fishing");
+    } else {
+      params.delete("tab");
+    }
+    setSearchParams(params);
+  }
   const currentPage = totalPages === 0 ? 1 : Math.min(requestedPage, totalPages);
   const pageStart = (currentPage - 1) * COOKBOOK_PAGE_SIZE;
   const pageDishes = allDishes.slice(pageStart, pageStart + COOKBOOK_PAGE_SIZE);
@@ -181,6 +194,25 @@ export function CookbookPage() {
         </div>
       </section>
 
+      <div className="cookbook-tabs" role="tablist" aria-label={copy.cookbookTabsLabel}>
+        {(["dishes", "fishing"] as const).map((id) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            aria-selected={tab === id}
+            className={`cookbook-tab${tab === id ? " is-active" : ""}`}
+            onClick={() => setTab(id)}
+          >
+            {id === "dishes" ? copy.cookbookTabDishes : copy.cookbookTabFishing}
+          </button>
+        ))}
+      </div>
+
+      {tab === "fishing" ? (
+        <FishingCodexPanel />
+      ) : (
+      <>
       {query.isLoading && <p className="status-banner status-info">{copy.loading}</p>}
       {query.isError && (
         <div className="status-banner status-error">{copy.cookbookLoadFailed}</div>
@@ -375,6 +407,8 @@ export function CookbookPage() {
             {copy.batchDeleteMessage.replace("{count}", String(selectedIds.size))}
           </p>
         </PixelModal>
+      )}
+      </>
       )}
     </main>
   );

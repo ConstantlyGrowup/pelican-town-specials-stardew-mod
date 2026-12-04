@@ -27,6 +27,7 @@ from pelican_town_specials.domain.fishing import (
     REWARD_IRIDIUM_SPARKLE,
     REWARD_LEGEND_CROWN,
     REWARD_PEARL_GLAZE,
+    shop_badge,
 )
 
 PIXEL_STUDIO_DIR = Path("resources") / "pixel-studio"
@@ -47,39 +48,52 @@ class _StickerSpec:
     file: str
 
 
-# Plate-friendly reward stickers unlocked by the fishing minigame (Tech Pack T3B).
+def _shop_price(sticker_id: str) -> int:
+    badge = shop_badge(sticker_id)
+    return badge.price_gold if badge else 0
+
+
+def _shop_hint_zh(sticker_id: str) -> str:
+    return f"在「收集品 → 威利的商店」用 {_shop_price(sticker_id)}G 钓鱼金币兑换"
+
+
+def _shop_hint_en(sticker_id: str) -> str:
+    return f"Redeem for {_shop_price(sticker_id)}G at Willy's Shop in Cookbook"
+
+
+# Plate-friendly dish badges, bought in Willy's shop (Tech Pack T3B / T4C).
 # ``stickers/manifest.json`` (Art Pack A5) may override labels, hints and files.
 REWARD_STICKERS = (
     _StickerSpec(
         REWARD_GOLDEN_STAR,
         "垂钓金星奖章",
         "Angler's Gold Star",
-        "首次钓到鼓鼓河豚解锁",
-        "Catch your first Pufferfish",
+        _shop_hint_zh(REWARD_GOLDEN_STAR),
+        _shop_hint_en(REWARD_GOLDEN_STAR),
         f"{REWARD_GOLDEN_STAR}.png",
     ),
     _StickerSpec(
         REWARD_PEARL_GLAZE,
         "珠光糖珠点缀",
         "Pearl Glaze",
-        "首次钓到熔岩红鳗解锁",
-        "Catch your first Lava Eel",
+        _shop_hint_zh(REWARD_PEARL_GLAZE),
+        _shop_hint_en(REWARD_PEARL_GLAZE),
         f"{REWARD_PEARL_GLAZE}.png",
     ),
     _StickerSpec(
         REWARD_LEGEND_CROWN,
         "传说主厨金冠",
         "Legend Chef Crown",
-        "首次钓到鹈鹕镇传说鱼王解锁",
-        "Catch The Legend",
+        _shop_hint_zh(REWARD_LEGEND_CROWN),
+        _shop_hint_en(REWARD_LEGEND_CROWN),
         f"{REWARD_LEGEND_CROWN}.png",
     ),
     _StickerSpec(
         REWARD_IRIDIUM_SPARKLE,
         "铱星紫晶星辉",
         "Iridium Sparkle",
-        "累计钓到 10 条鱼解锁",
-        "Catch 10 fish in total",
+        _shop_hint_zh(REWARD_IRIDIUM_SPARKLE),
+        _shop_hint_en(REWARD_IRIDIUM_SPARKLE),
         f"{REWARD_IRIDIUM_SPARKLE}.png",
     ),
 )

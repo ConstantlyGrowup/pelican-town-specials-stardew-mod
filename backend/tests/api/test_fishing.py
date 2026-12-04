@@ -122,76 +122,8 @@ def pond(tmp_path: Path) -> Pond:
     return _open_pond(tmp_path)
 
 
-def test_stats_start_empty_without_a_file(pond: Pond) -> None:
-    response = pond.client.get("/api/v1/fishing/stats", headers=pond.headers)
-
-    assert response.status_code == 200
-    assert response.json() == {
-        "schemaVersion": 1,
-        "totalFishCaught": 0,
-        "totalGoldEarned": 0,
-        "bestCatchGold": 0,
-        "bestCatchSpeciesId": None,
-        "caughtSpeciesIds": [],
-        "unlockedStickerIds": [],
-    }
-    assert not pond.stats_path.exists()
 
 
-def test_catches_accumulate_atomically_on_disk(pond: Pond) -> None:
-    pond.catch("carp", 30)
-    result = pond.catch("rainbow-trout", 81, perfect=True)
-    pond.catch("sunfish", 38)
-
-    assert result["newlyUnlockedStickerIds"] == []
-    stats = pond.client.get("/api/v1/fishing/stats", headers=pond.headers).json()
-    assert stats["totalFishCaught"] == 3
-    assert stats["totalGoldEarned"] == 149
-    assert stats["bestCatchGold"] == 81
-    assert stats["bestCatchSpeciesId"] == "rainbow-trout"
-    assert stats["caughtSpeciesIds"] == ["sunfish", "carp", "rainbow-trout"]
-    on_disk = json.loads(pond.stats_path.read_text(encoding="utf-8"))
-    assert on_disk == stats
-    # atomic_write_json keeps the previous version as a backup.
-    assert pond.stats_path.with_suffix(".json.bak").exists()
-    assert not list(pond.stats_path.parent.glob(".fishing-stats.json.*.tmp"))
-
-
-@pytest.mark.parametrize(
-    ("species", "sticker"),
-    [
-        ("pufferfish", "reward-golden-star"),
-        ("lava-eel", "reward-pearl-glaze"),
-        ("legend", "reward-legend-crown"),
-    ],
-)
-def test_first_rare_catch_unlocks_its_reward_sticker(
-    pond: Pond, species: str, sticker: str
-) -> None:
-    first = pond.catch(species, 200)
-    again = pond.catch(species, 200)
-
-    assert first["newlyUnlockedStickerIds"] == [sticker]
-    assert first["stats"]["unlockedStickerIds"] == [sticker]
-    assert again["newlyUnlockedStickerIds"] == []
-    assert pond.manifest_stickers()[sticker] is True
-
-
-def test_ten_catches_unlock_the_iridium_sparkle(pond: Pond) -> None:
-    for _ in range(9):
-        assert pond.catch("sardine", 40)["newlyUnlockedStickerIds"] == []
-
-    tenth = pond.catch("legend", 6250, perfect=True)
-
-    assert tenth["newlyUnlockedStickerIds"] == ["reward-legend-crown", "reward-iridium-sparkle"]
-    assert tenth["stats"]["totalFishCaught"] == 10
-    assert tenth["stats"]["bestCatchSpeciesId"] == "legend"
-    assert pond.manifest_stickers() == {
-        "reward-golden-star": False,
-        "reward-pearl-glaze": False,
-        "reward-legend-crown": True,
-        "reward-iridium-sparkle": True,
-    }
 
 
 @pytest.mark.parametrize(
@@ -223,29 +155,6 @@ def test_catch_requires_the_mutation_csrf_header(pond: Pond) -> None:
     assert not pond.stats_path.exists()
 
 
-def test_corrupt_stats_fail_open_and_reset(pond: Pond) -> None:
-    pond.stats_path.write_text("{not json", encoding="utf-8")
-
-    stats = pond.client.get("/api/v1/fishing/stats", headers=pond.headers)
-    assert stats.status_code == 200
-    assert stats.json()["totalFishCaught"] == 0
-    assert not any(pond.manifest_stickers().values())
-
-    result = pond.catch("pufferfish", 250)
-    assert result["stats"]["totalFishCaught"] == 1
-    assert result["newlyUnlockedStickerIds"] == ["reward-golden-star"]
-
-
-def test_corrupt_stats_recover_from_the_backup(pond: Pond) -> None:
-    pond.catch("lava-eel", 700)
-    pond.catch("carp", 30)
-    pond.stats_path.write_text("[]", encoding="utf-8")
-
-    stats = pond.client.get("/api/v1/fishing/stats", headers=pond.headers).json()
-
-    # The .bak holds the tally before the last catch.
-    assert stats["totalFishCaught"] == 1
-    assert stats["unlockedStickerIds"] == ["reward-pearl-glaze"]
 
 
 def test_hand_edited_unknown_ids_are_dropped(pond: Pond) -> None:
@@ -268,32 +177,6 @@ def test_hand_edited_unknown_ids_are_dropped(pond: Pond) -> None:
     assert pond.manifest_stickers()["reward-pearl-glaze"] is True
 
 
-def test_manifest_lists_reward_stickers_and_never_the_old_fish(pond: Pond) -> None:
-    body = pond.client.get("/api/v1/pixel-studio/manifest", headers=pond.headers).json()
-
-    stickers = body["unlockedStickers"]
-    assert [sticker["id"] for sticker in stickers] == list(REWARD_STICKER_IDS)
-    assert stickers[0]["labelZh"] == "垂钓金星奖章"
-    assert stickers[0]["unlockHintZh"] == "首次钓到鼓鼓河豚解锁"
-    assert stickers[3]["unlockHintEn"] == "Catch 10 fish in total"
-    sprite = pond.client.get(stickers[0]["spriteUrl"], headers=pond.headers)
-    assert sprite.status_code == 200
-    old = pond.client.get(
-        "/api/v1/pixel-studio/sprites/stickers/fish-pufferfish", headers=pond.headers
-    )
-    assert old.status_code == 404
-
-
-def test_missing_reward_pngs_are_skipped_without_errors(tmp_path: Path) -> None:
-    pond = _open_pond(tmp_path, sticker_ids=("reward-pearl-glaze",))
-
-    assert pond.manifest_stickers() == {"reward-pearl-glaze": False}
-    missing = pond.client.get(
-        "/api/v1/pixel-studio/sprites/stickers/reward-golden-star", headers=pond.headers
-    )
-    assert missing.status_code == 404
-    # Catching still records the unlock so the sticker appears once the art lands.
-    assert pond.catch("pufferfish", 200)["newlyUnlockedStickerIds"] == ["reward-golden-star"]
 
 
 def test_sticker_manifest_overrides_labels_and_files(tmp_path: Path) -> None:
@@ -338,3 +221,253 @@ def test_broken_sticker_manifest_is_ignored(tmp_path: Path) -> None:
     service = PixelStudioService(library_dir=pond.library)
 
     assert [s.id for s in service.manifest().unlocked_stickers] == ["reward-golden-star"]
+
+
+# --- Tech Pack T4C: v2 ledger, fish codex counts and Willy's shop --------------------
+
+
+def test_stats_start_empty_without_a_file(pond: Pond) -> None:
+    response = pond.client.get("/api/v1/fishing/stats", headers=pond.headers)
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "schemaVersion": 2,
+        "totalFishCaught": 0,
+        "totalGoldEarned": 0,
+        "bestCatchGold": 0,
+        "bestCatchSpeciesId": None,
+        "caughtSpeciesIds": [],
+        "unlockedStickerIds": [],
+        "goldSpent": 0,
+        "goldBalance": 0,
+        "speciesCatchCounts": {},
+        "purchasedStickerIds": [],
+    }
+    assert not pond.stats_path.exists()
+
+
+def test_catches_accumulate_counts_and_gold_atomically(pond: Pond) -> None:
+    pond.catch("carp", 30)
+    pond.catch("rainbow-trout", 81, perfect=True)
+    pond.catch("carp", 38)
+    result = pond.catch("carp", 30)
+
+    assert result["newlyUnlockedStickerIds"] == []
+    stats = pond.client.get("/api/v1/fishing/stats", headers=pond.headers).json()
+    assert stats["totalFishCaught"] == 4
+    assert stats["totalGoldEarned"] == 179
+    assert stats["goldBalance"] == 179
+    assert stats["speciesCatchCounts"] == {"carp": 3, "rainbow-trout": 1}
+    assert stats["caughtSpeciesIds"] == ["carp", "rainbow-trout"]
+    assert stats["bestCatchSpeciesId"] == "rainbow-trout"
+    on_disk = json.loads(pond.stats_path.read_text(encoding="utf-8"))
+    assert on_disk["schemaVersion"] == 2
+    assert on_disk["speciesCatchCounts"] == {"carp": 3, "rainbow-trout": 1}
+    assert on_disk["totalGoldEarned"] == 179
+    # atomic_write_json keeps the previous version as a backup.
+    assert pond.stats_path.with_suffix(".json.bak").exists()
+    assert not list(pond.stats_path.parent.glob(".fishing-stats.json.*.tmp"))
+
+
+@pytest.mark.parametrize("species", ["pufferfish", "lava-eel", "legend"])
+def test_rare_catches_now_earn_gold_instead_of_badges(pond: Pond, species: str) -> None:
+    result = pond.catch(species, 200)
+
+    assert result["newlyUnlockedStickerIds"] == []
+    assert result["stats"]["unlockedStickerIds"] == []
+    assert result["stats"]["goldBalance"] == 200
+    assert not any(pond.manifest_stickers().values())
+
+
+def test_v1_files_migrate_without_losing_history_or_badges(pond: Pond) -> None:
+    pond.stats_path.write_text(
+        json.dumps(
+            {
+                "schemaVersion": 1,
+                "totalFishCaught": 11,
+                "totalGoldEarned": 1640,
+                "bestCatchGold": 700,
+                "bestCatchSpeciesId": "lava-eel",
+                "caughtSpeciesIds": ["sardine", "lava-eel"],
+                "unlockedStickerIds": ["reward-pearl-glaze", "reward-iridium-sparkle"],
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    stats = pond.client.get("/api/v1/fishing/stats", headers=pond.headers).json()
+
+    assert (stats["totalFishCaught"], stats["totalGoldEarned"]) == (11, 1640)
+    assert stats["goldBalance"] == stats["totalGoldEarned"] == 1640
+    assert stats["goldSpent"] == 0
+    assert stats["caughtSpeciesIds"] == ["sardine", "lava-eel"]
+    assert stats["speciesCatchCounts"] == {"sardine": 1, "lava-eel": 1}
+    assert stats["unlockedStickerIds"] == ["reward-pearl-glaze", "reward-iridium-sparkle"]
+    assert pond.manifest_stickers()["reward-pearl-glaze"] is True
+    shop = pond.client.get("/api/v1/fishing/shop", headers=pond.headers).json()
+    owned = {item["stickerId"]: item["owned"] for item in shop["items"]}
+    assert owned == {
+        "reward-golden-star": False,
+        "reward-pearl-glaze": True,
+        "reward-iridium-sparkle": True,
+        "reward-legend-crown": False,
+    }
+
+    pond.catch("sardine", 40)
+    stored = json.loads(pond.stats_path.read_text(encoding="utf-8"))
+    assert stored["schemaVersion"] == 2
+    assert stored["speciesCatchCounts"] == {"sardine": 2, "lava-eel": 1}
+    assert stored["totalGoldEarned"] == 1680
+
+
+def test_the_shop_lists_badges_with_prices_and_affordability(pond: Pond) -> None:
+    pond.catch("largemouth-bass", 400)
+
+    shop = pond.client.get("/api/v1/fishing/shop", headers=pond.headers).json()
+
+    assert shop["goldBalance"] == 400
+    assert shop["totalFishCaught"] == 1
+    assert shop["speciesCatchCounts"] == {"largemouth-bass": 1}
+    assert [(item["stickerId"], item["priceGold"], item["canAfford"]) for item in shop["items"]] == [
+        ("reward-golden-star", 150, True),
+        ("reward-pearl-glaze", 350, True),
+        ("reward-iridium-sparkle", 600, False),
+        ("reward-legend-crown", 1200, False),
+    ]
+    first = shop["items"][0]
+    assert first["labelZh"] == "垂钓金星奖章"
+    assert first["descriptionEn"]
+    assert pond.client.get(first["spriteUrl"], headers=pond.headers).status_code == 200
+
+
+def _buy(pond: Pond, sticker_id: str) -> Any:
+    return pond.client.post(
+        "/api/v1/fishing/shop/purchase", json={"stickerId": sticker_id}, headers=pond.mutation
+    )
+
+
+def test_purchase_paths(pond: Pond) -> None:
+    pond.catch("pufferfish", 200)
+
+    # Not enough gold: refused, nothing spent.
+    before = pond.stats_path.read_bytes()
+    poor = _buy(pond, "reward-pearl-glaze")
+    assert poor.status_code == 409
+    assert poor.json()["error"]["code"] == "PTS_FISHING_INSUFFICIENT_GOLD"
+    assert pond.stats_path.read_bytes() == before
+    assert pond.manifest_stickers()["reward-pearl-glaze"] is False
+
+    # A normal purchase spends atomically and unlocks the sticker at once.
+    bought = _buy(pond, "reward-golden-star")
+    assert bought.status_code == 200, bought.text
+    body = bought.json()
+    assert body["purchasedStickerId"] == "reward-golden-star"
+    assert body["shop"]["goldBalance"] == 50
+    assert body["stats"]["goldSpent"] == 150
+    assert body["stats"]["purchasedStickerIds"] == ["reward-golden-star"]
+    assert body["stats"]["unlockedStickerIds"] == ["reward-golden-star"]
+    assert pond.manifest_stickers()["reward-golden-star"] is True
+    stored = json.loads(pond.stats_path.read_text(encoding="utf-8"))
+    assert (stored["goldSpent"], stored["totalGoldEarned"]) == (150, 200)
+
+    # Buying it again is refused without spending.
+    again = _buy(pond, "reward-golden-star")
+    assert again.status_code == 409
+    assert again.json()["error"]["code"] == "PTS_FISHING_BADGE_ALREADY_OWNED"
+    assert pond.client.get("/api/v1/fishing/stats", headers=pond.headers).json()["goldBalance"] == 50
+
+    # Unknown badges do not exist.
+    unknown = _buy(pond, "reward-unicorn")
+    assert unknown.status_code == 404
+    assert unknown.json()["error"]["code"] == "PTS_FISHING_BADGE_NOT_FOUND"
+
+
+def test_legacy_unlocked_badges_cannot_be_bought_twice(pond: Pond) -> None:
+    pond.stats_path.write_text(
+        json.dumps(
+            {
+                "schemaVersion": 1,
+                "totalFishCaught": 3,
+                "totalGoldEarned": 2000,
+                "caughtSpeciesIds": ["legend"],
+                "unlockedStickerIds": ["reward-legend-crown"],
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    response = _buy(pond, "reward-legend-crown")
+
+    assert response.status_code == 409
+    assert response.json()["error"]["code"] == "PTS_FISHING_BADGE_ALREADY_OWNED"
+
+
+def test_purchase_requires_the_mutation_csrf_header(pond: Pond) -> None:
+    pond.catch("legend", 5000)
+    response = pond.client.post(
+        "/api/v1/fishing/shop/purchase", json={"stickerId": "reward-golden-star"}, headers=pond.headers
+    )
+    assert response.status_code in {401, 403}
+
+
+def test_corrupt_stats_fail_open_and_reset(pond: Pond) -> None:
+    pond.stats_path.write_text("{not json", encoding="utf-8")
+
+    stats = pond.client.get("/api/v1/fishing/stats", headers=pond.headers)
+    assert stats.status_code == 200
+    assert stats.json()["totalFishCaught"] == 0
+    assert not any(pond.manifest_stickers().values())
+
+    result = pond.catch("pufferfish", 250)
+    assert result["stats"]["totalFishCaught"] == 1
+    assert result["stats"]["goldBalance"] == 250
+
+
+def test_corrupt_stats_recover_from_the_backup(pond: Pond) -> None:
+    pond.catch("lava-eel", 700)
+    pond.catch("carp", 30)
+    pond.stats_path.write_text("[]", encoding="utf-8")
+
+    stats = pond.client.get("/api/v1/fishing/stats", headers=pond.headers).json()
+
+    # The .bak holds the tally before the last catch.
+    assert stats["totalFishCaught"] == 1
+    assert stats["speciesCatchCounts"] == {"lava-eel": 1}
+
+
+def test_manifest_lists_reward_stickers_and_points_to_the_shop(pond: Pond) -> None:
+    body = pond.client.get("/api/v1/pixel-studio/manifest", headers=pond.headers).json()
+
+    stickers = body["unlockedStickers"]
+    assert [sticker["id"] for sticker in stickers] == list(REWARD_STICKER_IDS)
+    assert stickers[0]["labelZh"] == "垂钓金星奖章"
+    assert stickers[0]["unlockHintZh"] == "在「收集品 → 威利的商店」用 150G 钓鱼金币兑换"
+    assert stickers[3]["unlockHintEn"] == "Redeem for 600G at Willy's Shop in Cookbook"
+    sprite = pond.client.get(stickers[0]["spriteUrl"], headers=pond.headers)
+    assert sprite.status_code == 200
+    old = pond.client.get(
+        "/api/v1/pixel-studio/sprites/stickers/fish-pufferfish", headers=pond.headers
+    )
+    assert old.status_code == 404
+
+
+def test_the_shipped_sticker_manifest_points_to_the_shop() -> None:
+    manifest = json.loads(
+        (_REPO_ROOT / PIXEL_STUDIO_DIR / "stickers" / "manifest.json").read_text(encoding="utf-8")
+    )
+    hints = {entry["id"]: entry["unlockHintZh"] for entry in manifest["stickers"]}
+    assert hints["reward-legend-crown"] == "在「收集品 → 威利的商店」用 1200G 钓鱼金币兑换"
+
+
+def test_missing_reward_pngs_are_skipped_without_errors(tmp_path: Path) -> None:
+    pond = _open_pond(tmp_path, sticker_ids=("reward-pearl-glaze",))
+
+    assert pond.manifest_stickers() == {"reward-pearl-glaze": False}
+    missing = pond.client.get(
+        "/api/v1/pixel-studio/sprites/stickers/reward-golden-star", headers=pond.headers
+    )
+    assert missing.status_code == 404
+    # A purchase still records ownership so the sticker appears once the art lands.
+    pond.catch("legend", 5000)
+    assert _buy(pond, "reward-golden-star").status_code == 200
+

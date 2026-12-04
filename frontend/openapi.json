@@ -1588,6 +1588,62 @@
         }
       }
     },
+    "/api/v1/fishing/shop": {
+      "get": {
+        "summary": "Get Willy Shop",
+        "operationId": "get_willy_shop_api_v1_fishing_shop_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WillyShopView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/fishing/shop/purchase": {
+      "post": {
+        "summary": "Purchase Willy Badge",
+        "operationId": "purchase_willy_badge_api_v1_fishing_shop_purchase_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WillyShopPurchaseRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WillyShopPurchaseView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/menu-templates": {
       "get": {
         "summary": "List Menu Templates",
@@ -3848,6 +3904,42 @@
             },
             "type": "array",
             "title": "Unlockedstickerids"
+          },
+          "goldSpent": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Goldspent"
+          },
+          "goldBalance": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Goldbalance"
+          },
+          "speciesCatchCounts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "propertyNames": {
+              "enum": [
+                "sunfish",
+                "carp",
+                "sardine",
+                "rainbow-trout",
+                "largemouth-bass",
+                "pufferfish",
+                "lava-eel",
+                "legend"
+              ]
+            },
+            "type": "object",
+            "title": "Speciescatchcounts"
+          },
+          "purchasedStickerIds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Purchasedstickerids"
           }
         },
         "additionalProperties": false,
@@ -3859,7 +3951,11 @@
           "bestCatchGold",
           "bestCatchSpeciesId",
           "caughtSpeciesIds",
-          "unlockedStickerIds"
+          "unlockedStickerIds",
+          "goldSpent",
+          "goldBalance",
+          "speciesCatchCounts",
+          "purchasedStickerIds"
         ],
         "title": "FishingStatsView"
       },
@@ -6286,6 +6382,178 @@
           "promptVersion"
         ],
         "title": "VisualSpec"
+      },
+      "WillyShopItemView": {
+        "properties": {
+          "stickerId": {
+            "type": "string",
+            "title": "Stickerid"
+          },
+          "labelZh": {
+            "type": "string",
+            "title": "Labelzh"
+          },
+          "labelEn": {
+            "type": "string",
+            "title": "Labelen"
+          },
+          "descriptionZh": {
+            "type": "string",
+            "title": "Descriptionzh"
+          },
+          "descriptionEn": {
+            "type": "string",
+            "title": "Descriptionen"
+          },
+          "spriteUrl": {
+            "type": "string",
+            "title": "Spriteurl"
+          },
+          "priceGold": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Pricegold"
+          },
+          "owned": {
+            "type": "boolean",
+            "title": "Owned"
+          },
+          "canAfford": {
+            "type": "boolean",
+            "title": "Canafford"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "stickerId",
+          "labelZh",
+          "labelEn",
+          "descriptionZh",
+          "descriptionEn",
+          "spriteUrl",
+          "priceGold",
+          "owned",
+          "canAfford"
+        ],
+        "title": "WillyShopItemView"
+      },
+      "WillyShopPurchaseRequest": {
+        "properties": {
+          "stickerId": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Stickerid"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "stickerId"
+        ],
+        "title": "WillyShopPurchaseRequest"
+      },
+      "WillyShopPurchaseView": {
+        "properties": {
+          "purchasedStickerId": {
+            "type": "string",
+            "title": "Purchasedstickerid"
+          },
+          "shop": {
+            "$ref": "#/components/schemas/WillyShopView"
+          },
+          "stats": {
+            "$ref": "#/components/schemas/FishingStatsView"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "purchasedStickerId",
+          "shop",
+          "stats"
+        ],
+        "title": "WillyShopPurchaseView"
+      },
+      "WillyShopView": {
+        "properties": {
+          "goldBalance": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Goldbalance"
+          },
+          "totalGoldEarned": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Totalgoldearned"
+          },
+          "goldSpent": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Goldspent"
+          },
+          "totalFishCaught": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Totalfishcaught"
+          },
+          "caughtSpeciesIds": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "sunfish",
+                "carp",
+                "sardine",
+                "rainbow-trout",
+                "largemouth-bass",
+                "pufferfish",
+                "lava-eel",
+                "legend"
+              ]
+            },
+            "type": "array",
+            "title": "Caughtspeciesids"
+          },
+          "speciesCatchCounts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "propertyNames": {
+              "enum": [
+                "sunfish",
+                "carp",
+                "sardine",
+                "rainbow-trout",
+                "largemouth-bass",
+                "pufferfish",
+                "lava-eel",
+                "legend"
+              ]
+            },
+            "type": "object",
+            "title": "Speciescatchcounts"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/WillyShopItemView"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "goldBalance",
+          "totalGoldEarned",
+          "goldSpent",
+          "totalFishCaught",
+          "caughtSpeciesIds",
+          "speciesCatchCounts",
+          "items"
+        ],
+        "title": "WillyShopView"
       }
     }
   }

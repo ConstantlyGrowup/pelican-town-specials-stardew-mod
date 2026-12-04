@@ -1,4 +1,4 @@
-"""Ask Gus waiting-room fishing tally endpoints (Tech Pack T3B)."""
+"""Fishing tally, fish codex and Willy's shop endpoints (Tech Pack T3B / T4C)."""
 
 from __future__ import annotations
 
@@ -11,6 +11,9 @@ from pelican_town_specials.application.fishing import (
     FishCatchResultView,
     FishingService,
     FishingStatsView,
+    WillyShopPurchaseRequest,
+    WillyShopPurchaseView,
+    WillyShopView,
 )
 
 router = APIRouter(prefix="/fishing")
@@ -36,3 +39,21 @@ def record_fishing_catch(body: FishCatchRequest, request: Request) -> FishCatchR
 
 def _service(request: Request) -> FishingService:
     return cast(FishingService, request.app.state.fishing_service)
+
+
+@router.get(
+    "/shop",
+    response_model=WillyShopView,
+    response_model_by_alias=True,
+)
+def get_willy_shop(request: Request) -> WillyShopView:
+    return _service(request).shop()
+
+
+@router.post(
+    "/shop/purchase",
+    response_model=WillyShopPurchaseView,
+    response_model_by_alias=True,
+)
+def purchase_willy_badge(body: WillyShopPurchaseRequest, request: Request) -> WillyShopPurchaseView:
+    return _service(request).purchase(body)

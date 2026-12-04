@@ -1,7 +1,6 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { apiClient } from "../../api/client";
-import type { components } from "../../api/generated/schema";
 import anglerPortraitUrl from "../../assets/fishing/angler-portrait.png";
 import basketTrophyUrl from "../../assets/fishing/basket-trophy.png";
 import coinUrl from "../../assets/fishing/coin-g.png";
@@ -21,9 +20,9 @@ import {
 } from "./fishingEngine";
 import { CANVAS_HEIGHT, CANVAS_WIDTH, createFishingRenderer } from "./fishingRenderer";
 
-type FishingStatsView = components["schemas"]["FishingStatsView"];
 
 export const FISHING_STATS_QUERY_KEY = ["fishing-stats"] as const;
+export const FISHING_SHOP_QUERY_KEY = ["fishing-shop"] as const;
 const PIXEL_STUDIO_MANIFEST_QUERY_KEY = ["pixel-studio-manifest"] as const;
 
 type SessionHaul = {
@@ -113,18 +112,6 @@ export function FishingWaitingSection({
   const cornerVisible = generating || holdingForCast || keepCast;
   const visible = cornerVisible || celebrating;
 
-  const stats = useQuery({
-    queryKey: FISHING_STATS_QUERY_KEY,
-    queryFn: async (): Promise<FishingStatsView> => {
-      const { data, error } = await apiClient.GET("/api/v1/fishing/stats");
-      if (error || !data) {
-        throw new Error("fishing stats unavailable");
-      }
-      return data;
-    },
-    enabled: visible,
-    staleTime: 30_000,
-  });
 
   const updateGame = useCallback((next: FishingState) => {
     gameRef.current = next;
@@ -181,6 +168,9 @@ export function FishingWaitingSection({
         return;
       }
       queryClient.setQueryData(FISHING_STATS_QUERY_KEY, data.stats);
+      // The codex, Willy's wallet and the blueprint stickers all read this tally.
+      void queryClient.invalidateQueries({ queryKey: FISHING_SHOP_QUERY_KEY });
+      void queryClient.invalidateQueries({ queryKey: PIXEL_STUDIO_MANIFEST_QUERY_KEY });
       if (data.newlyUnlockedStickerIds.length > 0) {
         setLastUnlocked(data.newlyUnlockedStickerIds);
         setHaul((current) => {
@@ -339,7 +329,6 @@ export function FishingWaitingSection({
     return null;
   }
 
-  const lifetime = stats.data;
   const outcome = game.phase === "CAUGHT" ? game.outcome : null;
   const statusKey = game.phase in PHASE_STATUS ? PHASE_STATUS[game.phase as keyof typeof PHASE_STATUS] : null;
 
@@ -369,16 +358,14 @@ export function FishingWaitingSection({
                 <h2>{copy.fishingTitle}</h2>
               </div>
             </div>
-            {lifetime && (
-              <p className="fishing-lifetime" aria-label={copy.fishingLifetimeAria}>
-                <img src={basketTrophyUrl} alt="" width={24} height={24} />
-                <span>
-                  {copy.fishingLifetimeBadge
-                    .replace("{count}", String(lifetime.totalFishCaught))
-                    .replace("{gold}", String(lifetime.totalGoldEarned))}
-                </span>
-              </p>
-            )}
+            <p className="fishing-lifetime fishing-round" aria-label={copy.fishingRoundAria} data-testid="fishing-round">
+              <img src={basketTrophyUrl} alt="" width={24} height={24} />
+              <span>
+                {copy.fishingRoundBadge
+                  .replace("{count}", String(haul.fishCaught))
+                  .replace("{gold}", String(haul.gold))}
+              </span>
+            </p>
           </div>
 
           {!open ? (
@@ -495,6 +482,7 @@ export function FishingWaitingSection({
               )}
             </ul>
             {haul.newStickerIds.length > 0 && <p className="hint">{copy.fishingCelebrationStickerHint}</p>}
+            <p className="hint fishing-shop-hint">{copy.fishingCelebrationShopHint}</p>
           </div>
         </PixelModal>
       )}

@@ -127,13 +127,15 @@ function castHookAndHold() {
 }
 
 describe("FishingWaitingSection", () => {
-  it("offers an optional cast button, Abigail and the lifetime basket while Gus works", async () => {
+  it("offers an optional cast button and Abigail, with this round's haul only", () => {
     renderSection({ generating: true, resultReady: false, random: heldSunfish() });
 
     expect(screen.getByRole("region", { name: copy.fishingTitle })).toBeInTheDocument();
     expect(screen.getByRole("img", { name: copy.fishingAnglerAlt })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: copy.fishingCastButton })).toBeInTheDocument();
-    expect(await screen.findByText("累计 4 条 · 180G")).toBeInTheDocument();
+    expect(screen.getByTestId("fishing-round")).toHaveTextContent("本轮钓获 0 条 · 本轮赚取 0G");
+    // The lifetime tally (4 fish, 180G on record) is no longer shown here.
+    expect(screen.queryByText(/累计 4 条|180G/)).toBeNull();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
@@ -188,7 +190,8 @@ describe("FishingWaitingSection", () => {
     expect(stage()).toHaveAttribute("data-phase", "CAUGHT");
     expect(screen.getByText("宝箱 +250G")).toBeInTheDocument();
     await waitFor(() => expect(catches).toEqual([{ speciesId: "sunfish", goldEarned: 280, perfect: false }]));
-    expect(await screen.findByText("累计 5 条 · 180G")).toBeInTheDocument();
+    expect(screen.getByTestId("fishing-round")).toHaveTextContent("本轮钓获 1 条 · 本轮赚取 280G");
+    expect(screen.queryByText(/累计 5 条/)).toBeNull();
     expect(screen.getByRole("button", { name: copy.fishingCastAgain })).toBeInTheDocument();
   });
 
@@ -218,6 +221,7 @@ describe("FishingWaitingSection", () => {
     expect(dialog).toHaveTextContent("本次钓到 1 条鱼");
     expect(dialog).toHaveTextContent("共赚 30G");
     expect(dialog).toHaveTextContent("最佳渔获：太阳鱼（30G）");
+    expect(dialog).toHaveTextContent(copy.fishingCelebrationShopHint);
     expect(screen.queryByRole("button", { name: copy.fishingStageLabel })).not.toBeInTheDocument();
     await waitFor(() => expect(catches).toHaveLength(1));
 

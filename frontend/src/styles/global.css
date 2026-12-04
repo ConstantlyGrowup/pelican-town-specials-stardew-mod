@@ -4536,7 +4536,6 @@ input[type="checkbox"] {
 .menu-picker {
   display: grid;
   gap: 12px;
-  min-width: min(640px, 80vw);
 }
 
 .menu-picker__search {
@@ -4545,7 +4544,7 @@ input[type="checkbox"] {
 
 .menu-picker__grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
   gap: 8px;
   margin: 0;
   padding: 0;
@@ -4682,4 +4681,274 @@ input[type="checkbox"] {
   border-left: 2px solid #e6d3ae;
   font-weight: 700;
   cursor: pointer;
+}
+
+/* --- Tech Pack T4C: cookbook tabs, fish codex and Willy's shop --- */
+
+.cookbook-tabs {
+  display: flex;
+  gap: 6px;
+  margin: 16px 0;
+}
+
+.cookbook-tab {
+  padding: 8px 16px;
+  color: var(--pts-ink);
+  background: var(--pts-paper-muted);
+  border: 2px solid var(--pts-ink);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.cookbook-tab.is-active {
+  background: var(--pts-cream);
+  box-shadow: inset 0 -4px 0 var(--pts-gold);
+}
+
+.fishing-codex {
+  display: grid;
+  gap: 16px;
+}
+
+.codex-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px;
+}
+
+.codex-summary__stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 24px;
+  margin: 0;
+}
+
+.codex-summary__stats dt {
+  color: var(--pts-ink-soft);
+  font-size: 13px;
+}
+
+.codex-summary__stats dd {
+  margin: 2px 0 0;
+  font-size: 24px;
+  font-weight: 700;
+}
+
+.codex-summary__gold {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.codex-summary__gold img,
+.willy-wallet img,
+.willy-item__price img {
+  image-rendering: pixelated;
+}
+
+.willy-entry {
+  display: inline-flex;
+  gap: 10px;
+  align-items: center;
+}
+
+.willy-portrait {
+  image-rendering: pixelated;
+  background: #fffdf7;
+  border: 2px solid #ae7b4e;
+}
+
+.codex-badges,
+.codex-fish {
+  padding: 16px;
+}
+
+.codex-badges h2,
+.codex-fish h2 {
+  margin: 0 0 12px;
+  font-size: 20px;
+}
+
+.codex-badges__empty {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+}
+
+.codex-badges__empty p {
+  margin: 0;
+}
+
+.codex-badges__list,
+.codex-fish__grid,
+.willy-shelf {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.codex-badges__list {
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+}
+
+.codex-badge {
+  display: grid;
+  grid-template-columns: 56px 1fr;
+  gap: 10px;
+  align-items: center;
+  padding: 8px;
+  background: #fffdf7;
+  border: 2px solid #e6d3ae;
+}
+
+.codex-badge img,
+.willy-item__sprite {
+  width: 48px;
+  height: 48px;
+  image-rendering: pixelated;
+  background: #f6eedb;
+  border: 2px solid #e6d3ae;
+}
+
+.codex-badge div {
+  display: grid;
+  gap: 2px;
+}
+
+.codex-badge span {
+  color: var(--pts-ink-soft);
+  font-size: 13px;
+}
+
+.codex-fish__grid {
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+}
+
+.codex-fish__card {
+  display: grid;
+  gap: 4px;
+  justify-items: center;
+  padding: 12px 8px;
+  text-align: center;
+  background: #fffdf7;
+  border: 2px solid #e6d3ae;
+}
+
+.codex-fish__card img {
+  width: 64px;
+  height: 64px;
+  image-rendering: pixelated;
+}
+
+.codex-fish__card.is-unknown {
+  background: #efe6d4;
+}
+
+.codex-fish__card.is-unknown img {
+  filter: brightness(0) opacity(0.45);
+}
+
+.codex-fish__card span {
+  font-size: 13px;
+}
+
+.codex-fish__card small {
+  color: var(--pts-ink-soft);
+}
+
+.willy-shop {
+  display: grid;
+  gap: 12px;
+}
+
+.willy-shop__welcome {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 12px;
+  align-items: center;
+  padding: 10px;
+  background: #f6eedb;
+  border: 2px solid #ae7b4e;
+}
+
+.willy-shop__greeting {
+  margin: 0;
+}
+
+.willy-wallet {
+  grid-column: 2;
+  justify-self: start;
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  margin: 0;
+  padding: 6px 10px;
+  background: #fffdf7;
+  border: 2px solid #9e6322;
+  font-size: 18px;
+  white-space: nowrap;
+}
+
+.willy-item {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  padding: 8px;
+  background: #fffdf7;
+  border: 2px solid #e6d3ae;
+}
+
+.willy-item.is-owned {
+  background: #f3ecd9;
+}
+
+.willy-item__text {
+  grid-row: span 2;
+  display: grid;
+  gap: 2px;
+}
+
+.willy-item__sprite {
+  grid-row: span 2;
+}
+
+.willy-item__text span {
+  color: var(--pts-ink-soft);
+  font-size: 13px;
+}
+
+.willy-item__price {
+  grid-column: 3;
+  justify-self: end;
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.willy-item__buy,
+.willy-item__owned {
+  grid-column: 3;
+  justify-self: end;
+}
+
+.willy-item__buy {
+  display: grid;
+  gap: 2px;
+  justify-items: end;
+}
+
+.willy-item__owned {
+  max-width: 9em;
+  text-align: right;
+  color: var(--pts-success);
+  font-size: 13px;
+  font-weight: 700;
 }

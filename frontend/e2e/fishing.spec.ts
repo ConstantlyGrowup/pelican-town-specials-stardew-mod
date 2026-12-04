@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { expect, test, type Page, type Route } from "@playwright/test";
 
 /**
@@ -7,6 +9,7 @@ import { expect, test, type Page, type Route } from "@playwright/test";
  */
 
 const CSRF = "e2e-csrf-token";
+const stickersRoot = resolve(process.cwd(), "..", "resources", "pixel-studio", "stickers");
 
 type Pond = {
   finished: boolean;
@@ -156,7 +159,9 @@ test.describe("Ask Gus fishing corner", () => {
     await page.goto("/drafts/ask-gus");
     const corner = page.getByRole("region", { name: "河边钓一竿" });
     await expect(corner).toBeVisible();
-    await expect(corner.getByText("累计 6 条 · 410G")).toBeVisible();
+    // Only this round's haul is shown while waiting (T4C).
+    await expect(corner.getByText("本轮钓获 0 条 · 本轮赚取 0G")).toBeVisible();
+    await expect(corner.getByText(/累计 6 条/)).toHaveCount(0);
     const river = corner.locator("img.fishing-river");
     await expect(river).toBeVisible();
     expect(await river.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBe(320);
@@ -182,6 +187,7 @@ test.describe("Ask Gus fishing corner", () => {
     await page.mouse.up();
     await expect(dialog).toContainText("本次钓到 1 条鱼");
     await expect(dialog).toContainText("共赚 30G");
+    await expect(dialog).toContainText("威利的商店");
     await expect(dialog).toContainText("最佳渔获：太阳鱼（30G）");
     expect(pond.catches).toEqual([{ speciesId: "sunfish", goldEarned: 30, perfect: false }]);
 
@@ -203,5 +209,66 @@ test.describe("Ask Gus fishing corner", () => {
     await expect(page.getByRole("heading", { name: "南瓜汤" })).toBeVisible({ timeout: 8_000 });
     await expect(corner).toHaveCount(0);
     await expect(page.getByRole("dialog")).toHaveCount(0);
+  });
+
+  test("the cookbook codex lists the catch and Willy trades gold for a badge", async ({ page }) => {
+    let balance = 520;
+    const owned = new Set<string>();
+    const badges = [
+      ["reward-golden-star", "垂钓金星奖章", 150],
+      ["reward-pearl-glaze", "珠光糖珠点缀", 350],
+      ["reward-iridium-sparkle", "铱星紫晶星辉", 600],
+      ["reward-legend-crown", "传说主厨金冠", 1200],
+    ] as const;
+    const shop = () => ({
+      goldBalance: balance,
+      totalGoldEarned: 520,
+      goldSpent: 520 - balance,
+      totalFishCaught: 4,
+      caughtSpeciesIds: ["sunfish", "largemouth-bass"],
+      speciesCatchCounts: { sunfish: 3, "largemouth-bass": 1 },
+      items: badges.map(([stickerId, labelZh, priceGold]) => ({
+        stickerId,
+        labelZh,
+        labelEn: stickerId,
+        descriptionZh: `${labelZh}，装点你的料理。`,
+        descriptionEn: "A dish badge.",
+        spriteUrl: `/api/v1/pixel-studio/sprites/stickers/${stickerId}`,
+        priceGold,
+        owned: owned.has(stickerId),
+        canAfford: !owned.has(stickerId) && balance >= priceGold,
+      })),
+    });
+    await installRoutes(page, { finished: false, catches: [] });
+    await page.route("/api/v1/cookbook", (route) => json(route, { items: [], nextCursor: null, total: 0 }));
+    await page.route("/api/v1/fishing/shop", (route) => json(route, shop()));
+    await page.route("/api/v1/fishing/shop/purchase", (route) => {
+      const { stickerId } = route.request().postDataJSON() as { stickerId: string };
+      const price = badges.find(([id]) => id === stickerId)?.[2] ?? 0;
+      balance -= price;
+      owned.add(stickerId);
+      return json(route, { purchasedStickerId: stickerId, shop: shop(), stats: { schemaVersion: 2 } });
+    });
+    await page.route("/api/v1/pixel-studio/sprites/stickers/*", (route) =>
+      route.fulfill({ status: 200, contentType: "image/png", body: readFileSync(resolve(stickersRoot, `${route.request().url().split("/").pop()}.png`)) }),
+    );
+
+    await page.goto("/cookbook?tab=fishing");
+    await expect(page.getByRole("tab", { name: "鱼获图鉴与徽章" })).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByRole("listitem", { name: "太阳鱼" })).toContainText("累计钓获 3 条");
+    await expect(page.getByRole("listitem", { name: "未钓获的鱼" })).toHaveCount(6);
+
+    await page.getByRole("button", { name: /走进威利的商店/ }).click();
+    const willy = page.getByRole("dialog", { name: "威利的商店" });
+    await expect(willy.getByTestId("willy-balance")).toHaveText("520G");
+    const portrait = willy.getByRole("img", { name: "渔具铺老板威利" });
+    expect(await portrait.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBe(64);
+    await willy.getByRole("button", { name: "用 350G 兑换「珠光糖珠点缀」" }).click();
+    await expect(willy.getByText("「珠光糖珠点缀」到手啦！现在就能在料理蓝图的贴纸栏里使用。")).toBeVisible();
+    await expect(willy.getByTestId("willy-balance")).toHaveText("170G");
+    await expect(willy.getByRole("button", { name: "用 600G 兑换「铱星紫晶星辉」" })).toBeDisabled();
+    await expect(willy.getByText("还差 430G")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByText("我的料理徽章").locator("..")).toContainText("珠光糖珠点缀");
   });
 });

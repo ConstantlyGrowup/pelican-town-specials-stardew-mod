@@ -1,13 +1,14 @@
-"""Fishing minigame vocabulary and reward-sticker unlock rules (Tech Pack T3B).
+"""Fishing minigame vocabulary and Willy's badge shop (Tech Pack T3B / T4C).
 
-The minigame itself runs entirely in the browser; the backend only keeps the
-lifetime tally and decides, deterministically, which plate-friendly reward
-stickers a tally has earned.
+The minigame itself runs entirely in the browser; the backend keeps the
+lifetime tally (codex and gold wallet). Since T4C catching fish only lights up
+the codex and earns gold; dish badges are bought in Willy's shop. Badges that
+T3B unlocked for rare catches stay owned forever.
 """
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from dataclasses import dataclass
 from typing import Final, Literal
 
 FishSpeciesId = Literal[
@@ -45,27 +46,58 @@ REWARD_STICKER_IDS: Final[tuple[str, ...]] = (
     REWARD_IRIDIUM_SPARKLE,
 )
 
-# First catch of a rare species unlocks its reward sticker.
-SPECIES_REWARDS: Final[dict[str, str]] = {
-    "pufferfish": REWARD_GOLDEN_STAR,
-    "lava-eel": REWARD_PEARL_GLAZE,
-    "legend": REWARD_LEGEND_CROWN,
-}
-
-IRIDIUM_SPARKLE_TOTAL_CATCHES: Final = 10
-
 MIN_CATCH_GOLD: Final = 1
 MAX_CATCH_GOLD: Final = 10_000
 
 
-def earned_reward_stickers(caught_species_ids: Iterable[str], total_fish_caught: int) -> list[str]:
-    """Return every reward sticker the tally has earned, in display order."""
-    caught = set(caught_species_ids)
-    earned = {
-        sticker_id
-        for species_id, sticker_id in SPECIES_REWARDS.items()
-        if species_id in caught
-    }
-    if total_fish_caught >= IRIDIUM_SPARKLE_TOTAL_CATCHES:
-        earned.add(REWARD_IRIDIUM_SPARKLE)
-    return [sticker_id for sticker_id in REWARD_STICKER_IDS if sticker_id in earned]
+@dataclass(frozen=True, slots=True)
+class WillyShopBadgeSpec:
+    """A dish badge sold in Willy's shop (Tech Pack T4C); the single source of prices."""
+
+    sticker_id: str
+    label_zh: str
+    label_en: str
+    description_zh: str
+    description_en: str
+    price_gold: int
+
+
+# Shelf order (cheapest first). Owning a badge = legacy unlock or purchase.
+WILLY_SHOP_BADGES: Final[tuple[WillyShopBadgeSpec, ...]] = (
+    WillyShopBadgeSpec(
+        REWARD_GOLDEN_STAR,
+        "垂钓金星奖章",
+        "Angler's Gold Star",
+        "菜品右上角闪烁的暖金五角星，象征金星品质。",
+        "A warm gold star twinkling at the corner of a dish: gold-star quality.",
+        150,
+    ),
+    WillyShopBadgeSpec(
+        REWARD_PEARL_GLAZE,
+        "珠光糖珠点缀",
+        "Pearl Glaze",
+        "晶莹的珊瑚金珠光糖珠，百搭甜品与茶饮。",
+        "Glistening coral-gold pearls that suit any dessert or drink.",
+        350,
+    ),
+    WillyShopBadgeSpec(
+        REWARD_IRIDIUM_SPARKLE,
+        "铱星紫晶星辉",
+        "Iridium Sparkle",
+        "对角闪烁的紫晶铱星微光，最高品质的荣耀装饰。",
+        "Amethyst iridium glints in opposite corners: the highest honour.",
+        600,
+    ),
+    WillyShopBadgeSpec(
+        REWARD_LEGEND_CROWN,
+        "传说主厨金冠",
+        "Legend Chef Crown",
+        "镶绿宝石的迷你三尖金冠，镇店招牌料理专属。",
+        "A tiny emerald-set gold crown for the house signature dish.",
+        1200,
+    ),
+)
+
+
+def shop_badge(sticker_id: str) -> WillyShopBadgeSpec | None:
+    return next((badge for badge in WILLY_SHOP_BADGES if badge.sticker_id == sticker_id), None)

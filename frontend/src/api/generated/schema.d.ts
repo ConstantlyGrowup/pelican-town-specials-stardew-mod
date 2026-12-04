@@ -669,6 +669,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/fishing/shop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Willy Shop */
+        get: operations["get_willy_shop_api_v1_fishing_shop_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/fishing/shop/purchase": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Purchase Willy Badge */
+        post: operations["purchase_willy_badge_api_v1_fishing_shop_purchase_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/menu-templates": {
         parameters: {
             query?: never;
@@ -1503,6 +1537,16 @@ export interface components {
             caughtSpeciesIds: ("sunfish" | "carp" | "sardine" | "rainbow-trout" | "largemouth-bass" | "pufferfish" | "lava-eel" | "legend")[];
             /** Unlockedstickerids */
             unlockedStickerIds: string[];
+            /** Goldspent */
+            goldSpent: number;
+            /** Goldbalance */
+            goldBalance: number;
+            /** Speciescatchcounts */
+            speciesCatchCounts: {
+                [key: string]: number;
+            };
+            /** Purchasedstickerids */
+            purchasedStickerIds: string[];
         };
         /** GameIngredient */
         GameIngredient: {
@@ -2365,6 +2409,58 @@ export interface components {
             sourceRevision: number;
             /** Promptversion */
             promptVersion: string;
+        };
+        /** WillyShopItemView */
+        WillyShopItemView: {
+            /** Stickerid */
+            stickerId: string;
+            /** Labelzh */
+            labelZh: string;
+            /** Labelen */
+            labelEn: string;
+            /** Descriptionzh */
+            descriptionZh: string;
+            /** Descriptionen */
+            descriptionEn: string;
+            /** Spriteurl */
+            spriteUrl: string;
+            /** Pricegold */
+            priceGold: number;
+            /** Owned */
+            owned: boolean;
+            /** Canafford */
+            canAfford: boolean;
+        };
+        /** WillyShopPurchaseRequest */
+        WillyShopPurchaseRequest: {
+            /** Stickerid */
+            stickerId: string;
+        };
+        /** WillyShopPurchaseView */
+        WillyShopPurchaseView: {
+            /** Purchasedstickerid */
+            purchasedStickerId: string;
+            shop: components["schemas"]["WillyShopView"];
+            stats: components["schemas"]["FishingStatsView"];
+        };
+        /** WillyShopView */
+        WillyShopView: {
+            /** Goldbalance */
+            goldBalance: number;
+            /** Totalgoldearned */
+            totalGoldEarned: number;
+            /** Goldspent */
+            goldSpent: number;
+            /** Totalfishcaught */
+            totalFishCaught: number;
+            /** Caughtspeciesids */
+            caughtSpeciesIds: ("sunfish" | "carp" | "sardine" | "rainbow-trout" | "largemouth-bass" | "pufferfish" | "lava-eel" | "legend")[];
+            /** Speciescatchcounts */
+            speciesCatchCounts: {
+                [key: string]: number;
+            };
+            /** Items */
+            items: components["schemas"]["WillyShopItemView"][];
         };
     };
     responses: never;
@@ -3601,6 +3697,59 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FishCatchResultView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_willy_shop_api_v1_fishing_shop_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WillyShopView"];
+                };
+            };
+        };
+    };
+    purchase_willy_badge_api_v1_fishing_shop_purchase_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WillyShopPurchaseRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WillyShopPurchaseView"];
                 };
             };
             /** @description Validation Error */
