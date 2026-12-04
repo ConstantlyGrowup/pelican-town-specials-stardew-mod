@@ -139,6 +139,13 @@ class DraftRecord(StrictModel):
             )
         return self
 
+    @model_validator(mode="after")
+    def _validate_original_image_for_mode(self) -> DraftRecord:
+        # Tech Pack T4D: only blueprints may skip the photo.
+        if self.mode is DraftMode.ASK_GUS and self.source.original_image_asset_id is None:
+            raise ValueError("Ask Gus drafts require an original image")
+        return self
+
 
     def model_copy(
         self,

@@ -132,12 +132,15 @@ _VISUAL_ASSET_FIELD_NAMES = (
 
 
 class DraftCreateSource(StrictModel):
-    original_image_asset_id: UUID = Field(alias="originalImageAssetId")
+    # Tech Pack T4D: optional for blueprints (pixel-icon-only dishes).
+    original_image_asset_id: UUID | None = Field(default=None, alias="originalImageAssetId")
     context_text: str | None = Field(default=None, alias="contextText")
 
     @field_validator("original_image_asset_id", mode="before")
     @classmethod
     def _validate_original_image_asset_id(cls, value: object) -> object:
+        if value is None:
+            return None
         if isinstance(value, UUID):
             return ensure_uuid4(value)
         try:
@@ -184,6 +187,13 @@ class DraftCreateRequest(StrictModel):
             return Language(value)
         except (TypeError, ValueError) as exc:
             raise ValueError("language must be zh-CN or en-US") from exc
+
+    @model_validator(mode="after")
+    def _require_photo_for_ask_gus(self) -> DraftCreateRequest:
+        # Tech Pack T4D: Gus needs a photo; only blueprints may skip it.
+        if self.mode is DraftMode.ASK_GUS and self.source.original_image_asset_id is None:
+            raise ValueError("Ask Gus drafts require originalImageAssetId")
+        return self
 
 
 class BlueprintIngredientInput(StrictModel):
@@ -397,9 +407,11 @@ class DraftSummary(StrictModel):
     created_at: datetime = Field(alias="createdAt")
     updated_at: datetime = Field(alias="updatedAt")
     display_name: str = Field(alias="displayName", max_length=60)
-    original_image_asset_id: UUID = Field(alias="originalImageAssetId")
+    original_image_asset_id: UUID | None = Field(default=None, alias="originalImageAssetId")
+    # Tech Pack T4D: thumbnail fallback for pixel-only blueprint drafts.
+    icon_16_asset_id: UUID | None = Field(default=None, alias="icon16AssetId")
 
-    @field_validator("draft_id", "original_image_asset_id", mode="before")
+    @field_validator("draft_id", "original_image_asset_id", "icon_16_asset_id", mode="before")
     @classmethod
     def _validate_uuid4(cls, value: object) -> object:
         if isinstance(value, UUID):
@@ -427,6 +439,9 @@ class DraftSummary(StrictModel):
                     else ""
                 ),
                 "originalImageAssetId": draft.source.original_image_asset_id,
+                "icon16AssetId": (
+                    draft.visuals.icon_16_asset_id if draft.visuals is not None else None
+                ),
             }
         )
 
@@ -525,7 +540,11 @@ class DraftService:
         )
 
     def create_draft(self, request: DraftCreateRequest) -> DraftRecord:
-        self._require_source_asset(request.source.original_image_asset_id)
+        original_id = request.source.original_image_asset_id
+        if original_id is not None:
+            self._require_source_asset(original_id)
+        elif request.mode is not DraftMode.BLUEPRINT:
+            raise self._source_image_missing_error()
         now = utc_now()
         source = SourceInput(
             originalImageAssetId=request.source.original_image_asset_id,
@@ -990,7 +1009,7 @@ class DraftService:
 
     def find_archived_source(self, archive: ArchivedDish) -> ArchiveSource | None:
         source = self._archive_source(archive)
-        if source is None:
+        if source is None or source.original_image_asset_id is None:
             return None
         try:
             ref = self._assets.stat(source.original_image_asset_id)
@@ -998,9 +1017,9 @@ class DraftService:
             return None
         return source if ref.kind is AssetKind.ORIGINAL_IMAGE else None
 
-    def _clone_cover(self, archive: ArchivedDish) -> tuple[UUID, Language]:
+    def _clone_cover(self, archive: ArchivedDish) -> tuple[UUID | None, Language]:
         source = self._archive_source(archive)
-        if source is not None:
+        if source is not None and source.original_image_asset_id is not None:
             try:
                 ref = self._assets.stat(source.original_image_asset_id)
             except (AssetNotFoundError, OSError, ValueError):
@@ -1010,7 +1029,8 @@ class DraftService:
 
         preview_id = archive.visuals.preview_asset_id
         if preview_id is None:
-            raise self._source_image_missing_error()
+            # Tech Pack T4D: a pixel-icon-only dish clones without a photo.
+            return None, source.language if source is not None else Language.ZH_CN
         try:
             preview_ref = self._assets.stat(preview_id)
             with self._assets.open(preview_ref) as handle:
@@ -1095,7 +1115,9 @@ class DraftService:
             raise self._source_image_missing_error()
 
     def _draft_asset_ids(self, draft: DraftRecord) -> set[UUID]:
-        asset_ids = {draft.source.original_image_asset_id}
+        asset_ids: set[UUID] = set()
+        if draft.source.original_image_asset_id is not None:
+            asset_ids.add(draft.source.original_image_asset_id)
         if draft.visuals is not None:
             asset_ids.update(self._visual_asset_ids(draft.visuals))
         return asset_ids
@@ -1109,7 +1131,7 @@ class DraftService:
             referenced.update(self._draft_asset_ids(other))
         for archive in self._archives.list_active():
             referenced.update(self._visual_asset_ids(archive.visuals))
-            if archive.source is not None:
+            if archive.source is not None and archive.source.original_image_asset_id is not None:
                 referenced.add(archive.source.original_image_asset_id)
         # A failed generation retains its checkpoint assets until the existing
         # orphan-GC policy reclaims them.  Include checkpoints from other

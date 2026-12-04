@@ -204,7 +204,8 @@ export function MenuEditorPage() {
         {
           blockId,
           dishId: dish.dishId,
-          displayMode: dish.previewAssetId ? "PREVIEW" : "ORIGINAL",
+          // Tech Pack T4D: a pixel-only dish (no photo, no preview) shows its icon.
+          displayMode: dish.previewAssetId ? "PREVIEW" : dish.originalImageAssetId ? "ORIGINAL" : "PIXEL_ICON",
           titleOverride: null,
           blurbOverride: null,
           priceLabelOverride: null,
@@ -616,7 +617,11 @@ export function MenuEditorPage() {
                     </label>
                   );
                 })}
-                {!selected.dish?.previewAssetId && <small className="hint">{copy.menuNoPreviewHint}</small>}
+                {selected.dish && !selected.dish.previewAssetId && (
+                  <small className="hint">
+                    {selected.dish.originalImageAssetId ? copy.menuNoPreviewHint : copy.menuPixelOnlyHint}
+                  </small>
+                )}
               </fieldset>
               <label className="menu-mode menu-hide-blurb">
                 <input

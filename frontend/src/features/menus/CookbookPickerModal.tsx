@@ -78,9 +78,13 @@ export function CookbookPickerModal({
               const added = inMenu.has(dish.dishId);
               const photo = assetUrl(dish.originalImageAssetId ?? dish.previewAssetId);
               const icon = assetUrl(dish.icon16AssetId);
+              // Tech Pack T4D: pixel-only dishes show their icon, enlarged and crisp.
+              const cover = photo ?? icon;
               return (
                 <li key={dish.dishId} className={`menu-picker__dish${added ? " is-added" : ""}`}>
-                  <span className="menu-picker__photo">{photo && <img src={photo} alt="" loading="lazy" />}</span>
+                  <span className={`menu-picker__photo${photo ? "" : " is-pixel"}`}>
+                    {cover && <img src={cover} alt="" loading="lazy" />}
+                  </span>
                   <span className="menu-picker__info">
                     <strong>{dish.displayName}</strong>
                     <small>

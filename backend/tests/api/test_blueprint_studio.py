@@ -69,6 +69,10 @@ class Studio:
 
 @pytest.fixture
 def studio(tmp_path: Path) -> Studio:
+    return open_studio(tmp_path)
+
+
+def open_studio(tmp_path: Path) -> Studio:
     workspace = WorkspacePaths.create(tmp_path / "workspace")
     trial = TrialAccessService(workspace, key_provider=lambda _channel: None)
     security = SecurityState(

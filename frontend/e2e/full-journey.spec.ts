@@ -307,6 +307,7 @@ type JourneyState = {
   assetSeq: number;
   generationProgress?: Record<string, unknown>;
   localVisualsCount?: number;
+  createdSources?: Array<Record<string, unknown> | undefined>;
 };
 
 function nextAskGusDraft(current: Draft | undefined, count: number, generatePreview: boolean): Draft {
@@ -415,11 +416,16 @@ async function installApiRoutes(page: Page, state: JourneyState): Promise<void> 
     }
     const body = route.request().postDataJSON() as {
       mode?: string;
-      source?: { originalImageAssetId?: string };
+      source?: { originalImageAssetId?: string | null };
     };
+    state.createdSources = [...(state.createdSources ?? []), body.source];
     const isBlueprint = body.mode === "BLUEPRINT";
     const draftId = isBlueprint ? "blueprint" : "ask-gus";
-    const assetId = body.source?.originalImageAssetId ?? "asset-1";
+    // T4D: a blueprint may be created without a photo (explicit null).
+    const assetId =
+      isBlueprint && body.source?.originalImageAssetId === null
+        ? null
+        : (body.source?.originalImageAssetId ?? "asset-1");
     const draft = isBlueprint
       ? blueprintDraft({ source: { ...source, originalImageAssetId: assetId } })
       : askGusDraft({
@@ -637,6 +643,30 @@ async function installApiRoutes(page: Page, state: JourneyState): Promise<void> 
 }
 
 test.describe("full journey", () => {
+  test("a pixel-only blueprint starts without a photo and never offers the AI preview", async ({ page }) => {
+    const state: JourneyState = { drafts: {}, dishes: {}, generateCount: {}, assetSeq: 0 };
+    await installApiRoutes(page, state);
+
+    await page.goto("/create");
+    await expect(page.getByRole("button", { name: "交给 Gus 鉴定" })).toBeDisabled();
+    await page.getByRole("button", { name: "料理蓝图" }).click();
+    await expect(page.getByText("0 Token 纯像素模式就绪")).toBeVisible();
+    await expect(page.getByText("上传实物照片（可选）")).toBeVisible();
+    await page.getByRole("button", { name: "进入蓝图工作台" }).click();
+    await expect(page).toHaveURL(/\/drafts\/blueprint/);
+    expect(state.createdSources).toEqual([{ originalImageAssetId: null }]);
+
+    await expect(page.getByRole("note", { name: "纯像素图标模式（无实物图）" })).toBeVisible();
+    await expect(page.getByRole("button", { name: /AI 辅助更新预览/ })).toHaveCount(0);
+    await page.locator('.pixel-cell[data-x="5"][data-y="6"]').click();
+    await page.getByRole("button", { name: /保存像素图标并就绪/ }).click();
+    await expect(page.getByRole("button", { name: "接受并加入收集品" })).toBeVisible();
+    await expect(page.getByRole("button", { name: /AI 生成星露谷属性预览图/ })).toHaveCount(0);
+    await expect(page.getByRole("img", { name: "南瓜浓汤像素图标" })).toBeVisible();
+    expect(state.localVisualsCount).toBe(1);
+    expect(state.generateCount["blueprint"] ?? 0).toBe(0);
+  });
+
   test("settings, two dishes, pack the menu and download the ZIP", async ({ page }) => {
     const state: JourneyState = {
       drafts: {},
@@ -678,13 +708,11 @@ test.describe("full journey", () => {
       mimeType: "image/png",
       buffer: PNG_BYTES,
     });
-    await expect(page.getByText("图片已就绪，可以创建草稿。")).toBeVisible();
-    await page.getByRole("button", { name: "创建草稿" }).click();
+    await expect(page.getByText("照片已就绪，可以开始了。")).toBeVisible();
+    await page.getByRole("button", { name: "交给 Gus 鉴定" }).click();
     await expect(page).toHaveURL(/\/drafts\/ask-gus/);
 
-    // 3. Initial Ask Gus generation.
-    await expect(page.getByRole("button", { name: "开始生成" })).toBeVisible();
-    await page.getByRole("button", { name: "开始生成" }).click();
+    // 3. Initial Ask Gus generation starts by itself (T4D: no second click).
     await expect(page.getByRole("heading", { name: "南瓜汤" })).toBeVisible();
     await expect(page.getByRole("img", { name: "南瓜汤预览" })).toBeVisible();
     // T4B gallery: the photo is one click away below the preview.
@@ -703,7 +731,6 @@ test.describe("full journey", () => {
     await previewOption.check();
     await page.getByRole("button", { name: "完整重新生成" }).click();
     await expect(page.getByRole("heading", { name: "南瓜奶油汤" })).toBeVisible();
-    await expect(page.getByText(/版本：3/)).toBeVisible();
 
     // 5. Accept into the cookbook.
     await page.getByRole("button", { name: "接受并加入收集品" }).click();
@@ -722,8 +749,8 @@ test.describe("full journey", () => {
       mimeType: "image/png",
       buffer: PNG_BYTES,
     });
-    await expect(page.getByText("图片已就绪，可以创建草稿。")).toBeVisible();
-    await page.getByRole("button", { name: "创建草稿" }).click();
+    await expect(page.getByText("照片已就绪，可以开始了。")).toBeVisible();
+    await page.getByRole("button", { name: "进入蓝图工作台" }).click();
     await expect(page).toHaveURL(/\/drafts\/blueprint/);
     await expect(page.getByRole("heading", { name: "鹈鹕镇料理制图台" })).toBeVisible();
     await expect(page.getByRole("button", { name: /AI 辅助更新预览/ })).toBeVisible();

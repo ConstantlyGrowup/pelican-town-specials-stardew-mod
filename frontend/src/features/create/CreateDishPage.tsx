@@ -80,8 +80,13 @@ export function CreateDishPage() {
     }
   }
 
+  // Tech Pack T4D: a blueprint may start without a photo (pixel icon only).
+  const needsPhoto = mode === "ASK_GUS";
+  const canSubmit = !busy && (!needsPhoto || assetId !== null);
+  const submitLabel = mode === "ASK_GUS" ? copy.createSubmitAskGus : copy.createSubmitBlueprint;
+
   async function onCreate() {
-    if (!assetId) {
+    if (needsPhoto && !assetId) {
       return;
     }
     setBusy(true);
@@ -92,7 +97,7 @@ export function CreateDishPage() {
         mode,
         language: locale,
         source: {
-          originalImageAssetId: assetId,
+          originalImageAssetId: assetId ?? null,
           contextText: trimmedContext ? trimmedContext : undefined,
         },
       },
@@ -102,9 +107,10 @@ export function CreateDishPage() {
       setError("createFailed");
       return;
     }
+    // Ask Gus starts generating as soon as the draft page opens.
     navigate(
       `/drafts/${data.draftId}`,
-      mode === "ASK_GUS" ? { state: { generatePreview } } : undefined,
+      mode === "ASK_GUS" ? { state: { generatePreview, autoStart: true } } : undefined,
     );
   }
 
@@ -163,7 +169,7 @@ export function CreateDishPage() {
             ) : (
               <div className="upload-placeholder">
                 <span className="upload-placeholder__mark" aria-hidden="true">+</span>
-                <strong>{copy.uploadLabel}</strong>
+                <strong>{mode === "BLUEPRINT" ? copy.uploadOptionalLabel : copy.uploadLabel}</strong>
                 <small>{copy.uploadHint}</small>
               </div>
             )}
@@ -188,7 +194,9 @@ export function CreateDishPage() {
               <p className="eyebrow">{copy.eyebrowChoosePath}</p>
               <h2>{copy.choosePathTitle}</h2>
             </div>
-            <span className="field-counter">{assetId ? copy.sourceReady : copy.waitingForPhoto}</span>
+            <span className="field-counter" data-testid="source-badge">
+              {assetId ? copy.sourceReady : mode === "BLUEPRINT" ? copy.pixelOnlyReady : copy.waitingForPhoto}
+            </span>
           </div>
           <div className="mode-choice-row" role="group" aria-label={copy.modeGroupLabel}>
             <button
@@ -228,6 +236,9 @@ export function CreateDishPage() {
               <span>{copy.blueprintFromOriginalOnly}</span>
             </div>
           )}
+          {mode === "BLUEPRINT" && !assetId && (
+            <p className="hint pixel-only-hint">{copy.blueprintPixelOnlyHint}</p>
+          )}
           {mode === "ASK_GUS" && (
             <PreviewOptionToggle
               checked={generatePreview}
@@ -254,10 +265,10 @@ export function CreateDishPage() {
               className="btn btn-primary"
               type="button"
               onClick={onCreate}
-              disabled={!assetId || busy}
-              aria-label={busy ? copy.creating : copy.createDraft}
+              disabled={!canSubmit}
+              aria-label={busy ? copy.creating : submitLabel}
             >
-              {busy ? copy.creating : copy.createDraft} →
+              {busy ? copy.creating : submitLabel} →
             </button>
           </div>
         </div>

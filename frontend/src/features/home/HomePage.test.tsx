@@ -18,7 +18,8 @@ type DraftItem = {
   createdAt: string;
   updatedAt: string;
   displayName: string;
-  originalImageAssetId: string;
+  originalImageAssetId: string | null;
+  icon16AssetId?: string | null;
 };
 
 function draftItem(overrides: Partial<DraftItem>): DraftItem {
@@ -242,6 +243,36 @@ describe("home page draft dashboard", () => {
       screen.queryByRole("button", { name: copy.discardDraft }),
     ).toBeNull();
     expect(container.querySelector(".draft-card-icon--archived")).toHaveTextContent("✓");
+  });
+
+  it("shows the photo, else the crisp pixel icon, as the draft thumbnail", async () => {
+    server.use(
+      http.get("/api/v1/drafts", () =>
+        HttpResponse.json(
+          draftPage([
+            draftItem({ draftId: "with-photo", displayName: "有照片", originalImageAssetId: "asset-1" }),
+            draftItem({
+              draftId: "pixel-only",
+              displayName: "纯像素",
+              originalImageAssetId: null,
+              icon16AssetId: "icon-9",
+            }),
+            draftItem({ draftId: "blank", displayName: "空白蓝图", originalImageAssetId: null }),
+          ]),
+        ),
+      ),
+    );
+    renderPage();
+
+    const photo = (await screen.findByRole("link", { name: "有照片" })).querySelector("img");
+    expect(photo).toHaveAttribute("src", "/api/v1/assets/asset-1");
+    expect(photo).not.toHaveClass("is-pixel");
+    const pixel = screen.getByRole("link", { name: "纯像素" }).querySelector("img");
+    expect(pixel).toHaveAttribute("src", "/api/v1/assets/icon-9");
+    expect(pixel).toHaveClass("draft-card-thumb", "is-pixel");
+    const blank = screen.getByRole("link", { name: "空白蓝图" });
+    expect(blank.querySelector("img")).toBeNull();
+    expect(blank.querySelector(".draft-card-icon")).toHaveTextContent("✎");
   });
 });
 

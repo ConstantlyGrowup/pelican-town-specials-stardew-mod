@@ -59,12 +59,15 @@ class ArchiveSource(StrictModel):
 
     model_config = ConfigDict(frozen=True)
 
-    original_image_asset_id: UUID
+    # Tech Pack T4D: pixel-only blueprint dishes have no photo.
+    original_image_asset_id: UUID | None = None
     language: Language
 
     @field_validator("original_image_asset_id", mode="before")
     @classmethod
-    def _validate_original_image_asset_id(cls, value: UUID) -> UUID:
+    def _validate_original_image_asset_id(cls, value: UUID | None) -> UUID | None:
+        if value is None:
+            return None
         return ensure_uuid4(value)
 
 

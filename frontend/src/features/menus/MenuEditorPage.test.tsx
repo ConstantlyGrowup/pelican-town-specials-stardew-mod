@@ -115,7 +115,7 @@ function summary(index: number, name: string, category = "甜点", tags: string[
     categoryLabel: category,
     description: "酥脆。",
     tags,
-    originalImageAssetId: `o-${index}`,
+    originalImageAssetId: `o-${index}` as string | null,
     previewAssetId: null,
     icon16AssetId: `i-${index}`,
     origin: "LOCAL",
@@ -127,7 +127,10 @@ const cookbookItems = [
   { ...summary(0, latte.displayName, "饮品"), dishId: latte.dishId, previewAssetId: "p-1" },
   summary(1, "枫糖可颂", "甜点", ["maple"]),
   ...Array.from({ length: 9 }, (_, index) => summary(index + 2, `示范甜点${index + 2}`)),
-];
+].map((item) =>
+  // T4D: a pixel-only dish (no photo, no preview) in the cookbook.
+  item.displayName === "示范甜点3" ? { ...item, originalImageAssetId: null } : item,
+);
 
 let puts: Array<Record<string, unknown>> = [];
 let initialMenu: Record<string, unknown> = {};
@@ -267,7 +270,10 @@ describe("MenuEditorPage", () => {
     );
     await waitFor(() => expect(puts).toHaveLength(1));
     expect(puts[0].items).toHaveLength(3);
-    expect((puts[0].items as Array<Record<string, unknown>>)[2]).toMatchObject({ pageIndex: 0 });
+    expect((puts[0].items as Array<Record<string, unknown>>)[2]).toMatchObject({
+      pageIndex: 0,
+      displayMode: "ORIGINAL",
+    });
     expect(
       await within(dialog).findByRole("button", { name: copy.menuDishAddedLabel.replace("{name}", "枫糖可颂") }),
     ).toBeDisabled();
@@ -278,6 +284,8 @@ describe("MenuEditorPage", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: /示范甜点3/ }));
     await waitFor(() => expect(puts).toHaveLength(2));
     expect(puts[1].items).toHaveLength(4);
+    // A pixel-only dish starts on its 16×16 icon.
+    expect((puts[1].items as Array<Record<string, unknown>>)[3]).toMatchObject({ displayMode: "PIXEL_ICON" });
 
     fireEvent.click(within(dialog).getByRole("button", { name: copy.menuPickerDone }));
     expect(screen.queryByRole("dialog")).toBeNull();

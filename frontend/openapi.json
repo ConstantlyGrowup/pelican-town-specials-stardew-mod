@@ -3228,8 +3228,15 @@
       "DraftCreateSource": {
         "properties": {
           "originalImageAssetId": {
-            "type": "string",
-            "format": "uuid",
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Originalimageassetid"
           },
           "contextText": {
@@ -3246,9 +3253,6 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "originalImageAssetId"
-        ],
         "title": "DraftCreateSource"
       },
       "DraftMode": {
@@ -3418,9 +3422,28 @@
             "title": "Displayname"
           },
           "originalImageAssetId": {
-            "type": "string",
-            "format": "uuid",
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Originalimageassetid"
+          },
+          "icon16AssetId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Icon16Assetid"
           }
         },
         "additionalProperties": false,
@@ -3432,8 +3455,7 @@
           "revision",
           "createdAt",
           "updatedAt",
-          "displayName",
-          "originalImageAssetId"
+          "displayName"
         ],
         "title": "DraftSummary"
       },
@@ -5925,8 +5947,15 @@
       "SourceInput": {
         "properties": {
           "originalImageAssetId": {
-            "type": "string",
-            "format": "uuid",
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Originalimageassetid"
           },
           "contextText": {
@@ -5947,7 +5976,6 @@
         "additionalProperties": false,
         "type": "object",
         "required": [
-          "originalImageAssetId",
           "language"
         ],
         "title": "SourceInput"

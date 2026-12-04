@@ -1020,10 +1020,10 @@ def _imported_dish(dish: ArchivedDish, asset_map: dict[UUID, UUID], now: Any) ->
         content_hash=content_hash,
         internal_provenance=dish.internal_provenance,
         source_draft_id=uuid4(),
-        source=(
-            ArchiveSource(original_image_asset_id=asset_map[original], language=language)
-            if original is not None
-            else None
+        # Tech Pack T4D: a pixel-icon-only dish keeps a source without a photo.
+        source=ArchiveSource(
+            original_image_asset_id=asset_map[original] if original is not None else None,
+            language=language,
         ),
         origin="IMPORTED",
     )

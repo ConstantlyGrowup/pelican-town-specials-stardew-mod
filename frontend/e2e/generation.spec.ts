@@ -363,8 +363,8 @@ test.describe("generation experience", () => {
     await installApiRoutes(page, state);
 
     await page.goto("/drafts/ask-gus");
-    await expect(page.getByRole("button", { name: "开始生成" })).toBeVisible();
-    await page.getByRole("button", { name: "开始生成" }).click();
+    await expect(page.getByRole("button", { name: "开始 Gus 鉴定" })).toBeVisible();
+    await page.getByRole("button", { name: "开始 Gus 鉴定" }).click();
 
     await expect(page.getByRole("button", { name: "完整重新生成" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "南瓜汤" })).toBeVisible();
@@ -437,7 +437,9 @@ test.describe("generation experience", () => {
     await page.getByRole("button", { name: "完整重新生成" }).click();
 
     await expect(page.getByText("南瓜奶油汤")).toBeVisible();
-    await expect(page.getByText(/版本：4/)).toBeVisible();
+    // T4D dropped the duplicate "mode / status / revision" line; the round is
+    // reviewable again.
+    await expect(page.getByRole("button", { name: "完整重新生成" })).toBeEnabled();
   });
 
   test("accepting archives the dish and navigates to the cookbook", async ({ page }) => {
@@ -505,7 +507,7 @@ test.describe("generation experience", () => {
 
     await page.goto("/drafts/ask-gus");
     // The hydrated progress shows the current stage, not a "start" button.
-    await expect(page.getByRole("button", { name: "开始生成" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "开始 Gus 鉴定" })).toHaveCount(0);
     await expect(page.getByText("识别菜品")).toBeVisible();
     await expect(page.getByRole("button", { name: "取消生成" })).toBeVisible();
   });
@@ -621,15 +623,16 @@ test.describe("generation experience", () => {
     await installApiRoutes(page, state);
 
     await page.goto("/drafts/ask-gus");
-    await expect(page.getByRole("button", { name: "开始生成" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "开始 Gus 鉴定" })).toBeVisible();
     const draftBeforeRejection = state.drafts["ask-gus"];
-    await page.getByRole("button", { name: "开始生成" }).click();
+    await page.getByRole("button", { name: "开始 Gus 鉴定" }).click();
 
     // The 4th draft (busy) shows the localized zh limit hint instead of the
     // backend message, and the draft keeps its original state.
     await expect(page.getByText("最多同时运行 3 个生成任务，请等待其中一个完成后重试。")).toBeVisible();
     await expect(page.getByText("当前已有一个生成任务在运行，请稍后重试。")).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "开始生成" })).toBeVisible();
+    // T4D: only the error's retry entry, no second start button beside it.
+    await expect(page.getByRole("button", { name: "开始 Gus 鉴定" })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "重试生成" })).toBeVisible();
     // M8-D02: the busy rejection never touches the draft server-side — the
     // mock draft is the same object, still DRAFT (onGenerate was not called).
@@ -698,7 +701,7 @@ test.describe("generation experience", () => {
     });
 
     await page.goto("/drafts/ask-gus");
-    await page.getByRole("button", { name: "开始生成" }).click();
+    await page.getByRole("button", { name: "开始 Gus 鉴定" }).click();
     await expect(page.getByRole("button", { name: "改用我的服务继续" })).toBeVisible();
     expect(generateCalls).toBe(1);
 
@@ -745,7 +748,7 @@ test.describe("generation experience", () => {
     });
 
     await page.goto("/drafts/ask-gus");
-    await page.getByRole("button", { name: "开始生成" }).click();
+    await page.getByRole("button", { name: "开始 Gus 鉴定" }).click();
     await expect(page.getByRole("button", { name: "改用我的服务继续" })).toBeVisible();
     await page.getByRole("button", { name: "改用我的服务继续" }).click();
     await expect(page.getByText("无法切换到个人服务，请稍后重试。")).toBeVisible();
@@ -826,13 +829,13 @@ test.describe("generation experience", () => {
     await pageA.goto("/drafts/draft-a");
     await pageB.goto("/drafts/draft-b");
     await pageC.goto("/drafts/draft-c");
-    await expect(pageA.getByRole("button", { name: "开始生成" })).toBeVisible();
-    await expect(pageB.getByRole("button", { name: "开始生成" })).toBeVisible();
-    await expect(pageC.getByRole("button", { name: "开始生成" })).toBeVisible();
+    await expect(pageA.getByRole("button", { name: "开始 Gus 鉴定" })).toBeVisible();
+    await expect(pageB.getByRole("button", { name: "开始 Gus 鉴定" })).toBeVisible();
+    await expect(pageC.getByRole("button", { name: "开始 Gus 鉴定" })).toBeVisible();
 
-    await pageA.getByRole("button", { name: "开始生成" }).click();
-    await pageB.getByRole("button", { name: "开始生成" }).click();
-    await pageC.getByRole("button", { name: "开始生成" }).click();
+    await pageA.getByRole("button", { name: "开始 Gus 鉴定" }).click();
+    await pageB.getByRole("button", { name: "开始 Gus 鉴定" }).click();
+    await pageC.getByRole("button", { name: "开始 Gus 鉴定" }).click();
 
     // Each page shows its own stage while all three generate; no stage bleeds.
     // (The stage timeline lists every stage, so the current-stage aria label

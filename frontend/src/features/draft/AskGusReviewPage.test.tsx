@@ -3,7 +3,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { Fragment, StrictMode } from "react";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { catalogs } from "../../i18n/copy";
 import {
@@ -809,6 +810,63 @@ describe("ask gus review", () => {
     expect(screen.getByRole("button", { name: copy.retryGeneration })).toBeVisible();
   });
 
+  it("settles a failed round even when the cached draft still says GENERATING", async () => {
+    let serverStatus = "DRAFT";
+    const encoder = new TextEncoder();
+    let push: (line: string) => void = () => undefined;
+    let close: () => void = () => undefined;
+    server.use(
+      http.get("/api/v1/drafts/:draft_id", () =>
+        HttpResponse.json(
+          askGusDraft({ status: serverStatus, revision: 1, presentation: null, gameplay: null }),
+        ),
+      ),
+      http.post("/api/v1/drafts/:draft_id/generate", () => {
+        serverStatus = "GENERATING";
+        const body = new ReadableStream<Uint8Array>({
+          start(controller) {
+            push = (line) => controller.enqueue(encoder.encode(line + "\n"));
+            close = () => controller.close();
+          },
+        });
+        return new Response(body, { status: 200, headers: { "Content-Type": "application/x-ndjson" } });
+      }),
+    );
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    renderPage(queryClient);
+
+    fireEvent.click(await screen.findByRole("button", { name: copy.startGeneration }));
+    await waitFor(() => expect(serverStatus).toBe("GENERATING"));
+    push(JSON.stringify({ type: "attempt.started", attemptId: "a-1" }));
+    // Something (a window refocus) refetches the draft mid-round.
+    await queryClient.invalidateQueries({ queryKey: ["draft", "draft-1"] });
+    expect(await screen.findByText(copy.draftStatusLabels.GENERATING)).toBeVisible();
+
+    serverStatus = "FAILED";
+    push(
+      JSON.stringify({
+        type: "attempt.failed",
+        attemptId: "a-1",
+        error: {
+          code: "PTS_GEN_LOW_CONFIDENCE",
+          message: "图片识别置信度过低，请换一张更清晰的照片。",
+          retryable: false,
+          requestId: "req-1",
+          recommendedAction: "",
+        },
+      }),
+    );
+    close();
+
+    expect(await screen.findByText("图片识别置信度过低，请换一张更清晰的照片。")).toBeVisible();
+    // The draft is refetched, so nothing keeps claiming Gus is still at work.
+    expect(await screen.findByText(copy.draftStatusLabels.FAILED)).toBeVisible();
+    expect(screen.queryByText(copy.generationInProgress)).toBeNull();
+    expect(screen.queryByText(copy.gusWaitingTitle)).toBeNull();
+    expect(screen.queryByRole("region", { name: copy.fishingTitle })).toBeNull();
+    expect(screen.getByRole("button", { name: copy.retryGeneration })).toBeVisible();
+  });
+
   it("hydrates a saved-progress error after reload with a continue action", async () => {
     server.use(
       http.get("/api/v1/drafts/:draft_id", () =>
@@ -1009,21 +1067,121 @@ describe("ask gus review", () => {
     expect(requestOrder).toEqual(["generate", "preference:PERSONAL"]);
   });
 
-  it("does not show the no-gameplay-yet hint on an empty ask-gus draft", async () => {
+  it("shows a clear start card, not a fake wait, on an idle never-started draft", async () => {
+    const bodies: unknown[] = [];
     server.use(
       http.get("/api/v1/drafts/:draft_id", () =>
         HttpResponse.json(
           askGusDraft({ status: "DRAFT", revision: 1, presentation: null, gameplay: null }),
         ),
       ),
+      http.post("/api/v1/drafts/:draft_id/generate", async ({ request }) => {
+        bodies.push(await request.json());
+        return new Response('{"type":"attempt.started","attemptId":"a-1"}\n', {
+          status: 200,
+          headers: { "Content-Type": "application/x-ndjson" },
+        });
+      }),
     );
     renderPage();
 
-    await screen.findByRole("button", { name: copy.startGeneration });
+    const card = await screen.findByRole("region", { name: "准备交给 Gus 鉴定" });
+    const start = within(card).getByRole("button", { name: "开始 Gus 鉴定" });
     // F19-4-001: the no-gameplay-yet hint was removed.
     expect(screen.queryByText("尚未填写玩法字段。")).toBeNull();
-    expect(screen.getByText(copy.gusWaitingTitle)).toBeVisible();
-    expect(screen.getByText(copy.gusWaitingMessage)).toBeVisible();
+    // T4D: nothing claims Gus is already looking, and the old meta line is gone.
+    expect(screen.queryByText(copy.gusWaitingTitle)).toBeNull();
+    expect(screen.queryByText(copy.gusWaitingMessage)).toBeNull();
+    expect(screen.queryByText(/模式：问问 Gus；状态/)).toBeNull();
+    expect(screen.getAllByRole("button", { name: copy.startGeneration })).toHaveLength(1);
+    expect(screen.queryByRole("region", { name: copy.fishingTitle })).toBeNull();
+
+    fireEvent.click(within(card).getByRole("checkbox"));
+    fireEvent.click(start);
+
+    await waitFor(() => expect(bodies).toEqual([{ generatePreview: true }]));
+    expect(await screen.findByRole("region", { name: copy.fishingTitle })).toBeVisible();
+    expect(screen.queryByRole("region", { name: "准备交给 Gus 鉴定" })).toBeNull();
+  });
+
+  it.each([false, true])("starts Gus right away when the create page hands over, exactly once (StrictMode %s)", async (strict) => {
+    const bodies: unknown[] = [];
+    let generated = false;
+    server.use(
+      http.get("/api/v1/drafts/:draft_id", () =>
+        HttpResponse.json(
+          generated
+            ? askGusDraft({ status: "REVIEWABLE", revision: 3 })
+            : askGusDraft({ status: "DRAFT", revision: 1, presentation: null, gameplay: null }),
+        ),
+      ),
+      http.post("/api/v1/drafts/:draft_id/generate", async ({ request }) => {
+        bodies.push(await request.json());
+        generated = true;
+        return new Response(
+          '{"type":"attempt.started","attemptId":"a-1"}\n{"type":"attempt.succeeded","attemptId":"a-1","draftRevision":3,"draft":{}}\n',
+          { status: 200, headers: { "Content-Type": "application/x-ndjson" } },
+        );
+      }),
+    );
+    function LocationState() {
+      const location = useLocation();
+      return <output data-testid="location-state">{`${location.pathname} ${JSON.stringify(location.state)}`}</output>;
+    }
+    const Wrapper = strict ? StrictMode : Fragment;
+    render(
+      <Wrapper>
+        <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+          <MemoryRouter
+            initialEntries={[{ pathname: "/drafts/draft-1", state: { generatePreview: true, autoStart: true } }]}
+          >
+            <Routes>
+              <Route
+                path="/drafts/:draftId"
+                element={
+                  <>
+                    <AskGusReviewPage />
+                    <LocationState />
+                  </>
+                }
+              />
+            </Routes>
+          </MemoryRouter>
+        </QueryClientProvider>
+      </Wrapper>,
+    );
+
+    expect(await screen.findByRole("button", { name: copy.fullRegenerate })).toBeVisible();
+    // StrictMode's doubled effects still start exactly one round.
+    expect(bodies).toEqual([{ generatePreview: true }]);
+    if (!strict) {
+      // The hand-over flag is consumed, so a refresh never starts a second round.
+      // (Checked without StrictMode only; the app itself does not render in StrictMode.)
+      expect(screen.getByTestId("location-state")).toHaveTextContent('/drafts/draft-1 {"generatePreview":true}');
+    }
+    expect(screen.queryByRole("region", { name: "准备交给 Gus 鉴定" })).toBeNull();
+  });
+
+  it("does not auto-start a draft that is already past DRAFT", async () => {
+    const generateSpy = vi.fn(() => new Response(null, { status: 500 }));
+    server.use(
+      http.get("/api/v1/drafts/:draft_id", () =>
+        HttpResponse.json(askGusDraft({ status: "REVIEWABLE", revision: 3 })),
+      ),
+      http.post("/api/v1/drafts/:draft_id/generate", generateSpy),
+    );
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <MemoryRouter initialEntries={[{ pathname: "/drafts/draft-1", state: { autoStart: true } }]}>
+          <Routes>
+            <Route path="/drafts/:draftId" element={<AskGusReviewPage />} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    expect(await screen.findByRole("button", { name: copy.fullRegenerate })).toBeVisible();
+    expect(generateSpy).not.toHaveBeenCalled();
   });
 
   it("offers a cancel entry in the running banner for a GENERATING draft", async () => {

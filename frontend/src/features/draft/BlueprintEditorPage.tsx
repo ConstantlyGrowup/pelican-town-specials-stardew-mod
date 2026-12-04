@@ -458,15 +458,19 @@ export function BlueprintEditorPage() {
 
   const previewStale = stale || draft.status === "STALE_PREVIEW";
   const iconUrl = assetUrl(draft.visuals?.icon16AssetId);
-  const canAddPreview = Boolean(iconUrl) && (
+  // Tech Pack T4D: without a photo there is nothing for the AI preview to build
+  // on, so a pixel-only blueprint never offers it (0 Token all the way).
+  const pixelOnly = !draft.source.originalImageAssetId;
+  const canAddPreview = !pixelOnly && Boolean(iconUrl) && (
     previewStale || (draft.status === "REVIEWABLE" && !draft.visuals?.previewAssetId)
   );
-  const canGenerate =
+  const canGenerate = !pixelOnly && (
     canAddPreview ||
     previewStale ||
     draft.status === "DRAFT" ||
     draft.status === "READY" ||
-    draft.status === "FAILED";
+    draft.status === "FAILED"
+  );
   const generationLabel = canAddPreview ? copy.generateBlueprintAttributePreview : previewStale
     ? copy.updatePreview
     : draft.status === "FAILED"
@@ -541,11 +545,25 @@ export function BlueprintEditorPage() {
             iconId={draft.visuals?.icon16AssetId}
             frameClass="blueprint-dish-visual"
           />
+          {pixelOnly && !iconUrl && (
+            <p className="pixel-only-empty-frame">{copy.pixelOnlyEmptyFrame}</p>
+          )}
         </section>
-          <div className="blueprint-status-card">
-            <span className="status-icon" aria-hidden="true">ⓘ</span>
-            <span>{copy.saveThenUpdateHint}</span>
-          </div>
+          {pixelOnly ? (
+            <div className="blueprint-status-card pixel-only-card" role="note" aria-label={copy.pixelOnlyModeTitle}>
+              <span className="status-icon" aria-hidden="true">ⓘ</span>
+              <span>
+                <strong>{copy.pixelOnlyModeTitle}</strong>
+                <br />
+                {copy.pixelOnlyModeHint}
+              </span>
+            </div>
+          ) : (
+            <div className="blueprint-status-card">
+              <span className="status-icon" aria-hidden="true">ⓘ</span>
+              <span>{copy.saveThenUpdateHint}</span>
+            </div>
+          )}
           {canApplyLocal && (
             <div className="card blueprint-visual-paths">
               <p>{copy.localVisualsHint}</p>

@@ -128,7 +128,7 @@ function castHookAndHold() {
 
 describe("FishingWaitingSection", () => {
   it("offers an optional cast button and Abigail, with this round's haul only", () => {
-    renderSection({ generating: true, resultReady: false, random: heldSunfish() });
+    renderSection({ generationOutcome: "running", random: heldSunfish() });
 
     expect(screen.getByRole("region", { name: copy.fishingTitle })).toBeInTheDocument();
     expect(screen.getByRole("img", { name: copy.fishingAnglerAlt })).toBeInTheDocument();
@@ -139,19 +139,22 @@ describe("FishingWaitingSection", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
-  it("renders nothing when idle and never interrupts a player who did not fish", () => {
-    const random = heldSunfish();
-    const view = renderSection({ generating: true, resultReady: false, random });
+  it.each(["success", "error"] as const)(
+    "renders nothing when idle and never interrupts a player who did not fish (%s)",
+    (outcome) => {
+      const random = heldSunfish();
+      const view = renderSection({ generationOutcome: "running", random });
 
-    view.update({ generating: false, resultReady: true, random });
+      view.update({ generationOutcome: outcome, random });
 
-    expect(screen.queryByRole("region", { name: copy.fishingTitle })).not.toBeInTheDocument();
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    expect(screen.queryByText(copy.fishingDishReadyBanner)).not.toBeInTheDocument();
-  });
+      expect(screen.queryByRole("region", { name: copy.fishingTitle })).not.toBeInTheDocument();
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      expect(screen.queryByText(copy.fishingDishReadyBanner)).not.toBeInTheDocument();
+    },
+  );
 
   it("waits more than two seconds for a bite and lets a missed bite escape", () => {
-    renderSection({ generating: true, resultReady: false, random: heldSunfish() });
+    renderSection({ generationOutcome: "running", random: heldSunfish() });
     fireEvent.click(screen.getByRole("button", { name: copy.fishingCastButton }));
 
     advance(2);
@@ -164,7 +167,7 @@ describe("FishingWaitingSection", () => {
   });
 
   it("loses a hooked fish quickly when the player lets go", () => {
-    renderSection({ generating: true, resultReady: false, random: heldSunfish() });
+    renderSection({ generationOutcome: "running", random: heldSunfish() });
     castHookAndHold();
     fireEvent.pointerUp(stage(), { button: 0 });
 
@@ -175,7 +178,7 @@ describe("FishingWaitingSection", () => {
   });
 
   it("reels with Space through a real tug of war and records the catch with the chest", async () => {
-    renderSection({ generating: true, resultReady: false, random: sunfishWithChest() });
+    renderSection({ generationOutcome: "running", random: sunfishWithChest() });
     fireEvent.click(screen.getByRole("button", { name: copy.fishingCastButton }));
     advance(BITE_SECONDS);
 
@@ -195,15 +198,16 @@ describe("FishingWaitingSection", () => {
     expect(screen.getByRole("button", { name: copy.fishingCastAgain })).toBeInTheDocument();
   });
 
-  it("never cuts a cast short when the dish is served mid-reel, then celebrates the haul", async () => {
+  it("never cuts a cast short when the dish is served mid-reel, then hands over with the haul", async () => {
+    const onShowResult = vi.fn();
     const random = heldSunfish();
-    const view = renderSection({ generating: true, resultReady: false, random });
+    const view = renderSection({ generationOutcome: "running", random, onShowResult });
     castHookAndHold();
     advance(0.5);
     const canvas = stage().querySelector("canvas");
 
     // Gus finishes while the fish is on the line.
-    view.update({ generating: false, resultReady: true, random });
+    view.update({ generationOutcome: "success", random, onShowResult });
 
     expect(stage()).toHaveAttribute("data-phase", "REELING");
     // The very same stage keeps running: no remount, no blank canvas.
@@ -215,17 +219,21 @@ describe("FishingWaitingSection", () => {
     advance(2);
     expect(stage()).toHaveAttribute("data-phase", "REELING");
 
-    // The cast ends naturally: the corner closes and the joint celebration opens.
+    // The cast ends naturally: the fish is held up for a moment, then Gus hands over.
     advance(LANDED_SECONDS - 2.5);
-    const dialog = await screen.findByRole("dialog", { name: copy.fishingCelebrationTitle });
+    expect(stage()).toHaveAttribute("data-phase", "CAUGHT");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    const dialog = await screen.findByRole("dialog", { name: copy.gusHandoffSuccessTitle });
+    expect(dialog).toHaveTextContent("格斯刚刚在你钓鱼的过程中已经鉴定好了，一起来看看吧~");
     expect(dialog).toHaveTextContent("本次钓到 1 条鱼");
-    expect(dialog).toHaveTextContent("共赚 30G");
+    expect(dialog).toHaveTextContent("30G 已存入威利的钱包");
     expect(dialog).toHaveTextContent("最佳渔获：太阳鱼（30G）");
     expect(dialog).toHaveTextContent(copy.fishingCelebrationShopHint);
     expect(screen.queryByRole("button", { name: copy.fishingStageLabel })).not.toBeInTheDocument();
     await waitFor(() => expect(catches).toHaveLength(1));
 
-    fireEvent.click(screen.getByRole("button", { name: copy.fishingCelebrationClose }));
+    fireEvent.click(screen.getByRole("button", { name: "一起来看看吧 →" }));
+    expect(onShowResult).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(screen.queryByRole("region", { name: copy.fishingTitle })).not.toBeInTheDocument();
   });
@@ -233,10 +241,10 @@ describe("FishingWaitingSection", () => {
   it("shows the dish right away on request and stays quiet without a catch", () => {
     const onShowResult = vi.fn();
     const random = heldSunfish();
-    const view = renderSection({ generating: true, resultReady: false, random, onShowResult });
+    const view = renderSection({ generationOutcome: "running", random, onShowResult });
     castHookAndHold();
 
-    view.update({ generating: false, resultReady: true, random, onShowResult });
+    view.update({ generationOutcome: "success", random, onShowResult });
     fireEvent.click(screen.getByRole("button", { name: copy.fishingShowDishNow }));
 
     expect(onShowResult).toHaveBeenCalledTimes(1);
@@ -249,49 +257,104 @@ describe("FishingWaitingSection", () => {
   it("celebrates earlier catches and new reward stickers when Gus finishes between casts", async () => {
     unlockOnNextCatch = ["reward-golden-star"];
     const random = heldPufferfish();
-    const view = renderSection({ generating: true, resultReady: false, random });
+    const view = renderSection({ generationOutcome: "running", random });
     castHookAndHold();
     advance(7.5);
     fireEvent.pointerUp(stage(), { button: 0 });
     expect(stage()).toHaveAttribute("data-phase", "CAUGHT");
     expect(await screen.findByText("✨ 解锁菜品奖励贴纸：垂钓金星奖章")).toBeInTheDocument();
 
-    view.update({ generating: false, resultReady: true, random });
+    view.update({ generationOutcome: "success", random });
 
-    const dialog = await screen.findByRole("dialog", { name: copy.fishingCelebrationTitle });
-    expect(dialog).toHaveTextContent("共赚 200G");
+    const dialog = await screen.findByRole("dialog", { name: copy.gusHandoffSuccessTitle });
+    expect(dialog).toHaveTextContent("200G 已存入威利的钱包");
     expect(dialog).toHaveTextContent("✨ 新解锁菜品奖励贴纸：垂钓金星奖章");
     expect(screen.queryByText(copy.fishingDishReadyBanner)).not.toBeInTheDocument();
   });
 
-  it("releases a held cast without a celebration when generation fails", () => {
+  it("keeps reeling through a failed round, then offers a retry once the fish is landed", async () => {
+    const onRetryGeneration = vi.fn();
+    const onShowResult = vi.fn();
     const random = heldSunfish();
-    const view = renderSection({ generating: true, resultReady: false, random });
+    const view = renderSection({ generationOutcome: "running", random, onRetryGeneration, onShowResult });
     castHookAndHold();
+    const canvas = stage().querySelector("canvas");
 
-    view.update({ generating: false, resultReady: false, random });
+    view.update({ generationOutcome: "error", random, onRetryGeneration, onShowResult });
 
     expect(stage()).toHaveAttribute("data-phase", "REELING");
+    expect(stage().querySelector("canvas")).toBe(canvas);
     expect(screen.queryByText(copy.fishingDishReadyBanner)).not.toBeInTheDocument();
-    advance(LANDED_SECONDS);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    advance(2);
+    expect(stage()).toHaveAttribute("data-phase", "REELING");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+    advance(LANDED_SECONDS - 2);
+    const dialog = await screen.findByRole("dialog", { name: copy.gusHandoffErrorTitle });
+    expect(dialog).toHaveTextContent("格斯在鉴定的时候出了一点问题，要不重新试试？");
+    expect(dialog).toHaveTextContent("本轮钓到的 1 条鱼和 30G 已经安全存入威利的钱包");
     expect(screen.queryByRole("region", { name: copy.fishingTitle })).not.toBeInTheDocument();
+    await waitFor(() => expect(catches).toHaveLength(1));
+
+    fireEvent.click(screen.getByRole("button", { name: "重新试试" }));
+    expect(onRetryGeneration).toHaveBeenCalledTimes(1);
+    expect(onShowResult).not.toHaveBeenCalled();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
-  it("drops a bobber that has not been bitten yet when the dish is served", () => {
-    const view = renderSection({ generating: true, resultReady: false, random: bassAt });
+  it.each([
+    ["success", "gusHandoffSuccessTitle", "格斯刚刚在你钓鱼的过程中已经鉴定好了，一起来看看吧~"],
+    ["error", "gusHandoffErrorTitle", "格斯在鉴定的时候出了一点问题，要不重新试试？"],
+  ] as const)(
+    "keeps waiting for a bite after a %s round, then hands over when the bite is missed",
+    async (outcome, titleKey, message) => {
+      const onShowResult = vi.fn();
+      const view = renderSection({ generationOutcome: "running", random: bassAt, onShowResult });
+      fireEvent.click(screen.getByRole("button", { name: copy.fishingCastButton }));
+      advance(1);
+      expect(stage()).toHaveAttribute("data-phase", "WAITING_BITE");
+
+      view.update({ generationOutcome: outcome, random: bassAt, onShowResult });
+
+      // The bobber stays in the water: the bite can still come.
+      expect(stage()).toHaveAttribute("data-phase", "WAITING_BITE");
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      advance(3);
+      expect(stage()).toHaveAttribute("data-phase", "BITE_WINDOW");
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+      // Nobody hooks it: the fish swims off and the hand-over opens right away.
+      advance(1.5);
+      const dialog = await screen.findByRole("dialog", { name: copy[titleKey] });
+      expect(dialog).toHaveTextContent(message);
+      expect(dialog).not.toHaveTextContent("本次钓到");
+      expect(catches).toHaveLength(0);
+
+      fireEvent.click(
+        screen.getByRole("button", { name: outcome === "success" ? "一起来看看吧 →" : "查看详情" }),
+      );
+      expect(onShowResult).toHaveBeenCalledTimes(1);
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      expect(screen.queryByRole("region", { name: copy.fishingTitle })).not.toBeInTheDocument();
+    },
+  );
+
+  it("closes quietly after a cancelled round and never hands over", () => {
+    const view = renderSection({ generationOutcome: "running", random: bassAt });
     fireEvent.click(screen.getByRole("button", { name: copy.fishingCastButton }));
     advance(1);
-    expect(stage()).toHaveAttribute("data-phase", "WAITING_BITE");
 
-    view.update({ generating: false, resultReady: true, random: bassAt });
+    view.update({ generationOutcome: "cancelled", random: bassAt });
+    expect(stage()).toHaveAttribute("data-phase", "WAITING_BITE");
+    advance(4.5);
 
     expect(screen.queryByRole("region", { name: copy.fishingTitle })).not.toBeInTheDocument();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
   it("does not hijack Space typed into a text field", () => {
-    renderSection({ generating: true, resultReady: false, random: heldSunfish() });
+    renderSection({ generationOutcome: "running", random: heldSunfish() });
     fireEvent.click(screen.getByRole("button", { name: copy.fishingCastButton }));
     advance(BITE_SECONDS);
     const input = document.createElement("textarea");
@@ -309,7 +372,7 @@ describe("FishingWaitingSection", () => {
         HttpResponse.json({ error: { code: "PTS_INTERNAL" } }, { status: 500 }),
       ),
     );
-    renderSection({ generating: true, resultReady: false, random: heldSunfish() });
+    renderSection({ generationOutcome: "running", random: heldSunfish() });
     castHookAndHold();
     advance(LANDED_SECONDS);
     fireEvent.pointerUp(stage(), { button: 0 });

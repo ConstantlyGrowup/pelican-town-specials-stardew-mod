@@ -1294,11 +1294,8 @@ export interface components {
         };
         /** DraftCreateSource */
         DraftCreateSource: {
-            /**
-             * Originalimageassetid
-             * Format: uuid
-             */
-            originalImageAssetId: string;
+            /** Originalimageassetid */
+            originalImageAssetId?: string | null;
             /** Contexttext */
             contextText?: string | null;
         };
@@ -1382,11 +1379,10 @@ export interface components {
             updatedAt: string;
             /** Displayname */
             displayName: string;
-            /**
-             * Originalimageassetid
-             * Format: uuid
-             */
-            originalImageAssetId: string;
+            /** Originalimageassetid */
+            originalImageAssetId?: string | null;
+            /** Icon16Assetid */
+            icon16AssetId?: string | null;
         };
         /** DraftView */
         DraftView: {
@@ -2255,11 +2251,8 @@ export interface components {
         };
         /** SourceInput */
         SourceInput: {
-            /**
-             * Originalimageassetid
-             * Format: uuid
-             */
-            originalImageAssetId: string;
+            /** Originalimageassetid */
+            originalImageAssetId?: string | null;
             /** Contexttext */
             contextText?: string | null;
             language: components["schemas"]["Language"];

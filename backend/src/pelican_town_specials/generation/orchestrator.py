@@ -440,8 +440,26 @@ def _get_default_ingredient_rag_retriever(
         return _INGREDIENT_RAG_RETRIEVER
 
 
+def _original_image_required_error() -> AppError:
+    return AppError(
+        code="PTS_ORIGINAL_IMAGE_REQUIRED",
+        message="纯像素图模式未上传实物照片，无法生成 AI 属性预览图。",
+        http_status=422,
+        details={},
+        retryable=False,
+    )
+
+
+def _require_original_image(draft: DraftRecord) -> UUID:
+    """Tech Pack T4D: every AI stage needs the real photo as its base."""
+    original_id = draft.source.original_image_asset_id
+    if original_id is None:
+        raise _original_image_required_error()
+    return original_id
+
+
 def _read_source_image(asset_store: FileAssetStore, draft: DraftRecord) -> bytes:
-    ref = asset_store.stat(draft.source.original_image_asset_id)
+    ref = asset_store.stat(_require_original_image(draft))
     with asset_store.open(ref) as handle:
         return handle.read()
 
@@ -996,6 +1014,14 @@ class GenerationOrchestrator:
         # The attempt id is created up front so the slot can be attributed to
         # its owning draft and attempt before any stream begins.
         attempt_id = uuid4()
+        try:
+            draft = self._drafts.get(command.draft_id)
+        except (FileNotFoundError, OSError, ValueError):
+            draft = None  # _run reports the missing draft.
+        if draft is not None and draft.source.original_image_asset_id is None:
+            error = _original_image_required_error()
+            self._record_rejection_for_error(error)
+            raise error
         if not self._registry.reserve_slot(command.draft_id, attempt_id):
             error = _busy_error(self._registry, command.draft_id)
             self._record_rejection_for_error(error)
@@ -1153,14 +1179,17 @@ class GenerationOrchestrator:
             or (not checkpoint.generate_preview and checkpoint.preview_asset_id is not None)
         ):
             return False
+        original_id = draft.source.original_image_asset_id
+        if original_id is None:
+            return False
         try:
-            source = self._assets.stat(draft.source.original_image_asset_id)
+            source = self._assets.stat(original_id)
         except (AssetNotFoundError, OSError, ValueError):
             return False
         expected_fingerprint = input_fingerprint(
             draft_id=draft.draft_id,
             mode=draft.mode,
-            original_asset_id=draft.source.original_image_asset_id,
+            original_asset_id=original_id,
             original_asset_sha256=source.sha256,
             context_text=draft.source.context_text,
             language=draft.source.language,
@@ -1234,14 +1263,17 @@ class GenerationOrchestrator:
         regeneration_instructions: str | None = None,
         generate_preview: bool,
     ) -> str | None:
+        original_id = draft.source.original_image_asset_id
+        if original_id is None:
+            return None
         try:
-            source = self._assets.stat(draft.source.original_image_asset_id)
+            source = self._assets.stat(original_id)
         except (AssetNotFoundError, OSError, ValueError):
             return None
         return input_fingerprint(
             draft_id=draft.draft_id,
             mode=draft.mode,
-            original_asset_id=draft.source.original_image_asset_id,
+            original_asset_id=original_id,
             original_asset_sha256=source.sha256,
             context_text=draft.source.context_text,
             language=draft.source.language,
@@ -2298,7 +2330,7 @@ class GenerationOrchestrator:
     async def _execute_stage(self, state: _RunState, stage: GenerationStage) -> None:
         draft = state.draft
         if stage is GenerationStage.INPUT_VALIDATION:
-            self._assets.stat(draft.source.original_image_asset_id)
+            self._assets.stat(_require_original_image(draft))
             icon_id = _saved_blueprint_icon(draft, state.command)
             if icon_id is not None:
                 assert draft.visuals is not None

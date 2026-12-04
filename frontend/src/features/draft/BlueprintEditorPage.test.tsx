@@ -1318,4 +1318,39 @@ describe("blueprint editor", () => {
 
     expect(await screen.findByText(copy.localVisualsGameplayInvalid)).toBeVisible();
   });
+
+  it.each([
+    ["DRAFT", null],
+    ["REVIEWABLE", { previewAssetId: null, icon16AssetId: "icon-1", iconSourceAssetId: "icon-1" }],
+  ] as const)("offers no AI preview for a pixel-only blueprint (%s)", async (status, visuals) => {
+    server.use(
+      http.get("/api/v1/drafts/:draft_id", () =>
+        HttpResponse.json(
+          blueprintDraft({
+            status,
+            source: { ...source, originalImageAssetId: null },
+            visuals,
+          }),
+        ),
+      ),
+    );
+    renderPage();
+
+    const note = await screen.findByRole("note", { name: copy.pixelOnlyModeTitle });
+    expect(note).toHaveTextContent(copy.pixelOnlyModeHint);
+    expect(screen.queryByRole("button", { name: copy.generatePreview })).toBeNull();
+    expect(screen.queryByRole("button", { name: copy.generateBlueprintAttributePreview })).toBeNull();
+    expect(screen.queryByText(copy.saveThenUpdateHint)).toBeNull();
+    expect(screen.getByRole("button", { name: copy.applyLocalVisuals })).toBeInTheDocument();
+    if (visuals) {
+      // The icon is the dish's only picture, so it is shown straight away.
+      expect(await screen.findByRole("img", { name: "南瓜汤像素图标" })).toHaveAttribute(
+        "src",
+        "/api/v1/assets/icon-1",
+      );
+      expect(screen.queryByText(copy.pixelOnlyEmptyFrame)).toBeNull();
+    } else {
+      expect(screen.getByText(copy.pixelOnlyEmptyFrame)).toBeVisible();
+    }
+  });
 });

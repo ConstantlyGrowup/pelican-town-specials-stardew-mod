@@ -1070,14 +1070,6 @@ input[type="checkbox"] {
   color: var(--pts-wood-deep);
 }
 
-.gus-subtitle {
-  display: block;
-  margin: -10px 0 16px;
-  color: var(--pts-paper-pink);
-  font-family: var(--pts-font-mono);
-  font-size: 12px;
-}
-
 .gus-preview {
   padding: 10px;
   background: var(--pts-wood-deep);
@@ -4950,5 +4942,120 @@ input[type="checkbox"] {
   text-align: right;
   color: var(--pts-success);
   font-size: 13px;
+  font-weight: 700;
+}
+
+/* Tech Pack T4D: pixel-only blueprints, draft thumbnails and the Ask Gus start card. */
+.draft-card-visual {
+  position: relative;
+  display: block;
+  width: 48px;
+  height: 48px;
+  flex: 0 0 48px;
+}
+
+.draft-card-thumb {
+  display: block;
+  width: 48px;
+  height: 48px;
+  object-fit: cover;
+  background: var(--pts-paper);
+  border: 3px solid var(--pts-ink);
+}
+
+.draft-card-thumb.is-pixel {
+  padding: 6px;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+
+.draft-card-icon.draft-card-icon--badge {
+  position: absolute;
+  right: -6px;
+  bottom: -6px;
+  width: 20px;
+  height: 20px;
+  border-width: 2px;
+  font-size: 12px;
+}
+
+.pixel-only-hint {
+  margin: 0 0 10px;
+}
+
+.pixel-only-card strong {
+  display: inline-block;
+  margin-bottom: 2px;
+}
+
+.pixel-only-empty-frame {
+  margin: 0;
+  padding: 18px 12px;
+  text-align: center;
+  color: var(--pts-ink-soft);
+}
+
+.menu-picker__photo.is-pixel img {
+  padding: 8px;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+
+.gus-start-card {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  min-height: 280px;
+  margin-top: 18px;
+  padding: 24px;
+  text-align: center;
+  background: var(--pts-highlight);
+  border: 3px solid var(--pts-wood-mid);
+  box-shadow: inset 0 0 0 3px var(--pts-cream);
+}
+
+.gus-start-card img {
+  width: 72px;
+  height: 72px;
+  object-fit: cover;
+  image-rendering: pixelated;
+  border: 3px solid var(--pts-ink);
+}
+
+.gus-start-card h2,
+.gus-start-card p {
+  margin: 0;
+}
+
+.gus-start-card .preview-option {
+  justify-self: stretch;
+  text-align: left;
+}
+
+.gus-start-card__button {
+  min-width: 220px;
+  font-size: 18px;
+}
+
+.fishing-gus-portrait {
+  width: 64px;
+  height: 64px;
+  object-fit: cover;
+  image-rendering: pixelated;
+  background: #fffdf7;
+  border: 2px solid #ae7b4e;
+}
+
+.fishing-handoff__message {
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.fishing-handoff.is-error .fishing-handoff__message {
+  color: var(--pts-ink);
+}
+
+.fishing-handoff__safe {
+  color: var(--pts-success);
   font-weight: 700;
 }

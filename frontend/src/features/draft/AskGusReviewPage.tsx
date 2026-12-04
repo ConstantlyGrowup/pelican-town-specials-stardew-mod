@@ -8,7 +8,7 @@ import { GameObjectIcon } from "../../components/ui/GameAssetIcon";
 import { PixelModal } from "../../components/ui/PixelModal";
 import type { components } from "../../api/generated/schema";
 import { useCopy } from "../../i18n/locale";
-import { FishingWaitingSection } from "../fishing/FishingWaitingSection";
+import { FishingWaitingSection, type GenerationOutcome } from "../fishing/FishingWaitingSection";
 import { GenerationError } from "../generation/GenerationError";
 import { GenerationProgress } from "../generation/GenerationProgress";
 import { GenerationTimingBadge } from "../generation/GenerationTimingBadge";
@@ -35,8 +35,12 @@ export function AskGusReviewPage() {
   const { draftId } = useParams<{ draftId: string }>();
   const copy = useCopy();
   const navigate = useNavigate();
-  const { state: createChoice } = useLocation();
+  const { state: createChoice, pathname } = useLocation();
   const initialPreview = createChoice?.generatePreview === true;
+  // Tech Pack T4D: /create hands over with autoStart so Gus starts right away.
+  const autoStart = createChoice?.autoStart === true;
+  const autoStartedDraftRef = useRef<string | null>(null);
+  const [startPreview, setStartPreview] = useState(initialPreview);
   const queryClient = useQueryClient();
   const [busy, setBusy] = useState(false);
   const [preferenceBusy, setPreferenceBusy] = useState(false);
@@ -48,6 +52,7 @@ export function AskGusReviewPage() {
   const [regenerationInstructions, setRegenerationInstructions] = useState("");
   const [regenerationPreview, setRegenerationPreview] = useState(false);
   const resultRef = useRef<HTMLDivElement>(null);
+  const errorRef = useRef<HTMLDivElement>(null);
 
   const query = useQuery({
     queryKey: ["draft", draftId],
@@ -111,6 +116,31 @@ export function AskGusReviewPage() {
       restoredRoundRef.current = true;
     }
   }, [draftId, generation.phase]);
+
+  // A failed round rolls the draft back server-side (FAILED / previous result):
+  // refetch it so the status chip and the retry entries match.
+  const failedAttempt = generation.phase === "error" ? (generation.attemptId ?? "unknown") : null;
+  useEffect(() => {
+    if (failedAttempt && draftId) {
+      void queryClient.invalidateQueries({ queryKey: ["draft", draftId] });
+    }
+  }, [failedAttempt, draftId, queryClient]);
+
+  // Start the generation the create page asked for, exactly once: the ref
+  // guards StrictMode's double effects, and replacing the history entry drops
+  // the autoStart flag so a refresh never starts (or bills) a second round.
+  const loadedStatus = query.data?.status;
+  useEffect(() => {
+    if (!autoStart || !draftId || loadedStatus !== "DRAFT" || generation.phase !== "idle") {
+      return;
+    }
+    if (autoStartedDraftRef.current === draftId) {
+      return;
+    }
+    autoStartedDraftRef.current = draftId;
+    navigate(pathname, { replace: true, state: { generatePreview: initialPreview } });
+    generation.begin(undefined, initialPreview);
+  }, [autoStart, draftId, loadedStatus, generation, initialPreview, navigate, pathname]);
 
   function onRegenerate() {
     const instructions = regenerationInstructions.trim();
@@ -240,16 +270,44 @@ export function AskGusReviewPage() {
     draft.status === "READY" ||
     draft.status === "FAILED";
   const canRetry = canGenerate || draft.status === "REVIEWABLE";
+  // A stream that already settled outranks a draft snapshot that has not been
+  // refetched yet (T4D: otherwise a failed round still reads as "running").
+  const streamSettled =
+    generation.phase === "error" || generation.phase === "success" || generation.phase === "cancelled";
   const running =
-    draft.status === "GENERATING" || draft.status === "REGENERATING";
+    (draft.status === "GENERATING" || draft.status === "REGENERATING") && !streamSettled;
   const terminal = draft.status === "ARCHIVED" || draft.status === "DISCARDED";
   const visualName = draft.presentation?.displayName ?? copy.draftTitle;
-  const waitingForResult = !draft.presentation && !terminal;
+  // Tech Pack T4D: "Gus is looking" only while a round really runs; an idle,
+  // never-started draft gets a clear start card instead.
+  const activelyGenerating = streaming || running;
+  const autoStartPending = autoStart && autoStartedDraftRef.current !== draftId && draft.status === "DRAFT";
+  const waitingForResult = !draft.presentation && !terminal && activelyGenerating;
+  const idleUnstarted =
+    !terminal &&
+    !activelyGenerating &&
+    !autoStartPending &&
+    canGenerate &&
+    generation.phase !== "error";
   // T3B: the new dish counts as served once the stream succeeded (the draft
   // refetch may lag a moment) or, after a refresh, once the draft is reviewable.
-  const resultReady =
-    generation.phase === "success" ||
-    (generation.phase === "idle" && draft.status === "REVIEWABLE");
+  const generationOutcome: GenerationOutcome = activelyGenerating
+    ? "running"
+    : generation.phase === "success" || (generation.phase === "idle" && draft.status === "REVIEWABLE")
+      ? "success"
+      : generation.phase === "error"
+        ? "error"
+        : generation.phase === "cancelled"
+          ? "cancelled"
+          : "idle";
+
+  function onStart() {
+    if (generation.phase === "cancelled") {
+      retryCurrentRound();
+      return;
+    }
+    generation.begin(undefined, startPreview);
+  }
 
   return (
     <main className="gus-page">
@@ -268,18 +326,6 @@ export function AskGusReviewPage() {
           </div>
         </div>
       </div>
-      <p className="gus-subtitle">
-        {copy.draftSubtitleLine
-          .replace("{mode}", copy.modeLabel)
-          .replace("{modeValue}", copy.askGus)
-          .replace("{status}", copy.statusLabel)
-          .replace(
-            "{statusValue}",
-            copy.draftStatusLabels[draft.status] ?? draft.status,
-          )
-          .replace("{revision}", copy.revisionLabel)
-          .replace("{revisionValue}", String(draft.revision))}
-      </p>
 
       {streaming && (
         <GenerationProgress
@@ -292,14 +338,16 @@ export function AskGusReviewPage() {
         />
       )}
       {generation.phase === "error" && generation.error && (
-        <GenerationError
-          error={generation.error}
-          onRetry={canRetry ? onRetry : undefined}
-          onTakeover={canRetry ? onTakeoverPersonal : undefined}
-          onConfigure={canRetry ? onConfigurePersonal : undefined}
-          onDiscard={() => setConfirmingDiscard(true)}
-          actionPending={busy || preferenceBusy}
-        />
+        <div ref={errorRef}>
+          <GenerationError
+            error={generation.error}
+            onRetry={canRetry ? onRetry : undefined}
+            onTakeover={canRetry ? onTakeoverPersonal : undefined}
+            onConfigure={canRetry ? onConfigurePersonal : undefined}
+            onDiscard={() => setConfirmingDiscard(true)}
+            actionPending={busy || preferenceBusy}
+          />
+        </div>
       )}
       {generation.phase === "cancelled" && (
         <p className="status-banner status-warning">{copy.generationCancelled}</p>
@@ -323,11 +371,14 @@ export function AskGusReviewPage() {
       )}
 
       <FishingWaitingSection
-        generating={streaming || running}
-        resultReady={resultReady}
+        generationOutcome={generationOutcome}
         onShowResult={() =>
-          resultRef.current?.scrollIntoView?.({ behavior: "smooth", block: "start" })
+          (generation.phase === "error" ? errorRef : resultRef).current?.scrollIntoView?.({
+            behavior: "smooth",
+            block: "start",
+          })
         }
+        onRetryGeneration={canRetry ? onRetry : undefined}
       />
 
       <div className="gus-layout" ref={resultRef}>
@@ -341,7 +392,9 @@ export function AskGusReviewPage() {
           />
         </section>
 
-      <section className={`paper-panel gus-result-panel${waitingForResult ? " is-waiting" : ""}`}>
+      <section
+        className={`paper-panel gus-result-panel${waitingForResult ? " is-waiting" : ""}${idleUnstarted ? " is-unstarted" : ""}`}
+      >
         <div className="gus-result-heading">
           <p className="eyebrow">{copy.eyebrowGusNotes}</p>
           <img src="/assets/ui/gus-portrait-1.png" alt={copy.gusPortraitAlt} />
@@ -367,6 +420,21 @@ export function AskGusReviewPage() {
         <TrialUsageBadge fact={generation.trialUsage} />
         {draft.provenance?.generationSource === "CACHE_REUSED" && (
           <p className="sample-draft-badge">{copy.sampleDraftBadge}</p>
+        )}
+        {idleUnstarted && (
+          <div className="gus-start-card" role="region" aria-labelledby="gus-start-title">
+            <img src="/assets/ui/gus-portrait-2.png" alt="" />
+            <h2 id="gus-start-title">
+              {draft.status === "FAILED" ? copy.gusStartRetryTitle : copy.gusStartTitle}
+            </h2>
+            <p>{draft.status === "FAILED" ? copy.gusStartRetryMessage : copy.gusStartMessage}</p>
+            {draft.status !== "FAILED" && (
+              <PreviewOptionToggle checked={startPreview} onChange={setStartPreview} disabled={busy} />
+            )}
+            <button className="btn btn-primary gus-start-card__button" type="button" onClick={onStart} disabled={busy}>
+              {draft.status === "FAILED" ? copy.retryGeneration : copy.startGeneration}
+            </button>
+          </div>
         )}
         {waitingForResult && (
           <div className="gus-waiting-note" role="status" aria-live="polite">
@@ -403,17 +471,6 @@ export function AskGusReviewPage() {
               copy.draftStatusLabels[draft.status] ?? draft.status,
             )}
         </p>
-      )}
-
-      {canGenerate && (
-        <button
-          className="btn btn-primary"
-          type="button"
-          onClick={onRetry}
-          disabled={streaming || busy}
-        >
-          {draft.status === "FAILED" ? copy.retryGeneration : copy.startGeneration}
-        </button>
       )}
 
       {draft.status === "REVIEWABLE" && (

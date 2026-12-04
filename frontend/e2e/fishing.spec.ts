@@ -143,7 +143,7 @@ async function pinRandom(page: Page) {
 }
 
 test.describe("Ask Gus fishing corner", () => {
-  test("a dish served mid-reel waits for the cast, then celebrates the haul", async ({ page }) => {
+  test("a dish served mid-reel waits for the cast, then Gus hands over with the haul", async ({ page }) => {
     const pond: Pond = { finished: false, catches: [] };
     const brokenImages: string[] = [];
     page.on("response", (response) => {
@@ -182,16 +182,17 @@ test.describe("Ask Gus fishing corner", () => {
     await expect(stage).toHaveAttribute("data-phase", "REELING");
     await expect(page.getByRole("heading", { name: "南瓜汤" })).toBeVisible();
 
-    const dialog = page.getByRole("dialog", { name: "🎉 新菜出锅 & 垂钓大丰收！" });
+    const dialog = page.getByRole("dialog", { name: "🎉 格斯鉴定好啦" });
     await expect(dialog).toBeVisible({ timeout: 12_000 });
     await page.mouse.up();
+    await expect(dialog).toContainText("格斯刚刚在你钓鱼的过程中已经鉴定好了，一起来看看吧~");
     await expect(dialog).toContainText("本次钓到 1 条鱼");
-    await expect(dialog).toContainText("共赚 30G");
+    await expect(dialog).toContainText("30G 已存入威利的钱包");
     await expect(dialog).toContainText("威利的商店");
     await expect(dialog).toContainText("最佳渔获：太阳鱼（30G）");
     expect(pond.catches).toEqual([{ speciesId: "sunfish", goldEarned: 30, perfect: false }]);
 
-    await dialog.getByRole("button", { name: "去看新菜" }).click();
+    await dialog.getByRole("button", { name: "一起来看看吧 →" }).click();
     await expect(dialog).toHaveCount(0);
     await expect(corner).toHaveCount(0);
     expect(brokenImages).toEqual([]);

@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { apiClient, getCsrfToken } from "../../api/client";
+import { apiClient, assetUrl, getCsrfToken } from "../../api/client";
 import { GameUiIcon, SpecificIcon } from "../../components/ui/GameAssetIcon";
 import { PixelModal } from "../../components/ui/PixelModal";
 import type { components } from "../../api/generated/schema";
@@ -385,12 +385,7 @@ export function HomePage({ pollIntervalMs = 2000 }: { pollIntervalMs?: number })
                 to={`/drafts/${draft.draftId}`}
                 aria-label={draft.displayName || copy.unnamedDraft}
               >
-                <span
-                  className={`draft-card-icon${draft.status === "ARCHIVED" ? " draft-card-icon--archived" : ""}`}
-                  aria-hidden="true"
-                >
-                  {draft.status === "ARCHIVED" ? "✓" : draft.mode === "BLUEPRINT" ? "✎" : "?"}
-                </span>
+                <DraftThumb draft={draft} />
                 <span>
                   <h3>{draft.displayName || copy.unnamedDraft}</h3>
                   <span className="draft-meta">
@@ -510,5 +505,37 @@ export function HomePage({ pollIntervalMs = 2000 }: { pollIntervalMs?: number })
         </PixelModal>
       )}
     </main>
+  );
+}
+
+/**
+ * Draft card thumbnail (Tech Pack T4D): the photo, else the 16×16 pixel icon
+ * (pixel-only blueprints), else the plain mode glyph. The status glyph rides
+ * along as a small corner badge whenever a picture is shown.
+ */
+function DraftThumb({ draft }: { draft: components["schemas"]["DraftSummary"] }) {
+  const photo = assetUrl(draft.originalImageAssetId);
+  const icon = photo ? null : assetUrl(draft.icon16AssetId);
+  const glyph = draft.status === "ARCHIVED" ? "✓" : draft.mode === "BLUEPRINT" ? "✎" : "?";
+  const glyphClass = `draft-card-icon${draft.status === "ARCHIVED" ? " draft-card-icon--archived" : ""}`;
+  if (!photo && !icon) {
+    return (
+      <span className={glyphClass} aria-hidden="true">
+        {glyph}
+      </span>
+    );
+  }
+  return (
+    <span className="draft-card-visual" aria-hidden="true">
+      <img
+        className={`draft-card-thumb${icon ? " is-pixel" : ""}`}
+        src={photo ?? icon ?? undefined}
+        alt=""
+        width={48}
+        height={48}
+        loading="lazy"
+      />
+      <span className={`${glyphClass} draft-card-icon--badge`}>{glyph}</span>
+    </span>
   );
 }

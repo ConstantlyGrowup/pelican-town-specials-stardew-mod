@@ -13,7 +13,6 @@ import {
   hook,
   initialFishingState,
   isCastInProgress,
-  isOnTheLine,
   step,
   type FishingState,
   type Random,
@@ -37,13 +36,22 @@ const liveRandom: Random = () => Math.random();
 
 const EMPTY_HAUL: SessionHaul = { fishCaught: 0, gold: 0, best: null, newStickerIds: [] };
 
+/** Where Gus's round stands, as the page sees it (Tech Pack T4D). */
+export type GenerationOutcome = "idle" | "running" | "success" | "error" | "cancelled";
+
+/** The hand-over shown once fishing and generation have both settled. */
+type Handoff = "success" | "error";
+
+/** A landed fish stays held up this long before the hand-over opens. */
+export const HANDOFF_ADMIRE_MS = 450;
+
 type FishingWaitingSectionProps = {
-  /** True while Gus is generating (GENERATING / REGENERATING). */
-  generating: boolean;
-  /** True once the new result is on the page (the draft is REVIEWABLE). */
-  resultReady: boolean;
-  /** Bring the freshly served dish into view. */
+  /** Gus's round: "running" while GENERATING / REGENERATING. */
+  generationOutcome: GenerationOutcome;
+  /** Bring the freshly served dish (or the error details) into view. */
   onShowResult?: () => void;
+  /** Start a failed round again. */
+  onRetryGeneration?: () => void;
   /** Injected for tests; defaults to Math.random. */
   random?: Random;
 };
@@ -68,15 +76,16 @@ function isEditableTarget(target: EventTarget | null): boolean {
  * Optional pixel fishing corner shown while Ask Gus generates (Tech Pack T3B).
  *
  * The game runs entirely in the browser and never touches the generation
- * stream. When Gus finishes while a fish is on the line, the section stays
- * mounted ("gentle reel-in"): a cheer banner offers to show the dish now, and
- * the joint celebration opens once this cast ends. Players who never caught a
- * fish this round see the result with no popup at all.
+ * stream. Tech Pack T4D serializes the two: when Gus succeeds or fails while
+ * a cast is in progress (waiting for a bite, bite window or reeling), the cast
+ * is never cut short. Once it ends (caught or escaped) a gentle hand-over opens
+ * — "let's take a look" on success, "want to try again?" on failure. Players
+ * who never picked up the rod see the result with no popup at all.
  */
 export function FishingWaitingSection({
-  generating,
-  resultReady,
+  generationOutcome,
   onShowResult,
+  onRetryGeneration,
   random = liveRandom,
 }: FishingWaitingSectionProps) {
   const copy = useCopy();
@@ -85,7 +94,8 @@ export function FishingWaitingSection({
   const [game, setGame] = useState<FishingState>(initialFishingState);
   const [open, setOpen] = useState(false);
   const [holdingForCast, setHoldingForCast] = useState(false);
-  const [celebrating, setCelebrating] = useState(false);
+  const [pendingHandoff, setPendingHandoff] = useState<Handoff | null>(null);
+  const [handoff, setHandoff] = useState<Handoff | null>(null);
   const [haul, setHaul] = useState<SessionHaul>(EMPTY_HAUL);
   const [saveFailed, setSaveFailed] = useState(false);
   const [lastUnlocked, setLastUnlocked] = useState<string[]>([]);
@@ -94,23 +104,26 @@ export function FishingWaitingSection({
   const holdingRef = useRef(false);
   const randomRef = useRef(random);
   const haulRef = useRef(haul);
-  const resultReadyRef = useRef(resultReady);
+  const openRef = useRef(open);
   const holdingForCastRef = useRef(false);
+  const pendingHandoffRef = useRef<Handoff | null>(null);
+  const handoffTimerRef = useRef<number | null>(null);
   const handledOutcomeRef = useRef<FishingState["outcome"]>(null);
   const handledEndRef = useRef<FishingState | null>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const wasGeneratingRef = useRef(false);
 
   randomRef.current = random;
-  resultReadyRef.current = resultReady;
   haulRef.current = haul;
+  openRef.current = open;
 
-  // A fish on the line keeps the corner mounted in the very render where
+  const generating = generationOutcome === "running";
+  // A cast in progress keeps the corner mounted in the very render where
   // generation ends, before the hold effect below has run; otherwise React
-  // would remount the stage and swap in a blank canvas mid-reel.
-  const keepCast = open && isOnTheLine(game.phase);
+  // would remount the stage and swap in a blank canvas mid-cast.
+  const keepCast = open && isCastInProgress(game.phase);
   const cornerVisible = generating || holdingForCast || keepCast;
-  const visible = cornerVisible || celebrating;
+  const visible = cornerVisible || handoff !== null;
 
 
   const updateGame = useCallback((next: FishingState) => {
@@ -124,38 +137,61 @@ export function FishingWaitingSection({
     updateGame(initialFishingState());
   }, [updateGame]);
 
-  /** Close the waiting corner after the round; celebrate only a real haul. */
-  const finishRound = useCallback(() => {
-    holdingForCastRef.current = false;
-    setHoldingForCast(false);
-    putRodAway();
-    if (resultReadyRef.current && haulRef.current.fishCaught > 0) {
-      setCelebrating(true);
+  const clearHandoffTimer = useCallback(() => {
+    if (handoffTimerRef.current !== null) {
+      window.clearTimeout(handoffTimerRef.current);
+      handoffTimerRef.current = null;
     }
-  }, [putRodAway]);
+  }, []);
 
-  // Generation start / end. A cast with a fish on the line is never cut short.
+  /** Close the waiting corner after the round and open the hand-over, if any. */
+  const finishRound = useCallback(
+    (next: Handoff | null) => {
+      clearHandoffTimer();
+      holdingForCastRef.current = false;
+      pendingHandoffRef.current = null;
+      setHoldingForCast(false);
+      setPendingHandoff(null);
+      putRodAway();
+      setHandoff(next);
+    },
+    [clearHandoffTimer, putRodAway],
+  );
+
+  useEffect(() => clearHandoffTimer, [clearHandoffTimer]);
+
+  // Generation start / end. A cast in progress is never cut short: the result
+  // waits for it, and the hand-over opens once the cast is over.
   useEffect(() => {
     const wasGenerating = wasGeneratingRef.current;
     wasGeneratingRef.current = generating;
     if (generating && !wasGenerating) {
+      clearHandoffTimer();
       setHaul(EMPTY_HAUL);
       haulRef.current = EMPTY_HAUL;
-      setCelebrating(false);
+      setHandoff(null);
       setLastUnlocked([]);
       holdingForCastRef.current = false;
+      pendingHandoffRef.current = null;
       setHoldingForCast(false);
+      setPendingHandoff(null);
       return;
     }
     if (!generating && wasGenerating) {
-      if (isOnTheLine(gameRef.current.phase)) {
+      const settled: Handoff | null =
+        generationOutcome === "success" || generationOutcome === "error" ? generationOutcome : null;
+      if (openRef.current && isCastInProgress(gameRef.current.phase)) {
         holdingForCastRef.current = true;
+        pendingHandoffRef.current = settled;
         setHoldingForCast(true);
-      } else {
-        finishRound();
+        setPendingHandoff(settled);
+        return;
       }
+      // Only someone who went fishing this round gets a hand-over popup.
+      const fished = openRef.current || haulRef.current.fishCaught > 0;
+      finishRound(fished ? settled : null);
     }
-  }, [generating, finishRound]);
+  }, [generating, generationOutcome, finishRound, clearHandoffTimer]);
 
   const recordCatch = useCallback(
     async (outcome: NonNullable<FishingState["outcome"]>) => {
@@ -215,9 +251,19 @@ export function FishingWaitingSection({
       void recordCatch(outcome);
     }
     if (holdingForCastRef.current) {
-      finishRound();
+      const next = pendingHandoffRef.current;
+      if (game.phase === "CAUGHT") {
+        // Let the player admire the fish Abigail holds up for a moment.
+        clearHandoffTimer();
+        handoffTimerRef.current = window.setTimeout(() => {
+          handoffTimerRef.current = null;
+          finishRound(next);
+        }, HANDOFF_ADMIRE_MS);
+      } else {
+        finishRound(next);
+      }
     }
-  }, [game, finishRound, recordCatch]);
+  }, [game, finishRound, recordCatch, clearHandoffTimer]);
 
   // Animation loop: runs only while the rod is out.
   useEffect(() => {
@@ -310,15 +356,24 @@ export function FishingWaitingSection({
   }
 
   function onShowDishNow() {
-    finishRound();
+    finishRound(null);
     onShowResult?.();
   }
 
-  function onCloseCelebration() {
-    setCelebrating(false);
+  function closeHandoff() {
+    setHandoff(null);
     setHaul(EMPTY_HAUL);
     haulRef.current = EMPTY_HAUL;
+  }
+
+  function onSeeResult() {
+    closeHandoff();
     onShowResult?.();
+  }
+
+  function onRetryFromHandoff() {
+    closeHandoff();
+    onRetryGeneration?.();
   }
 
   const fishName = (id: string) => copy.fishingSpeciesNames[id as FishSpeciesId] ?? id;
@@ -336,7 +391,7 @@ export function FishingWaitingSection({
     <>
       {cornerVisible && (
         <section className="card fishing-corner" aria-label={copy.fishingTitle}>
-          {holdingForCast && resultReady && (
+          {holdingForCast && pendingHandoff === "success" && (
             <div className="fishing-cheer-banner" role="status">
               <p>{copy.fishingDishReadyBanner}</p>
               <button className="btn btn-primary btn-small" type="button" onClick={onShowDishNow}>
@@ -435,23 +490,39 @@ export function FishingWaitingSection({
         </section>
       )}
 
-      {celebrating && (
+      {handoff && (
         <PixelModal
-          title={copy.fishingCelebrationTitle}
-          onClose={onCloseCelebration}
+          title={handoff === "success" ? copy.gusHandoffSuccessTitle : copy.gusHandoffErrorTitle}
+          onClose={handoff === "success" ? onSeeResult : closeHandoff}
           footer={
-            <button className="btn btn-primary" type="button" onClick={onCloseCelebration}>
-              {copy.fishingCelebrationClose}
-            </button>
+            handoff === "success" ? (
+              <button className="btn btn-primary" type="button" onClick={onSeeResult}>
+                {copy.gusHandoffSeeResult}
+              </button>
+            ) : (
+              <>
+                {onRetryGeneration && (
+                  <button className="btn btn-primary" type="button" onClick={onRetryFromHandoff}>
+                    {copy.gusHandoffRetry}
+                  </button>
+                )}
+                <button className="btn" type="button" onClick={onSeeResult}>
+                  {copy.gusHandoffDetails}
+                </button>
+              </>
+            )
           }
         >
-          <div className="fishing-celebration">
-            <div className="fishing-confetti" aria-hidden="true">
-              {Array.from({ length: 14 }, (_, index) => (
-                <span key={index} style={{ ["--i" as string]: index }} />
-              ))}
-            </div>
+          <div className={`fishing-celebration fishing-handoff is-${handoff}`} data-testid="gus-handoff">
+            {handoff === "success" && haul.fishCaught > 0 && (
+              <div className="fishing-confetti" aria-hidden="true">
+                {Array.from({ length: 14 }, (_, index) => (
+                  <span key={index} style={{ ["--i" as string]: index }} />
+                ))}
+              </div>
+            )}
             <div className="fishing-celebration__hero">
+              <img src="/assets/ui/gus-portrait-2.png" alt={copy.gusName} width={64} height={64} className="fishing-gus-portrait" />
               <img
                 src={anglerPortraitUrl}
                 alt={copy.fishingAnglerAlt}
@@ -459,30 +530,43 @@ export function FishingWaitingSection({
                 height={64}
                 className="fishing-angler-portrait"
               />
-              <img src={basketTrophyUrl} alt="" width={72} height={72} className="fishing-celebration__trophy" />
             </div>
-            <p>{copy.fishingCelebrationIntro}</p>
-            <ul className="fishing-celebration__facts">
-              <li>{copy.fishingCelebrationFish.replace("{count}", String(haul.fishCaught))}</li>
-              <li>
-                <img src={coinUrl} alt="" width={12} height={12} />
-                {copy.fishingCelebrationGold.replace("{gold}", String(haul.gold))}
-              </li>
-              {haul.best && (
-                <li>
-                  {copy.fishingCelebrationBest
-                    .replace("{fish}", fishName(haul.best.speciesId))
-                    .replace("{gold}", String(haul.best.gold))}
-                </li>
-              )}
-              {haul.newStickerIds.length > 0 && (
-                <li className="fishing-celebration__stickers">
-                  {copy.fishingCelebrationStickers.replace("{stickers}", stickerList(haul.newStickerIds))}
-                </li>
-              )}
-            </ul>
-            {haul.newStickerIds.length > 0 && <p className="hint">{copy.fishingCelebrationStickerHint}</p>}
-            <p className="hint fishing-shop-hint">{copy.fishingCelebrationShopHint}</p>
+            <p className="fishing-handoff__message">
+              {handoff === "success" ? copy.gusHandoffSuccessMessage : copy.gusHandoffErrorMessage}
+            </p>
+            {haul.fishCaught > 0 && (
+              <>
+                {handoff === "error" && (
+                  <p className="fishing-handoff__safe">
+                    {copy.gusHandoffHaulSafe
+                      .replace("{count}", String(haul.fishCaught))
+                      .replace("{gold}", String(haul.gold))}
+                  </p>
+                )}
+                {handoff === "success" && (
+                  <ul className="fishing-celebration__facts">
+                    <li>{copy.fishingCelebrationFish.replace("{count}", String(haul.fishCaught))}</li>
+                    <li>
+                      <img src={coinUrl} alt="" width={12} height={12} />
+                      {copy.gusHandoffGoldBanked.replace("{gold}", String(haul.gold))}
+                    </li>
+                    {haul.best && (
+                      <li>
+                        {copy.fishingCelebrationBest
+                          .replace("{fish}", fishName(haul.best.speciesId))
+                          .replace("{gold}", String(haul.best.gold))}
+                      </li>
+                    )}
+                    {haul.newStickerIds.length > 0 && (
+                      <li className="fishing-celebration__stickers">
+                        {copy.fishingCelebrationStickers.replace("{stickers}", stickerList(haul.newStickerIds))}
+                      </li>
+                    )}
+                  </ul>
+                )}
+                <p className="hint fishing-shop-hint">{copy.fishingCelebrationShopHint}</p>
+              </>
+            )}
           </div>
         </PixelModal>
       )}

@@ -91,7 +91,7 @@ test.describe("Task21 visual candidate surfaces", () => {
       clientWidth: document.documentElement.clientWidth,
     }));
     expect(width.scrollWidth).toBeLessThanOrEqual(width.clientWidth);
-    await expect(page.getByRole("button", { name: "创建草稿" })).toBeDisabled();
+    await expect(page.getByRole("button", { name: "交给 Gus 鉴定" })).toBeDisabled();
   });
 
   test("cookbook selection swaps the preview and opens the matching detail page", async ({ page }) => {

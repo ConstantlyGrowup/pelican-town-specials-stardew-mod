@@ -103,6 +103,15 @@ describe("display modes", () => {
     expect(imageAssetId(effectiveMode("PREVIEW", two), two)).toBe("o");
     expect(imageAssetId("PIXEL_ICON", three)).toBe("i");
   });
+
+  it("offers only the pixel icon or no picture for a pixel-only dish", () => {
+    const one = { previewAssetId: null, originalImageAssetId: null, icon16AssetId: "i" };
+    expect(availableModes(one)).toEqual(["PIXEL_ICON", "NONE"]);
+    expect(effectiveMode("PREVIEW", one)).toBe("PIXEL_ICON");
+    expect(effectiveMode("ORIGINAL", one)).toBe("PIXEL_ICON");
+    expect(effectiveMode("NONE", one)).toBe("NONE");
+    expect(imageAssetId(effectiveMode("ORIGINAL", one), one)).toBe("i");
+  });
 });
 
 describe("text wrapping", () => {
