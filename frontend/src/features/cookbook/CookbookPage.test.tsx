@@ -34,6 +34,7 @@ function renderInRouter(initialEntries: string[]) {
           <Route path="/cookbook" element={<CookbookPage />} />
           <Route path="/cookbook/:dishId" element={<CookbookDetailPage />} />
           <Route path="/drafts/:draftId" element={<div>opened draft</div>} />
+          <Route path="/menus/:menuId" element={<div>opened menu</div>} />
         </Routes>
       </MemoryRouter>
     </QueryClientProvider>,
@@ -219,6 +220,29 @@ describe("cookbook", () => {
     const batchDelete = screen.getByRole("button", { name: copy.batchDelete });
     expect(batchDelete).toBeVisible();
     expect(screen.getByRole("button", { name: copy.packMenu })).toBeVisible();
+  });
+
+  it("composes a new menu from the selected dishes", async () => {
+    let body: unknown = null;
+    server.use(
+      http.get("/api/v1/cookbook", () =>
+        HttpResponse.json({ items: [summary, secondSummary], nextCursor: null, total: 2 }),
+      ),
+      http.post("/api/v1/menus", async ({ request }) => {
+        body = await request.json();
+        return HttpResponse.json({ menuId: "menu-1" }, { status: 201 });
+      }),
+    );
+    renderInRouter(["/cookbook"]);
+    await screen.findByRole("heading", { name: "春日面碗" });
+    const compose = screen.getByRole("button", { name: new RegExp(copy.menuCompose) });
+    expect(compose).toBeDisabled();
+
+    fireEvent.click(screen.getAllByRole("checkbox")[1]);
+    fireEvent.click(compose);
+
+    expect(await screen.findByText("opened menu")).toBeInTheDocument();
+    expect(body).toEqual({ title: copy.menuDefaultTitle, dishIds: [secondSummary.dishId] });
   });
 
   it("confirms batch delete, deletes each selected dish, and clears the selection", async () => {

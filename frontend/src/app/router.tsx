@@ -10,6 +10,8 @@ import { BlueprintEditorPage } from "../features/draft/BlueprintEditorPage";
 import { BringInGamePage } from "../features/export/BringInGamePage";
 import { PackMenuPage } from "../features/export/PackMenuPage";
 import { HomePage } from "../features/home/HomePage";
+import { MenuEditorPage } from "../features/menus/MenuEditorPage";
+import { MenusPage } from "../features/menus/MenusPage";
 import { SettingsPage } from "../features/settings/SettingsPage";
 import { useCopy } from "../i18n/locale";
 import { AppShell } from "./layout/AppShell";
@@ -70,6 +72,8 @@ export function AppRouter() {
         <Route path="drafts/:draftId" element={<DraftRoute />} />
         <Route path="cookbook" element={<CookbookPage />} />
         <Route path="cookbook/:dishId" element={<CookbookDetailPage />} />
+        <Route path="menus" element={<MenusPage />} />
+        <Route path="menus/:menuId" element={<MenuEditorPage />} />
         <Route path="pack-menu" element={<PackMenuPage />} />
         <Route path="bring-in-game/:exportId" element={<BringInGamePage />} />
         <Route

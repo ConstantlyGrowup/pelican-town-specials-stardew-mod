@@ -20,6 +20,7 @@ export function AppShell() {
           </NavLink>
           <NavLink to="/create">{copy.create}</NavLink>
           <NavLink to="/cookbook">{copy.cookbook}</NavLink>
+          <NavLink to="/menus">{copy.menuStudioNav}</NavLink>
           <NavLink to="/settings">{copy.settings}</NavLink>
         </nav>
       </header>

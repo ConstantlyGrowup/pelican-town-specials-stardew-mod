@@ -1587,6 +1587,388 @@
           }
         }
       }
+    },
+    "/api/v1/menu-templates": {
+      "get": {
+        "summary": "List Menu Templates",
+        "operationId": "list_menu_templates_api_v1_menu_templates_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MenuTemplatesView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/menu-templates/{template_id}/{asset_kind}": {
+      "get": {
+        "summary": "Get Menu Template Asset",
+        "operationId": "get_menu_template_asset_api_v1_menu_templates__template_id___asset_kind__get",
+        "parameters": [
+          {
+            "name": "template_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Template Id"
+            }
+          },
+          {
+            "name": "asset_kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Asset Kind"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "image/png": {}
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/menus": {
+      "get": {
+        "summary": "List Menus",
+        "operationId": "list_menus_api_v1_menus_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MenuListView"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Create Menu",
+        "operationId": "create_menu_api_v1_menus_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateMenuRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MenuDetailView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/menus/import-package": {
+      "post": {
+        "summary": "Import Menu Package",
+        "operationId": "import_menu_package_api_v1_menus_import_package_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_import_menu_package_api_v1_menus_import_package_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MenuDetailView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/menus/{menu_id}": {
+      "get": {
+        "summary": "Get Menu",
+        "operationId": "get_menu_api_v1_menus__menu_id__get",
+        "parameters": [
+          {
+            "name": "menu_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Menu Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MenuDetailView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "summary": "Update Menu",
+        "operationId": "update_menu_api_v1_menus__menu_id__put",
+        "parameters": [
+          {
+            "name": "menu_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Menu Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateMenuRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MenuDetailView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Delete Menu",
+        "operationId": "delete_menu_api_v1_menus__menu_id__delete",
+        "parameters": [
+          {
+            "name": "menu_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Menu Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/menus/{menu_id}/export-package": {
+      "get": {
+        "summary": "Export Menu Package",
+        "operationId": "export_menu_package_api_v1_menus__menu_id__export_package_get",
+        "parameters": [
+          {
+            "name": "menu_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Menu Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/octet-stream": {}
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/menus/{menu_id}/export-mod": {
+      "post": {
+        "summary": "Export Menu Mod",
+        "operationId": "export_menu_mod_api_v1_menus__menu_id__export_mod_post",
+        "parameters": [
+          {
+            "name": "menu_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Menu Id"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/MenuExportModRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExportRecordView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -2019,6 +2401,21 @@
         ],
         "title": "BlueprintRecoveryInput"
       },
+      "Body_import_menu_package_api_v1_menus_import_package_post": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "contentMediaType": "application/octet-stream",
+            "title": "File",
+            "description": "A .ptsmenu menu package"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "title": "Body_import_menu_package_api_v1_menus_import_package_post"
+      },
       "Body_upload_image_api_v1_assets_images_post": {
         "properties": {
           "file": {
@@ -2206,6 +2603,16 @@
             ],
             "title": "Icon16Assetid"
           },
+          "origin": {
+            "type": "string",
+            "enum": [
+              "LOCAL",
+              "IMPORTED",
+              "SEEDED"
+            ],
+            "title": "Origin",
+            "default": "LOCAL"
+          },
           "internalName": {
             "type": "string",
             "maxLength": 48,
@@ -2305,6 +2712,16 @@
               }
             ],
             "title": "Icon16Assetid"
+          },
+          "origin": {
+            "type": "string",
+            "enum": [
+              "LOCAL",
+              "IMPORTED",
+              "SEEDED"
+            ],
+            "title": "Origin",
+            "default": "LOCAL"
           }
         },
         "additionalProperties": false,
@@ -2387,6 +2804,68 @@
           "promptVersion"
         ],
         "title": "CookbookVisuals"
+      },
+      "CreateMenuRequest": {
+        "properties": {
+          "title": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 60
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "subtitle": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 120
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subtitle"
+          },
+          "templateId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Templateid"
+          },
+          "layoutPreset": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MenuLayoutPreset"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "dishIds": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "maxItems": 12,
+            "title": "Dishids"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "CreateMenuRequest"
       },
       "DishAnalysis": {
         "properties": {
@@ -3599,6 +4078,676 @@
         ],
         "title": "MediaType"
       },
+      "MenuDetailView": {
+        "properties": {
+          "menuId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Menuid"
+          },
+          "menuSlug": {
+            "type": "string",
+            "title": "Menuslug"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "subtitle": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subtitle"
+          },
+          "templateId": {
+            "type": "string",
+            "title": "Templateid"
+          },
+          "layoutPreset": {
+            "$ref": "#/components/schemas/MenuLayoutPreset"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/MenuItemView"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "origin": {
+            "type": "string",
+            "enum": [
+              "LOCAL",
+              "IMPORTED",
+              "SEEDED"
+            ],
+            "title": "Origin"
+          },
+          "importedFromAuthor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Importedfromauthor"
+          },
+          "createdAt": {
+            "type": "string",
+            "title": "Createdat"
+          },
+          "updatedAt": {
+            "type": "string",
+            "title": "Updatedat"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "menuId",
+          "menuSlug",
+          "title",
+          "subtitle",
+          "templateId",
+          "layoutPreset",
+          "items",
+          "origin",
+          "importedFromAuthor",
+          "createdAt",
+          "updatedAt"
+        ],
+        "title": "MenuDetailView"
+      },
+      "MenuDishView": {
+        "properties": {
+          "dishId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Dishid"
+          },
+          "displayName": {
+            "type": "string",
+            "title": "Displayname"
+          },
+          "categoryLabel": {
+            "type": "string",
+            "title": "Categorylabel"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "sellPrice": {
+            "type": "integer",
+            "title": "Sellprice"
+          },
+          "isDrink": {
+            "type": "boolean",
+            "title": "Isdrink"
+          },
+          "originalImageAssetId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Originalimageassetid"
+          },
+          "previewAssetId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previewassetid"
+          },
+          "icon16AssetId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Icon16Assetid"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "dishId",
+          "displayName",
+          "categoryLabel",
+          "description",
+          "sellPrice",
+          "isDrink",
+          "originalImageAssetId",
+          "previewAssetId",
+          "icon16AssetId"
+        ],
+        "title": "MenuDishView"
+      },
+      "MenuExportModRequest": {
+        "properties": {
+          "language": {
+            "$ref": "#/components/schemas/Language",
+            "default": "zh-CN"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "MenuExportModRequest"
+      },
+      "MenuImageDisplayMode": {
+        "type": "string",
+        "enum": [
+          "PREVIEW",
+          "ORIGINAL",
+          "PIXEL_ICON"
+        ],
+        "title": "MenuImageDisplayMode"
+      },
+      "MenuItemInput": {
+        "properties": {
+          "blockId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Blockid"
+          },
+          "dishId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Dishid"
+          },
+          "displayMode": {
+            "$ref": "#/components/schemas/MenuImageDisplayMode",
+            "default": "ORIGINAL"
+          },
+          "titleOverride": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 60
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Titleoverride"
+          },
+          "blurbOverride": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 400
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Blurboverride"
+          },
+          "priceLabelOverride": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 24
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pricelabeloverride"
+          },
+          "x": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 1.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "X"
+          },
+          "y": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 1.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Y"
+          },
+          "w": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 1.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "W"
+          },
+          "h": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 1.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "H"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "dishId"
+        ],
+        "title": "MenuItemInput"
+      },
+      "MenuItemView": {
+        "properties": {
+          "blockId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Blockid"
+          },
+          "dishId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Dishid"
+          },
+          "displayMode": {
+            "$ref": "#/components/schemas/MenuImageDisplayMode"
+          },
+          "titleOverride": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Titleoverride"
+          },
+          "blurbOverride": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Blurboverride"
+          },
+          "priceLabelOverride": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pricelabeloverride"
+          },
+          "orderIndex": {
+            "type": "integer",
+            "title": "Orderindex"
+          },
+          "x": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "X"
+          },
+          "y": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Y"
+          },
+          "w": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "W"
+          },
+          "h": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "H"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "blurb": {
+            "type": "string",
+            "title": "Blurb"
+          },
+          "priceLabel": {
+            "type": "string",
+            "title": "Pricelabel"
+          },
+          "dish": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MenuDishView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "blockId",
+          "dishId",
+          "displayMode",
+          "titleOverride",
+          "blurbOverride",
+          "priceLabelOverride",
+          "orderIndex",
+          "x",
+          "y",
+          "w",
+          "h",
+          "title",
+          "blurb",
+          "priceLabel",
+          "dish"
+        ],
+        "title": "MenuItemView"
+      },
+      "MenuLayoutPreset": {
+        "type": "string",
+        "enum": [
+          "TWO_HERO",
+          "FOUR_GRID",
+          "SIX_COLUMNS",
+          "FREEFORM"
+        ],
+        "title": "MenuLayoutPreset"
+      },
+      "MenuListView": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/MenuSummaryView"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "MenuListView"
+      },
+      "MenuRectView": {
+        "properties": {
+          "x": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "X"
+          },
+          "y": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Y"
+          },
+          "width": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Width"
+          },
+          "height": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Height"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "x",
+          "y",
+          "width",
+          "height"
+        ],
+        "title": "MenuRectView"
+      },
+      "MenuSummaryView": {
+        "properties": {
+          "menuId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Menuid"
+          },
+          "menuSlug": {
+            "type": "string",
+            "title": "Menuslug"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "subtitle": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subtitle"
+          },
+          "templateId": {
+            "type": "string",
+            "title": "Templateid"
+          },
+          "layoutPreset": {
+            "$ref": "#/components/schemas/MenuLayoutPreset"
+          },
+          "itemCount": {
+            "type": "integer",
+            "title": "Itemcount"
+          },
+          "origin": {
+            "type": "string",
+            "enum": [
+              "LOCAL",
+              "IMPORTED",
+              "SEEDED"
+            ],
+            "title": "Origin"
+          },
+          "icon16AssetIds": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "title": "Icon16Assetids"
+          },
+          "updatedAt": {
+            "type": "string",
+            "title": "Updatedat"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "menuId",
+          "menuSlug",
+          "title",
+          "subtitle",
+          "templateId",
+          "layoutPreset",
+          "itemCount",
+          "origin",
+          "icon16AssetIds",
+          "updatedAt"
+        ],
+        "title": "MenuSummaryView"
+      },
+      "MenuTemplateView": {
+        "properties": {
+          "templateId": {
+            "type": "string",
+            "title": "Templateid"
+          },
+          "labelZh": {
+            "type": "string",
+            "title": "Labelzh"
+          },
+          "labelEn": {
+            "type": "string",
+            "title": "Labelen"
+          },
+          "primaryTextColor": {
+            "type": "string",
+            "title": "Primarytextcolor"
+          },
+          "secondaryTextColor": {
+            "type": "string",
+            "title": "Secondarytextcolor"
+          },
+          "cardBackgroundColor": {
+            "type": "string",
+            "title": "Cardbackgroundcolor"
+          },
+          "headerSafeRect": {
+            "$ref": "#/components/schemas/MenuRectView"
+          },
+          "bodySafeRect": {
+            "$ref": "#/components/schemas/MenuRectView"
+          },
+          "paperUrl": {
+            "type": "string",
+            "title": "Paperurl"
+          },
+          "thumbUrl": {
+            "type": "string",
+            "title": "Thumburl"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "templateId",
+          "labelZh",
+          "labelEn",
+          "primaryTextColor",
+          "secondaryTextColor",
+          "cardBackgroundColor",
+          "headerSafeRect",
+          "bodySafeRect",
+          "paperUrl",
+          "thumbUrl"
+        ],
+        "title": "MenuTemplateView"
+      },
+      "MenuTemplatesView": {
+        "properties": {
+          "canvasWidth": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Canvaswidth"
+          },
+          "canvasHeight": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Canvasheight"
+          },
+          "defaultTemplateId": {
+            "type": "string",
+            "title": "Defaulttemplateid"
+          },
+          "templates": {
+            "items": {
+              "$ref": "#/components/schemas/MenuTemplateView"
+            },
+            "type": "array",
+            "title": "Templates"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "canvasWidth",
+          "canvasHeight",
+          "defaultTemplateId",
+          "templates"
+        ],
+        "title": "MenuTemplatesView"
+      },
       "MetaOption": {
         "properties": {
           "value": {
@@ -4496,6 +5645,60 @@
         ],
         "title": "TrialStatus",
         "description": "Safe public trial status exposed to the Settings UI."
+      },
+      "UpdateMenuRequest": {
+        "properties": {
+          "menuSlug": {
+            "type": "string",
+            "maxLength": 48,
+            "minLength": 2,
+            "title": "Menuslug"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Title"
+          },
+          "subtitle": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 120
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subtitle"
+          },
+          "templateId": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Templateid"
+          },
+          "layoutPreset": {
+            "$ref": "#/components/schemas/MenuLayoutPreset"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/MenuItemInput"
+            },
+            "type": "array",
+            "maxItems": 12,
+            "title": "Items"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "menuSlug",
+          "title",
+          "templateId",
+          "layoutPreset"
+        ],
+        "title": "UpdateMenuRequest"
       },
       "ValidationError": {
         "properties": {

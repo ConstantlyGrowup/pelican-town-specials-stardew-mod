@@ -55,6 +55,8 @@ export function CookbookPage() {
   const [batchConfirmOpen, setBatchConfirmOpen] = useState(false);
   const [batchBusy, setBatchBusy] = useState(false);
   const [batchError, setBatchError] = useState(false);
+  const [composeBusy, setComposeBusy] = useState(false);
+  const [composeError, setComposeError] = useState(false);
   const selectedIds = useSyncExternalStore(subscribeSelection, getSelectedDishIds);
   const query = useQuery({
     queryKey: ["cookbook"],
@@ -66,6 +68,23 @@ export function CookbookPage() {
   const currentPage = totalPages === 0 ? 1 : Math.min(requestedPage, totalPages);
   const pageStart = (currentPage - 1) * COOKBOOK_PAGE_SIZE;
   const pageDishes = allDishes.slice(pageStart, pageStart + COOKBOOK_PAGE_SIZE);
+
+  // Tech Pack T4: carry the selected dishes straight into a new themed menu.
+  async function onComposeMenu() {
+    setComposeBusy(true);
+    setComposeError(false);
+    const dishIds = allDishes.map((dish) => dish.dishId).filter((id) => selectedIds.has(id));
+    const { data, error } = await apiClient.POST("/api/v1/menus", {
+      body: { title: copy.menuDefaultTitle, dishIds },
+    });
+    setComposeBusy(false);
+    if (error || !data) {
+      setComposeError(true);
+      return;
+    }
+    void queryClient.invalidateQueries({ queryKey: ["menus"] });
+    navigate(`/menus/${data.menuId}`);
+  }
 
   function setPage(page: number, replace = false) {
     const next = new URLSearchParams(searchParams);
@@ -280,6 +299,11 @@ export function CookbookPage() {
           {copy.batchDeleteFailed}
         </div>
       )}
+      {composeError && (
+        <div className="status-banner status-error" role="alert">
+          {copy.menuCreateFailed}
+        </div>
+      )}
 
       <div className="pack-bar">
         <div>
@@ -301,6 +325,15 @@ export function CookbookPage() {
               {copy.batchDelete}
             </button>
           )}
+          <button
+            className="btn"
+            type="button"
+            disabled={selectedIds.size === 0 || selectedIds.size > 12 || batchBusy || composeBusy}
+            title={selectedIds.size > 12 ? copy.menuComposeTooMany : undefined}
+            onClick={() => void onComposeMenu()}
+          >
+            {copy.menuCompose} →
+          </button>
           <button
             className="btn btn-primary"
             type="button"

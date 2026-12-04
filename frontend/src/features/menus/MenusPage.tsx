@@ -1,0 +1,219 @@
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useRef, useState, type ChangeEvent } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import { apiClient, assetUrl } from "../../api/client";
+import type { components } from "../../api/generated/schema";
+import { PixelModal } from "../../components/ui/PixelModal";
+import { useCopy, useLocale } from "../../i18n/locale";
+import type { MenuTemplatesView } from "./menuDraft";
+
+type MenuSummaryView = components["schemas"]["MenuSummaryView"];
+
+type ImportErrorKey =
+  | "menuImportFailed"
+  | "menuImportUnsafe"
+  | "menuImportTampered"
+  | "menuImportGameplay"
+  | "menuImportTooLarge";
+
+const IMPORT_ERRORS: Record<string, ImportErrorKey> = {
+  PTS_MENU_PACKAGE_UNSAFE_PATH: "menuImportUnsafe",
+  PTS_MENU_PACKAGE_CHECKSUM_MISMATCH: "menuImportTampered",
+  PTS_MENU_PACKAGE_GAMEPLAY_INVALID: "menuImportGameplay",
+  PTS_MENU_PACKAGE_TOO_LARGE: "menuImportTooLarge",
+};
+
+/** Menu Studio home: every saved menu, a blank-menu entry and `.ptsmenu` import. */
+export function MenusPage() {
+  const copy = useCopy();
+  const locale = useLocale();
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<ImportErrorKey | "menuCreateFailed" | "menuDeleteFailed" | null>(null);
+  const [deleting, setDeleting] = useState<MenuSummaryView | null>(null);
+
+  const menus = useQuery({
+    queryKey: ["menus"],
+    queryFn: async (): Promise<MenuSummaryView[]> => {
+      const { data, error: loadError } = await apiClient.GET("/api/v1/menus");
+      if (loadError || !data) throw new Error("menus unavailable");
+      return data.items;
+    },
+  });
+  const templates = useQuery({
+    queryKey: ["menu-templates"],
+    queryFn: async (): Promise<MenuTemplatesView> => {
+      const { data, error: loadError } = await apiClient.GET("/api/v1/menu-templates");
+      if (loadError || !data) throw new Error("templates unavailable");
+      return data;
+    },
+    staleTime: Infinity,
+  });
+
+  async function onCreate() {
+    setBusy(true);
+    setError(null);
+    const { data, error: createError } = await apiClient.POST("/api/v1/menus", {
+      body: { title: copy.menuDefaultTitle, dishIds: [] },
+    });
+    setBusy(false);
+    if (createError || !data) {
+      setError("menuCreateFailed");
+      return;
+    }
+    void queryClient.invalidateQueries({ queryKey: ["menus"] });
+    navigate(`/menus/${data.menuId}`);
+  }
+
+  async function onImport(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    setBusy(true);
+    setError(null);
+    const form = new FormData();
+    form.append("file", file);
+    const { data, error: importError } = await apiClient.POST("/api/v1/menus/import-package", {
+      body: form as never,
+    });
+    setBusy(false);
+    if (importError || !data) {
+      const code = (importError as { error?: { code?: string } } | undefined)?.error?.code ?? "";
+      setError(IMPORT_ERRORS[code] ?? "menuImportFailed");
+      return;
+    }
+    void queryClient.invalidateQueries({ queryKey: ["menus"] });
+    void queryClient.invalidateQueries({ queryKey: ["cookbook"] });
+    navigate(`/menus/${data.menuId}`);
+  }
+
+  async function onConfirmDelete() {
+    if (!deleting) return;
+    const target = deleting;
+    setDeleting(null);
+    const { error: deleteError } = await apiClient.DELETE("/api/v1/menus/{menu_id}", {
+      params: { path: { menu_id: target.menuId } },
+    });
+    if (deleteError) {
+      setError("menuDeleteFailed");
+      return;
+    }
+    void queryClient.invalidateQueries({ queryKey: ["menus"] });
+  }
+
+  const thumbFor = (templateId: string) =>
+    templates.data?.templates.find((template) => template.templateId === templateId)?.thumbUrl ?? null;
+  const templateLabel = (templateId: string) => {
+    const template = templates.data?.templates.find((candidate) => candidate.templateId === templateId);
+    if (!template) return templateId;
+    return locale === "zh-CN" ? template.labelZh : template.labelEn;
+  };
+  const originLabel = (origin: MenuSummaryView["origin"]) =>
+    origin === "IMPORTED" ? copy.menuOriginImported : origin === "SEEDED" ? copy.menuOriginSeeded : null;
+
+  return (
+    <main className="menus-page">
+      <div className="page-header">
+        <div>
+          <p className="eyebrow">{copy.menuStudioEyebrow}</p>
+          <h1>{copy.menuStudioTitle}</h1>
+          <p className="page-subtitle">{copy.menuStudioSubtitle}</p>
+        </div>
+        <div className="menus-actions">
+          <button className="btn btn-primary" type="button" onClick={() => void onCreate()} disabled={busy}>
+            {copy.menuCreateBlank}
+          </button>
+          <button className="btn" type="button" onClick={() => fileRef.current?.click()} disabled={busy}>
+            {copy.menuImportPackage}
+          </button>
+          <input
+            ref={fileRef}
+            className="visually-hidden"
+            type="file"
+            accept=".ptsmenu,application/octet-stream,application/zip"
+            aria-label={copy.menuImportPackage}
+            onChange={(event) => void onImport(event)}
+          />
+        </div>
+      </div>
+
+      {error && (
+        <p className="status-banner status-error" role="alert">
+          {copy[error]}
+        </p>
+      )}
+      {busy && <p className="hint" role="status">{copy.menuWorking}</p>}
+
+      {menus.isLoading && <p>{copy.loading}</p>}
+      {menus.isError && <p className="status-banner status-error">{copy.menuListFailed}</p>}
+      {menus.data && menus.data.length === 0 && (
+        <div className="paper-panel menus-empty">
+          <p>{copy.menuListEmpty}</p>
+          <Link className="btn" to="/cookbook">
+            {copy.menuGoToCookbook}
+          </Link>
+        </div>
+      )}
+
+      <ul className="menu-card-list">
+        {(menus.data ?? []).map((menu) => {
+          const thumb = thumbFor(menu.templateId);
+          const badge = originLabel(menu.origin);
+          return (
+            <li key={menu.menuId} className="menu-summary paper-panel">
+              <Link className="menu-summary__open" to={`/menus/${menu.menuId}`}>
+                <span className="menu-summary__thumb">
+                  {thumb && <img src={thumb} alt="" />}
+                </span>
+                <span className="menu-summary__body">
+                  <strong>{menu.title}</strong>
+                  {menu.subtitle && <span className="menu-summary__subtitle">{menu.subtitle}</span>}
+                  <span className="menu-summary__meta">
+                    {copy.menuSummaryMeta
+                      .replace("{count}", String(menu.itemCount))
+                      .replace("{template}", templateLabel(menu.templateId))}
+                  </span>
+                  <span className="menu-summary__icons" aria-hidden="true">
+                    {menu.icon16AssetIds.map((id) => (
+                      <img key={id} src={assetUrl(id) ?? ""} alt="" width={24} height={24} />
+                    ))}
+                  </span>
+                </span>
+                {badge && <span className="menu-summary__badge">{badge}</span>}
+              </Link>
+              <button
+                className="btn btn-small"
+                type="button"
+                aria-label={copy.menuDelete.replace("{title}", menu.title)}
+                onClick={() => setDeleting(menu)}
+              >
+                {copy.menuDeleteShort}
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+
+      {deleting && (
+        <PixelModal
+          title={copy.menuDeleteTitle}
+          onClose={() => setDeleting(null)}
+          footer={
+            <>
+              <button className="btn btn-danger" type="button" onClick={() => void onConfirmDelete()}>
+                {copy.menuDeleteShort}
+              </button>
+              <button className="btn" type="button" onClick={() => setDeleting(null)}>
+                {copy.cancelDelete}
+              </button>
+            </>
+          }
+        >
+          <p>{copy.menuDeleteMessage.replace("{title}", deleting.title)}</p>
+        </PixelModal>
+      )}
+    </main>
+  );
+}

@@ -1,0 +1,116 @@
+import { describe, expect, it } from "vitest";
+import {
+  availableModes,
+  cardLayout,
+  effectiveMode,
+  fitRect,
+  freeformRect,
+  gridRect,
+  imageAssetId,
+  layoutBlocks,
+  pixelIconRect,
+  toFreeform,
+  wrapText,
+  type Rect,
+} from "./menuLayout";
+
+const body: Rect = { x: 80, y: 200, width: 1040, height: 1300 };
+
+function inside(rect: Rect) {
+  expect(rect.x).toBeGreaterThanOrEqual(body.x);
+  expect(rect.y).toBeGreaterThanOrEqual(body.y);
+  expect(rect.x + rect.width).toBeLessThanOrEqual(body.x + body.width + 1);
+  expect(rect.y + rect.height).toBeLessThanOrEqual(body.y + body.height + 1);
+}
+
+describe("menu layout presets", () => {
+  it("stacks two featured dishes full width", () => {
+    const [first, second] = layoutBlocks("TWO_HERO", [{}, {}], body);
+    expect(first).toEqual({ x: 80, y: 200, width: 1040, height: 638 });
+    expect(second.y).toBe(200 + 638 + 24);
+    inside(second);
+  });
+
+  it("uses a 2×2 grid for four dishes and two columns of three for six", () => {
+    const four = layoutBlocks("FOUR_GRID", [{}, {}, {}, {}], body);
+    expect(four.map((rect) => [rect.x, rect.y])).toEqual([
+      [80, 200],
+      [612, 200],
+      [80, 862],
+      [612, 862],
+    ]);
+    const six = layoutBlocks("SIX_COLUMNS", Array.from({ length: 6 }, () => ({})), body);
+    expect(new Set(six.map((rect) => rect.x)).size).toBe(2);
+    expect(new Set(six.map((rect) => rect.y)).size).toBe(3);
+    six.forEach(inside);
+  });
+
+  it("grows rows instead of overflowing the paper", () => {
+    const twelve = layoutBlocks("SIX_COLUMNS", Array.from({ length: 12 }, () => ({})), body);
+    twelve.forEach(inside);
+  });
+
+  it("places freeform blocks by their normalized box and falls back to the grid", () => {
+    const [placed, fallback] = layoutBlocks("FREEFORM", [{ x: 0.5, y: 0.25, w: 0.4, h: 0.3 }, {}], body);
+    expect(placed).toEqual({ x: 600, y: 525, width: 416, height: 390 });
+    expect(fallback).toEqual(gridRect("FOUR_GRID", 1, 2, body));
+  });
+
+  it("keeps freeform boxes on the paper and above a minimum size", () => {
+    const rect = freeformRect({ x: 0.95, y: 0.95, w: 0.01, h: 0.5 }, body, body);
+    expect(rect.width).toBe(Math.round(0.12 * body.width));
+    inside(rect);
+  });
+
+  it("round-trips a grid slot through the normalized freeform box", () => {
+    const slot = gridRect("FOUR_GRID", 3, 4, body);
+    expect(freeformRect(toFreeform(slot, body), body, body)).toEqual(slot);
+  });
+});
+
+describe("card contents", () => {
+  it("puts the picture beside the text on wide cards and above it on tall ones", () => {
+    const wide = cardLayout({ x: 0, y: 0, width: 1040, height: 400 });
+    expect(wide.horizontal).toBe(true);
+    expect(wide.title.x).toBeGreaterThan(wide.image.x + wide.image.width);
+    const tall = cardLayout({ x: 0, y: 0, width: 500, height: 640 });
+    expect(tall.horizontal).toBe(false);
+    expect(tall.title.y).toBeGreaterThan(tall.image.y + tall.image.height);
+  });
+
+  it("scales a 16×16 icon by whole pixels only", () => {
+    expect(pixelIconRect({ x: 0, y: 0, width: 100, height: 70 })).toEqual({ x: 18, y: 3, width: 64, height: 64 });
+  });
+
+  it("fits pictures by contain and cover", () => {
+    const box = { x: 0, y: 0, width: 200, height: 100 };
+    expect(fitRect(100, 100, box, "contain")).toEqual({ x: 50, y: 0, width: 100, height: 100 });
+    expect(fitRect(100, 100, box, "cover")).toEqual({ x: 0, y: -50, width: 200, height: 200 });
+  });
+});
+
+describe("display modes", () => {
+  const three = { previewAssetId: "p", originalImageAssetId: "o", icon16AssetId: "i" };
+  const two = { previewAssetId: null, originalImageAssetId: "o", icon16AssetId: "i" };
+
+  it("never offers the attribute preview for a two-picture dish", () => {
+    expect(availableModes(three)).toEqual(["PREVIEW", "ORIGINAL", "PIXEL_ICON"]);
+    expect(availableModes(two)).toEqual(["ORIGINAL", "PIXEL_ICON"]);
+    expect(effectiveMode("PREVIEW", two)).toBe("ORIGINAL");
+    expect(imageAssetId(effectiveMode("PREVIEW", two), two)).toBe("o");
+    expect(imageAssetId("PIXEL_ICON", three)).toBe("i");
+  });
+});
+
+describe("text wrapping", () => {
+  const measure = (value: string) => value.length * 10;
+
+  it("breaks CJK text by character and ends with an ellipsis when cut", () => {
+    expect(wrapText("鹈鹕镇的春日下午茶", 40, measure, 2)).toEqual(["鹈鹕镇的", "春日下…"]);
+    expect(wrapText("鹈鹕镇", 40, measure, 2)).toEqual(["鹈鹕镇"]);
+  });
+
+  it("keeps English words whole", () => {
+    expect(wrapText("Pumpkin soup tonight", 80, measure, 3)).toEqual(["Pumpkin", "soup", "tonight"]);
+  });
+});

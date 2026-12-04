@@ -669,6 +669,128 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/menu-templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Menu Templates */
+        get: operations["list_menu_templates_api_v1_menu_templates_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/menu-templates/{template_id}/{asset_kind}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Menu Template Asset */
+        get: operations["get_menu_template_asset_api_v1_menu_templates__template_id___asset_kind__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/menus": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Menus */
+        get: operations["list_menus_api_v1_menus_get"];
+        put?: never;
+        /** Create Menu */
+        post: operations["create_menu_api_v1_menus_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/menus/import-package": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Import Menu Package */
+        post: operations["import_menu_package_api_v1_menus_import_package_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/menus/{menu_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Menu */
+        get: operations["get_menu_api_v1_menus__menu_id__get"];
+        /** Update Menu */
+        put: operations["update_menu_api_v1_menus__menu_id__put"];
+        post?: never;
+        /** Delete Menu */
+        delete: operations["delete_menu_api_v1_menus__menu_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/menus/{menu_id}/export-package": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Export Menu Package */
+        get: operations["export_menu_package_api_v1_menus__menu_id__export_package_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/menus/{menu_id}/export-mod": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Export Menu Mod */
+        post: operations["export_menu_mod_api_v1_menus__menu_id__export_mod_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -846,6 +968,14 @@ export interface components {
             /** Edibility */
             edibility: number;
         };
+        /** Body_import_menu_package_api_v1_menus_import_package_post */
+        Body_import_menu_package_api_v1_menus_import_package_post: {
+            /**
+             * File
+             * @description A .ptsmenu menu package
+             */
+            file: string;
+        };
         /** Body_upload_image_api_v1_assets_images_post */
         Body_upload_image_api_v1_assets_images_post: {
             /**
@@ -953,6 +1083,12 @@ export interface components {
             previewAssetId?: string | null;
             /** Icon16Assetid */
             icon16AssetId?: string | null;
+            /**
+             * Origin
+             * @default LOCAL
+             * @enum {string}
+             */
+            origin: "LOCAL" | "IMPORTED" | "SEEDED";
             /** Internalname */
             internalName: string;
             gameplay: components["schemas"]["GameplaySpec"];
@@ -981,6 +1117,12 @@ export interface components {
             previewAssetId?: string | null;
             /** Icon16Assetid */
             icon16AssetId?: string | null;
+            /**
+             * Origin
+             * @default LOCAL
+             * @enum {string}
+             */
+            origin: "LOCAL" | "IMPORTED" | "SEEDED";
         };
         /** CookbookVisuals */
         CookbookVisuals: {
@@ -996,6 +1138,18 @@ export interface components {
             sourceRevision: number;
             /** Promptversion */
             promptVersion: string;
+        };
+        /** CreateMenuRequest */
+        CreateMenuRequest: {
+            /** Title */
+            title?: string | null;
+            /** Subtitle */
+            subtitle?: string | null;
+            /** Templateid */
+            templateId?: string | null;
+            layoutPreset?: components["schemas"]["MenuLayoutPreset"] | null;
+            /** Dishids */
+            dishIds?: string[];
         };
         /** DishAnalysis */
         DishAnalysis: {
@@ -1442,6 +1596,214 @@ export interface components {
          * @enum {string}
          */
         MediaType: "image/png" | "image/jpeg" | "image/webp" | "application/zip";
+        /** MenuDetailView */
+        MenuDetailView: {
+            /**
+             * Menuid
+             * Format: uuid
+             */
+            menuId: string;
+            /** Menuslug */
+            menuSlug: string;
+            /** Title */
+            title: string;
+            /** Subtitle */
+            subtitle: string | null;
+            /** Templateid */
+            templateId: string;
+            layoutPreset: components["schemas"]["MenuLayoutPreset"];
+            /** Items */
+            items: components["schemas"]["MenuItemView"][];
+            /**
+             * Origin
+             * @enum {string}
+             */
+            origin: "LOCAL" | "IMPORTED" | "SEEDED";
+            /** Importedfromauthor */
+            importedFromAuthor: string | null;
+            /** Createdat */
+            createdAt: string;
+            /** Updatedat */
+            updatedAt: string;
+        };
+        /** MenuDishView */
+        MenuDishView: {
+            /**
+             * Dishid
+             * Format: uuid
+             */
+            dishId: string;
+            /** Displayname */
+            displayName: string;
+            /** Categorylabel */
+            categoryLabel: string;
+            /** Description */
+            description: string;
+            /** Sellprice */
+            sellPrice: number;
+            /** Isdrink */
+            isDrink: boolean;
+            /** Originalimageassetid */
+            originalImageAssetId: string | null;
+            /** Previewassetid */
+            previewAssetId: string | null;
+            /** Icon16Assetid */
+            icon16AssetId: string | null;
+        };
+        /** MenuExportModRequest */
+        MenuExportModRequest: {
+            /** @default zh-CN */
+            language: components["schemas"]["Language"];
+        };
+        /**
+         * MenuImageDisplayMode
+         * @enum {string}
+         */
+        MenuImageDisplayMode: "PREVIEW" | "ORIGINAL" | "PIXEL_ICON";
+        /** MenuItemInput */
+        MenuItemInput: {
+            /** Blockid */
+            blockId?: string | null;
+            /**
+             * Dishid
+             * Format: uuid
+             */
+            dishId: string;
+            /** @default ORIGINAL */
+            displayMode: components["schemas"]["MenuImageDisplayMode"];
+            /** Titleoverride */
+            titleOverride?: string | null;
+            /** Blurboverride */
+            blurbOverride?: string | null;
+            /** Pricelabeloverride */
+            priceLabelOverride?: string | null;
+            /** X */
+            x?: number | null;
+            /** Y */
+            y?: number | null;
+            /** W */
+            w?: number | null;
+            /** H */
+            h?: number | null;
+        };
+        /** MenuItemView */
+        MenuItemView: {
+            /**
+             * Blockid
+             * Format: uuid
+             */
+            blockId: string;
+            /**
+             * Dishid
+             * Format: uuid
+             */
+            dishId: string;
+            displayMode: components["schemas"]["MenuImageDisplayMode"];
+            /** Titleoverride */
+            titleOverride: string | null;
+            /** Blurboverride */
+            blurbOverride: string | null;
+            /** Pricelabeloverride */
+            priceLabelOverride: string | null;
+            /** Orderindex */
+            orderIndex: number;
+            /** X */
+            x: number | null;
+            /** Y */
+            y: number | null;
+            /** W */
+            w: number | null;
+            /** H */
+            h: number | null;
+            /** Title */
+            title: string;
+            /** Blurb */
+            blurb: string;
+            /** Pricelabel */
+            priceLabel: string;
+            dish: components["schemas"]["MenuDishView"] | null;
+        };
+        /**
+         * MenuLayoutPreset
+         * @enum {string}
+         */
+        MenuLayoutPreset: "TWO_HERO" | "FOUR_GRID" | "SIX_COLUMNS" | "FREEFORM";
+        /** MenuListView */
+        MenuListView: {
+            /** Items */
+            items: components["schemas"]["MenuSummaryView"][];
+        };
+        /** MenuRectView */
+        MenuRectView: {
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+            /** Width */
+            width: number;
+            /** Height */
+            height: number;
+        };
+        /** MenuSummaryView */
+        MenuSummaryView: {
+            /**
+             * Menuid
+             * Format: uuid
+             */
+            menuId: string;
+            /** Menuslug */
+            menuSlug: string;
+            /** Title */
+            title: string;
+            /** Subtitle */
+            subtitle: string | null;
+            /** Templateid */
+            templateId: string;
+            layoutPreset: components["schemas"]["MenuLayoutPreset"];
+            /** Itemcount */
+            itemCount: number;
+            /**
+             * Origin
+             * @enum {string}
+             */
+            origin: "LOCAL" | "IMPORTED" | "SEEDED";
+            /** Icon16Assetids */
+            icon16AssetIds: string[];
+            /** Updatedat */
+            updatedAt: string;
+        };
+        /** MenuTemplateView */
+        MenuTemplateView: {
+            /** Templateid */
+            templateId: string;
+            /** Labelzh */
+            labelZh: string;
+            /** Labelen */
+            labelEn: string;
+            /** Primarytextcolor */
+            primaryTextColor: string;
+            /** Secondarytextcolor */
+            secondaryTextColor: string;
+            /** Cardbackgroundcolor */
+            cardBackgroundColor: string;
+            headerSafeRect: components["schemas"]["MenuRectView"];
+            bodySafeRect: components["schemas"]["MenuRectView"];
+            /** Paperurl */
+            paperUrl: string;
+            /** Thumburl */
+            thumbUrl: string;
+        };
+        /** MenuTemplatesView */
+        MenuTemplatesView: {
+            /** Canvaswidth */
+            canvasWidth: number;
+            /** Canvasheight */
+            canvasHeight: number;
+            /** Defaulttemplateid */
+            defaultTemplateId: string;
+            /** Templates */
+            templates: components["schemas"]["MenuTemplateView"][];
+        };
         /** MetaOption */
         MetaOption: {
             /** Value */
@@ -1783,6 +2145,20 @@ export interface components {
             remaining: number;
             /** @default TRIAL_FIRST */
             providerPreference: components["schemas"]["TrialProviderPreference"];
+        };
+        /** UpdateMenuRequest */
+        UpdateMenuRequest: {
+            /** Menuslug */
+            menuSlug: string;
+            /** Title */
+            title: string;
+            /** Subtitle */
+            subtitle?: string | null;
+            /** Templateid */
+            templateId: string;
+            layoutPreset: components["schemas"]["MenuLayoutPreset"];
+            /** Items */
+            items?: components["schemas"]["MenuItemInput"][];
         };
         /** ValidationError */
         ValidationError: {
@@ -3082,6 +3458,307 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FishCatchResultView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_menu_templates_api_v1_menu_templates_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MenuTemplatesView"];
+                };
+            };
+        };
+    };
+    get_menu_template_asset_api_v1_menu_templates__template_id___asset_kind__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                template_id: string;
+                asset_kind: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/png": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_menus_api_v1_menus_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MenuListView"];
+                };
+            };
+        };
+    };
+    create_menu_api_v1_menus_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateMenuRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MenuDetailView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    import_menu_package_api_v1_menus_import_package_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_import_menu_package_api_v1_menus_import_package_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MenuDetailView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_menu_api_v1_menus__menu_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                menu_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MenuDetailView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_menu_api_v1_menus__menu_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                menu_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateMenuRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MenuDetailView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_menu_api_v1_menus__menu_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                menu_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    export_menu_package_api_v1_menus__menu_id__export_package_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                menu_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    export_menu_mod_api_v1_menus__menu_id__export_mod_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string | null;
+            };
+            path: {
+                menu_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["MenuExportModRequest"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExportRecordView"];
                 };
             };
             /** @description Validation Error */

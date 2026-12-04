@@ -29,6 +29,7 @@ from pelican_town_specials.api.routes import (
     fishing,
     generation,
     health,
+    menus,
     meta,
     pixel_studio,
     session,
@@ -52,6 +53,11 @@ from pelican_town_specials.application.drafts import DraftService
 from pelican_town_specials.application.exports import ExportService
 from pelican_town_specials.application.fishing import FishingService
 from pelican_town_specials.application.generation import GenerationService
+from pelican_town_specials.application.menus import (
+    MENU_TEMPLATES_DIR,
+    MenuService,
+    MenuTemplateCatalog,
+)
 from pelican_town_specials.application.meta import MetaService
 from pelican_town_specials.application.pixel_studio import (
     PIXEL_STUDIO_DIR,
@@ -92,6 +98,7 @@ from pelican_town_specials.persistence.fishing_stats import (
     FISHING_STATS_FILE,
     FishingStatsStore,
 )
+from pelican_town_specials.persistence.menu_repository import MenuRepository
 from pelican_town_specials.persistence.repositories import (
     ArchiveRepository,
     DraftRepository,
@@ -148,6 +155,8 @@ def create_app(
     telemetry_clock: Callable[[], object] | None = None,
     pixel_studio_service: PixelStudioService | None = None,
     fishing_service: FishingService | None = None,
+    menu_service: MenuService | None = None,
+    menu_templates_dir: Path | None = None,
 ) -> FastAPI:
     app_config = config if config is not None else AppConfig()
     resolved_workspace = workspace_paths or WorkspacePaths.create(
@@ -419,6 +428,17 @@ def create_app(
     app.state.attempt_registry = attempt_registry
     app.state.export_repository = resolved_export_repository
     app.state.export_service = resolved_export_service
+    app.state.menu_service = menu_service or MenuService(
+        menus=MenuRepository(resolved_workspace),
+        archives=resolved_archive_repository,
+        assets=resolved_asset_store,
+        catalog=resolved_catalog,
+        templates=MenuTemplateCatalog(
+            menu_templates_dir or _resolve_repo_root() / MENU_TEMPLATES_DIR
+        ),
+        exports=resolved_export_service,
+        workspace=resolved_workspace,
+    )
     app.state.diagnostics_builder = diagnostics_builder
     register_error_handlers(app)
     app.include_router(session.router)
@@ -435,6 +455,7 @@ def create_app(
     app.include_router(diagnostics.router, prefix="/api/v1")
     app.include_router(pixel_studio.router, prefix="/api/v1")
     app.include_router(fishing.router, prefix="/api/v1")
+    app.include_router(menus.router, prefix="/api/v1")
 
     @app.middleware("http")
     async def enforce_local_session(

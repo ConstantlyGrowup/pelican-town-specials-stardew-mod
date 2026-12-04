@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 from uuid import UUID
 
 from pydantic import (
@@ -23,6 +23,10 @@ from .common import (
     ensure_uuid4,
 )
 from .dish import GameplaySpec, PresentationSpec, Provenance, VisualSpec
+
+# Where an archived dish came from: archived locally, imported from a shared
+# ``.ptsmenu`` package (Tech Pack T4), or seeded by onboarding (Tech Pack T5B).
+DishOrigin = Literal["LOCAL", "IMPORTED", "SEEDED"]
 
 
 def _serialize_utc_datetime(value: datetime) -> str:
@@ -69,6 +73,7 @@ class ArchivedDish(StrictModel):
     internal_provenance: Provenance
     source_draft_id: UUID
     source: ArchiveSource | None = None
+    origin: DishOrigin = "LOCAL"
 
     def model_copy(
         self,
@@ -185,6 +190,7 @@ class CookbookDishSummary(StrictModel):
     original_image_asset_id: UUID | None = None
     preview_asset_id: UUID | None = None
     icon_16_asset_id: UUID | None = None
+    origin: DishOrigin = "LOCAL"
 
     @field_validator("dish_id", mode="before")
     @classmethod
@@ -217,6 +223,7 @@ class CookbookDishSummary(StrictModel):
             ),
             preview_asset_id=archive.visuals.preview_asset_id,
             icon_16_asset_id=archive.visuals.icon_16_asset_id,
+            origin=archive.origin,
         )
 
 

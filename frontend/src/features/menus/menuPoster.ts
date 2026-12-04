@@ -1,0 +1,157 @@
+/**
+ * Client-side 1200×1600 poster export (Tech Pack T4). Browser only: tests mock
+ * this module. Uses the same rectangles as the on-screen canvas.
+ */
+
+import { assetUrl } from "../../api/client";
+import { itemBlurb, itemPrice, itemTitle, type MenuDraft, type MenuTemplateView } from "./menuDraft";
+import {
+  CANVAS_HEIGHT,
+  CANVAS_WIDTH,
+  MENU_FONT_STACK,
+  cardLayout,
+  cardTypography,
+  effectiveMode,
+  fitRect,
+  imageAssetId,
+  layoutBlocks,
+  pixelIconRect,
+  wrapText,
+  type Rect,
+} from "./menuLayout";
+
+function loadImage(src: string): Promise<HTMLImageElement | null> {
+  return new Promise((resolve) => {
+    const image = new Image();
+    image.onload = () => resolve(image);
+    image.onerror = () => resolve(null);
+    image.src = src;
+  });
+}
+
+function hexToRgba(hex: string, alpha: number): string {
+  const value = Number.parseInt(hex.slice(1), 16);
+  return `rgba(${(value >> 16) & 255}, ${(value >> 8) & 255}, ${value & 255}, ${alpha})`;
+}
+
+function drawCover(context: CanvasRenderingContext2D, image: HTMLImageElement, box: Rect) {
+  const drawn = fitRect(image.naturalWidth, image.naturalHeight, box, "cover");
+  context.save();
+  context.beginPath();
+  context.rect(box.x, box.y, box.width, box.height);
+  context.clip();
+  context.drawImage(image, drawn.x, drawn.y, drawn.width, drawn.height);
+  context.restore();
+}
+
+export async function renderMenuPoster(draft: MenuDraft, template: MenuTemplateView): Promise<Blob> {
+  const canvas = document.createElement("canvas");
+  canvas.width = CANVAS_WIDTH;
+  canvas.height = CANVAS_HEIGHT;
+  const context = canvas.getContext("2d");
+  if (!context) {
+    throw new Error("canvas unavailable");
+  }
+
+  const paper = await loadImage(template.paperUrl);
+  if (paper) {
+    context.drawImage(paper, 0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+  } else {
+    context.fillStyle = template.cardBackgroundColor;
+    context.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+  }
+
+  // Header: title and optional subtitle centred in the safe rectangle.
+  const header = template.headerSafeRect;
+  context.textAlign = "center";
+  context.textBaseline = "middle";
+  const centerX = header.x + header.width / 2;
+  const titleSize = Math.min(56, Math.round(header.height * (draft.subtitle ? 0.5 : 0.7)));
+  context.fillStyle = template.primaryTextColor;
+  context.font = `700 ${titleSize}px ${MENU_FONT_STACK}`;
+  const titleLine = wrapText(draft.title, header.width, (value) => context.measureText(value).width, 1)[0] ?? "";
+  if (draft.subtitle) {
+    context.fillText(titleLine, centerX, header.y + header.height * 0.34);
+    context.fillStyle = template.secondaryTextColor;
+    context.font = `500 ${Math.round(titleSize * 0.5)}px ${MENU_FONT_STACK}`;
+    const subtitleLine =
+      wrapText(draft.subtitle, header.width, (value) => context.measureText(value).width, 1)[0] ?? "";
+    context.fillText(subtitleLine, centerX, header.y + header.height * 0.8);
+  } else {
+    context.fillText(titleLine, centerX, header.y + header.height / 2);
+  }
+
+  const rects = layoutBlocks(draft.layoutPreset, draft.items, template.bodySafeRect);
+  const pictures = await Promise.all(
+    draft.items.map((item) => {
+      const id = imageAssetId(effectiveMode(item.displayMode, item.dish), item.dish);
+      const url = assetUrl(id);
+      return url ? loadImage(url) : Promise.resolve(null);
+    }),
+  );
+
+  draft.items.forEach((item, index) => {
+    const card = rects[index];
+    const layout = cardLayout(card);
+    const type = cardTypography(layout);
+    context.fillStyle = hexToRgba(template.cardBackgroundColor, 0.9);
+    context.fillRect(card.x, card.y, card.width, card.height);
+    context.strokeStyle = hexToRgba(template.secondaryTextColor, 0.55);
+    context.lineWidth = 3;
+    context.strokeRect(card.x + 1.5, card.y + 1.5, card.width - 3, card.height - 3);
+
+    const mode = effectiveMode(item.displayMode, item.dish);
+    const picture = pictures[index];
+    if (picture && mode === "PIXEL_ICON") {
+      context.imageSmoothingEnabled = false;
+      const icon = pixelIconRect(layout.image, picture.naturalWidth || 16);
+      context.drawImage(picture, icon.x, icon.y, icon.width, icon.height);
+      context.imageSmoothingEnabled = true;
+    } else if (picture && mode === "PREVIEW") {
+      const drawn = fitRect(picture.naturalWidth, picture.naturalHeight, layout.image, "contain");
+      context.drawImage(picture, drawn.x, drawn.y, drawn.width, drawn.height);
+    } else if (picture) {
+      drawCover(context, picture, layout.image);
+    }
+
+    const measure = (value: string) => context.measureText(value).width;
+    context.textBaseline = "top";
+    context.textAlign = "left";
+    context.fillStyle = template.primaryTextColor;
+    context.font = `700 ${type.titleSize}px ${MENU_FONT_STACK}`;
+    const title = wrapText(itemTitle(item), layout.title.width, measure, 1)[0] ?? "";
+    context.fillText(title, layout.title.x, layout.title.y);
+
+    context.font = `700 ${type.priceSize}px ${MENU_FONT_STACK}`;
+    if (layout.horizontal) {
+      context.fillText(itemPrice(item), layout.price.x, layout.price.y);
+    } else {
+      context.textAlign = "right";
+      context.fillText(itemPrice(item), layout.price.x + layout.price.width, layout.price.y);
+      context.textAlign = "left";
+    }
+
+    context.fillStyle = template.secondaryTextColor;
+    context.font = `400 ${type.blurbSize}px ${MENU_FONT_STACK}`;
+    const lines = wrapText(itemBlurb(item), layout.blurb.width, measure, type.blurbLines);
+    lines.forEach((line, lineIndex) => {
+      context.fillText(line, layout.blurb.x, layout.blurb.y + lineIndex * Math.round(type.blurbSize * 1.4));
+    });
+  });
+
+  return new Promise((resolve, reject) => {
+    canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("poster encoding failed"))), "image/png");
+  });
+}
+
+/** Save a blob through the browser (works inside the desktop window too). */
+export function downloadBlob(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = filename;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}

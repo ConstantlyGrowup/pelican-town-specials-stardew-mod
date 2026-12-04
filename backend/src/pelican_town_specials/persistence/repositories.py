@@ -32,6 +32,7 @@ from pelican_town_specials.domain.draft import (
     StageStatus,
 )
 from pelican_town_specials.domain.export import ExportRecord, ExportStatus
+from pelican_town_specials.domain.validation import ValidationSeverity
 from pelican_town_specials.generation.checkpoints import GenerationCheckpoint
 
 from .atomic import atomic_write_json, read_json_with_backup
@@ -150,6 +151,11 @@ def _normalize_domain_payload(payload: object) -> object:
             continue
         normalized[key] = _normalize_domain_payload(value)
     return normalized
+
+
+def parse_archived_dish(payload: object) -> ArchivedDish:
+    """Validate a JSON archived-dish snapshot (stored record or shared package)."""
+    return ArchivedDish.model_validate(_normalize_domain_payload(payload))
 
 
 def _validate_model_payload[T: StrictModel](
@@ -708,6 +714,10 @@ def _normalize_export_payload(payload: object) -> object:
         parser = _ENUM_FIELD_PARSERS.get(key)
         if key == "status" and isinstance(value, str):
             parser = ExportStatus
+        if key == "severity" and isinstance(value, str):
+            # Failed exports persist their validation issues; without this the
+            # record no longer parses and reads silently fall back to .bak.
+            parser = ValidationSeverity
         if parser is not None and isinstance(value, str):
             normalized[key] = parser(value)
             continue
