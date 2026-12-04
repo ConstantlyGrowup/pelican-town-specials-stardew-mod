@@ -140,7 +140,10 @@ test.describe("Ask Gus fishing corner", () => {
     const pond: Pond = { finished: false, catches: [] };
     const brokenImages: string[] = [];
     page.on("response", (response) => {
-      if (response.request().resourceType() === "image" && response.status() >= 400) {
+      // The dish photo comes from the (mocked) asset API; only the bundled
+      // fishing sprites must never 404.
+      const isApiAsset = new URL(response.url()).pathname.startsWith("/api/");
+      if (response.request().resourceType() === "image" && response.status() >= 400 && !isApiAsset) {
         brokenImages.push(response.url());
       }
     });
