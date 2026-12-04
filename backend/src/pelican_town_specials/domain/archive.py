@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import hashlib
+import json
 from collections.abc import Mapping
 from datetime import datetime
 from typing import Any, Literal
@@ -27,6 +29,19 @@ from .dish import GameplaySpec, PresentationSpec, Provenance, VisualSpec
 # Where an archived dish came from: archived locally, imported from a shared
 # ``.ptsmenu`` package (Tech Pack T4), or seeded by onboarding (Tech Pack T5B).
 DishOrigin = Literal["LOCAL", "IMPORTED", "SEEDED"]
+
+
+def compute_content_hash(
+    presentation: PresentationSpec, gameplay: GameplaySpec, visuals: VisualSpec
+) -> str:
+    """The archive content hash the export validator re-checks (same as drafts)."""
+    payload = {
+        "presentation": presentation.model_dump(by_alias=True, mode="json"),
+        "gameplay": gameplay.model_dump(by_alias=True, mode="json"),
+        "visuals": visuals.model_dump(by_alias=True, mode="json"),
+    }
+    canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
 def _serialize_utc_datetime(value: datetime) -> str:

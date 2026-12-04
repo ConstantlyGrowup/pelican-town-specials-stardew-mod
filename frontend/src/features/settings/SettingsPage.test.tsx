@@ -213,6 +213,49 @@ describe("settings page", () => {
   });
 });
 
+describe("settings onboarding samples (T5B)", () => {
+  beforeEach(() => {
+    server.use(
+      http.get("/api/v1/settings/provider", () => HttpResponse.json(settingsView)),
+      http.get("/api/v1/settings/provider/trial", () =>
+        HttpResponse.json({ ...trialStatusAvailable, limit: 1, remaining: 1, claimedAttempts: 0 }),
+      ),
+    );
+  });
+
+  it("shows the single real trial as remaining / limit", async () => {
+    renderPageWithLocale();
+    expect(await screen.findByTestId("trial-quota")).toHaveTextContent("剩余 1 / 1 次真实免费试用");
+  });
+
+  it("restores missing official samples on request", async () => {
+    const restore = vi.fn();
+    server.use(
+      http.post("/api/v1/onboarding/restore-samples", async ({ request }) => {
+        restore(await request.json());
+        return HttpResponse.json({ restoredDishCount: 2, restoredMenuCount: 1 });
+      }),
+    );
+    renderPageWithLocale();
+    fireEvent.click(await screen.findByRole("button", { name: copy.samplesRestoreButton }));
+    expect(
+      await screen.findByText(copy.samplesRestored.replace("{dishes}", "2").replace("{menus}", "1")),
+    ).toBeVisible();
+    expect(restore).toHaveBeenCalledWith({ language: "zh-CN" });
+  });
+
+  it("says when there is nothing to restore", async () => {
+    server.use(
+      http.post("/api/v1/onboarding/restore-samples", () =>
+        HttpResponse.json({ restoredDishCount: 0, restoredMenuCount: 0 }),
+      ),
+    );
+    renderPageWithLocale();
+    fireEvent.click(await screen.findByRole("button", { name: copy.samplesRestoreButton }));
+    expect(await screen.findByText(copy.samplesNothingToRestore)).toBeVisible();
+  });
+});
+
 describe("settings language toggle", () => {
   beforeEach(() => {
     server.use(

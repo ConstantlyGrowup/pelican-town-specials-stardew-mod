@@ -791,6 +791,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/onboarding/precached-samples": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Precached Samples */
+        get: operations["list_precached_samples_api_v1_onboarding_precached_samples_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/onboarding/precached-samples/{sample_id}/photo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Precached Sample Photo */
+        get: operations["get_precached_sample_photo_api_v1_onboarding_precached_samples__sample_id__photo_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/onboarding/precached-samples/{sample_id}/create-draft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Precached Sample Draft */
+        post: operations["create_precached_sample_draft_api_v1_onboarding_precached_samples__sample_id__create_draft_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/onboarding/restore-samples": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Restore Samples */
+        post: operations["restore_samples_api_v1_onboarding_restore_samples_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1150,6 +1218,16 @@ export interface components {
             layoutPreset?: components["schemas"]["MenuLayoutPreset"] | null;
             /** Dishids */
             dishIds?: string[];
+        };
+        /** CreateSampleDraftRequest */
+        CreateSampleDraftRequest: {
+            /** @default zh-CN */
+            language: components["schemas"]["Language"];
+            /**
+             * Generatepreview
+             * @default false
+             */
+            generatePreview: boolean;
         };
         /** DishAnalysis */
         DishAnalysis: {
@@ -1519,7 +1597,7 @@ export interface components {
          * GenerationSource
          * @enum {string}
          */
-        GenerationSource: "FRESH_GENERATION" | "USER_AUTHORED" | "CANONICAL_REUSED";
+        GenerationSource: "FRESH_GENERATION" | "USER_AUTHORED" | "CANONICAL_REUSED" | "CACHE_REUSED";
         /**
          * GenerationStage
          * @enum {string}
@@ -1879,6 +1957,26 @@ export interface components {
             /** Unlockedstickers */
             unlockedStickers: components["schemas"]["PixelStickerView"][];
         };
+        /** PrecachedSampleView */
+        PrecachedSampleView: {
+            /** Sampleid */
+            sampleId: string;
+            /** Displayname */
+            displayName: string;
+            /** Categorylabel */
+            categoryLabel: string;
+            /** Description */
+            description: string;
+            /** Haspreview */
+            hasPreview: boolean;
+            /** Photourl */
+            photoUrl: string;
+        };
+        /** PrecachedSamplesView */
+        PrecachedSamplesView: {
+            /** Items */
+            items: components["schemas"]["PrecachedSampleView"][];
+        };
         /** PresentationSpec */
         PresentationSpec: {
             /** Displayname */
@@ -2059,6 +2157,18 @@ export interface components {
              * @default stardew-1.6
              */
             calculationVersion: string;
+        };
+        /** RestoreSamplesRequest */
+        RestoreSamplesRequest: {
+            /** @default zh-CN */
+            language: components["schemas"]["Language"];
+        };
+        /** RestoreSamplesView */
+        RestoreSamplesView: {
+            /** Restoreddishcount */
+            restoredDishCount: number;
+            /** Restoredmenucount */
+            restoredMenuCount: number;
         };
         /** SemanticIngredient */
         SemanticIngredient: {
@@ -3759,6 +3869,136 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ExportRecordView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_precached_samples_api_v1_onboarding_precached_samples_get: {
+        parameters: {
+            query?: {
+                language?: components["schemas"]["Language"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrecachedSamplesView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_precached_sample_photo_api_v1_onboarding_precached_samples__sample_id__photo_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sample_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/png": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_precached_sample_draft_api_v1_onboarding_precached_samples__sample_id__create_draft_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sample_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateSampleDraftRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DraftView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    restore_samples_api_v1_onboarding_restore_samples_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["RestoreSamplesRequest"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RestoreSamplesView"];
                 };
             };
             /** @description Validation Error */

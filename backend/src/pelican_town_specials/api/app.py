@@ -31,6 +31,7 @@ from pelican_town_specials.api.routes import (
     health,
     menus,
     meta,
+    onboarding,
     pixel_studio,
     session,
     settings,
@@ -59,6 +60,10 @@ from pelican_town_specials.application.menus import (
     MenuTemplateCatalog,
 )
 from pelican_town_specials.application.meta import MetaService
+from pelican_town_specials.application.onboarding import (
+    ONBOARDING_DIR,
+    OnboardingService,
+)
 from pelican_town_specials.application.pixel_studio import (
     PIXEL_STUDIO_DIR,
     PixelStudioService,
@@ -157,6 +162,9 @@ def create_app(
     fishing_service: FishingService | None = None,
     menu_service: MenuService | None = None,
     menu_templates_dir: Path | None = None,
+    onboarding_service: OnboardingService | None = None,
+    onboarding_dir: Path | None = None,
+    seed_onboarding: bool = False,
 ) -> FastAPI:
     app_config = config if config is not None else AppConfig()
     resolved_workspace = workspace_paths or WorkspacePaths.create(
@@ -428,17 +436,33 @@ def create_app(
     app.state.attempt_registry = attempt_registry
     app.state.export_repository = resolved_export_repository
     app.state.export_service = resolved_export_service
+    menu_templates = MenuTemplateCatalog(
+        menu_templates_dir or _resolve_repo_root() / MENU_TEMPLATES_DIR
+    )
+    menu_repository = MenuRepository(resolved_workspace)
     app.state.menu_service = menu_service or MenuService(
-        menus=MenuRepository(resolved_workspace),
+        menus=menu_repository,
         archives=resolved_archive_repository,
         assets=resolved_asset_store,
         catalog=resolved_catalog,
-        templates=MenuTemplateCatalog(
-            menu_templates_dir or _resolve_repo_root() / MENU_TEMPLATES_DIR
-        ),
+        templates=menu_templates,
         exports=resolved_export_service,
         workspace=resolved_workspace,
     )
+    resolved_onboarding = onboarding_service or OnboardingService(
+        workspace=resolved_workspace,
+        resources_dir=onboarding_dir or _resolve_repo_root() / ONBOARDING_DIR,
+        archives=resolved_archive_repository,
+        assets=resolved_asset_store,
+        menus=menu_repository,
+        drafts=resolved_draft_repository,
+        template_ids=_safe_template_ids(menu_templates),
+    )
+    app.state.onboarding_service = resolved_onboarding
+    if seed_onboarding:
+        # Tech Pack T5B: first start of a workspace gets the showcase dishes
+        # and menus exactly once; failures never block startup.
+        resolved_onboarding.seed_if_needed()
     app.state.diagnostics_builder = diagnostics_builder
     register_error_handlers(app)
     app.include_router(session.router)
@@ -456,6 +480,7 @@ def create_app(
     app.include_router(pixel_studio.router, prefix="/api/v1")
     app.include_router(fishing.router, prefix="/api/v1")
     app.include_router(menus.router, prefix="/api/v1")
+    app.include_router(onboarding.router, prefix="/api/v1")
 
     @app.middleware("http")
     async def enforce_local_session(
@@ -533,6 +558,13 @@ def _attempt_status_resolver(
         return attempt.status
 
     return _resolve
+
+
+def _safe_template_ids(templates: MenuTemplateCatalog) -> frozenset[str] | None:
+    try:
+        return templates.template_ids()
+    except AppError:
+        return None
 
 
 def _resolve_repo_root() -> Path:

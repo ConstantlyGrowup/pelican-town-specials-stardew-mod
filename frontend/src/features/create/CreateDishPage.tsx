@@ -1,3 +1,4 @@
+import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { apiClient, assetUrl } from "../../api/client";
@@ -8,10 +9,14 @@ import { SpecificIcon } from "../../components/ui/GameAssetIcon";
 import { useCopy, useLocale } from "../../i18n/locale";
 
 type DraftMode = components["schemas"]["DraftMode"];
+type PrecachedSampleView = components["schemas"]["PrecachedSampleView"];
+
+/** The short "Gus recognises it" beat before a 0-Token sample opens. */
+export const SAMPLE_REVEAL_MS = 1200;
 
 // The transient upload/create error stores a catalog key so a live message
 // re-localizes when the user switches the UI language (M7-T25-I18N-001).
-type CreateMessageKey = "uploadFailed" | "createFailed";
+type CreateMessageKey = "uploadFailed" | "createFailed" | "sampleFailed";
 
 export function CreateDishPage() {
   const copy = useCopy();
@@ -23,6 +28,40 @@ export function CreateDishPage() {
   const [contextText, setContextText] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<CreateMessageKey | null>(null);
+  const [revealing, setRevealing] = useState<PrecachedSampleView | null>(null);
+
+  const samples = useQuery({
+    queryKey: ["precached-samples", locale],
+    queryFn: async (): Promise<PrecachedSampleView[]> => {
+      const { data, error: loadError } = await apiClient.GET("/api/v1/onboarding/precached-samples", {
+        params: { query: { language: locale } },
+      });
+      if (loadError || !data) throw new Error("samples unavailable");
+      return data.items;
+    },
+    staleTime: Infinity,
+  });
+
+  // Tech Pack T5B: a pre-baked real dish, 0 provider calls and no trial use.
+  async function onTrySample(sample: PrecachedSampleView) {
+    setRevealing(sample);
+    setError(null);
+    const pause = new Promise((resolve) => window.setTimeout(resolve, SAMPLE_REVEAL_MS));
+    const { data, error: sampleError } = await apiClient.POST(
+      "/api/v1/onboarding/precached-samples/{sample_id}/create-draft",
+      {
+        params: { path: { sample_id: sample.sampleId } },
+        body: { language: locale, generatePreview },
+      },
+    );
+    await pause;
+    if (sampleError || !data) {
+      setRevealing(null);
+      setError("sampleFailed");
+      return;
+    }
+    navigate(`/drafts/${data.draftId}`);
+  }
 
   async function onFileChange(event: React.ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
@@ -78,6 +117,44 @@ export function CreateDishPage() {
         </div>
         <p className="page-subtitle">{copy.createSubtitle}</p>
       </div>
+      {samples.data && samples.data.length > 0 && (
+        <section className="paper-panel sample-strip" aria-labelledby="sample-strip-title">
+          <div className="sample-strip__heading">
+            <h2 id="sample-strip-title">{copy.sampleStripTitle}</h2>
+            <p className="hint">{copy.sampleStripHint}</p>
+          </div>
+          <ul className="sample-strip__list">
+            {samples.data.map((sample) => (
+              <li key={sample.sampleId}>
+                <button
+                  type="button"
+                  className="sample-card"
+                  disabled={busy || revealing !== null}
+                  aria-label={copy.sampleTryLabel.replace("{name}", sample.displayName)}
+                  onClick={() => void onTrySample(sample)}
+                >
+                  <img src={sample.photoUrl} alt="" loading="lazy" />
+                  <span className="sample-card__body">
+                    <strong>{sample.displayName}</strong>
+                    <small>{sample.categoryLabel}</small>
+                    <span className="sample-card__cta">{copy.sampleTryButton}</span>
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {revealing && (
+        <div className="sample-reveal" role="status" aria-live="polite">
+          <div className="sample-reveal__card">
+            <img src="/assets/ui/gus-portrait-2.png" alt="" />
+            <span className="sample-reveal__badge">{copy.sampleRevealBadge}</span>
+            <strong>{revealing.displayName}</strong>
+            <span>{copy.sampleRevealMessage}</span>
+          </div>
+        </div>
+      )}
       <section className="paper-panel upload-layout">
         <div>
           <div className={`upload-slot${assetId ? " has-image" : ""}`}>

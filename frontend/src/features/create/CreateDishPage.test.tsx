@@ -1,9 +1,11 @@
 import "@testing-library/jest-dom/vitest";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import type { ReactNode } from "react";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { catalogs, LOCALE_STORAGE_KEY } from "../../i18n/copy";
 import { LocaleProvider } from "../../i18n/locale";
 import { CreateDishPage } from "./CreateDishPage";
@@ -13,6 +15,21 @@ const copy = catalogs["zh-CN"];
 const server = setupServer();
 
 beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
+const samples = [
+  {
+    sampleId: "sample_blue_hawaii",
+    displayName: "蓝色夏威夷鸡尾酒",
+    categoryLabel: "饮品",
+    description: "清爽。",
+    hasPreview: true,
+    photoUrl: "/api/v1/onboarding/precached-samples/sample_blue_hawaii/photo",
+  },
+];
+beforeEach(() => {
+  server.use(
+    http.get("/api/v1/onboarding/precached-samples", () => HttpResponse.json({ items: samples })),
+  );
+});
 afterEach(() => {
   server.resetHandlers();
   window.localStorage.clear();
@@ -58,19 +75,27 @@ const draftView = {
   archivedDishId: null,
 };
 
+function withQueries(node: ReactNode) {
+  return (
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      {node}
+    </QueryClientProvider>
+  );
+}
+
 function renderPage() {
-  return render(
+  return render(withQueries(
     <MemoryRouter initialEntries={["/create"]}>
       <Routes>
         <Route path="/create" element={<CreateDishPage />} />
         <Route path="/drafts/:draftId" element={<div>draft page</div>} />
       </Routes>
     </MemoryRouter>,
-  );
+  ));
 }
 
 function renderPageWithLocale() {
-  return render(
+  return render(withQueries(
     <LocaleProvider>
       <MemoryRouter initialEntries={["/create"]}>
         <Routes>
@@ -79,7 +104,7 @@ function renderPageWithLocale() {
         </Routes>
       </MemoryRouter>
     </LocaleProvider>,
-  );
+  ));
 }
 
 describe("create dish page", () => {
@@ -154,5 +179,46 @@ describe("create dish page", () => {
     const request = createSpy.mock.calls[0]?.[0]?.request as Request;
     const body = (await request.clone().json()) as { language: string };
     expect(body.language).toBe("en-US");
+  });
+
+  it("opens a 0-Token sample draft with the current preview choice", async () => {
+    const createSpy = vi.fn();
+    server.use(
+      http.post(
+        "/api/v1/onboarding/precached-samples/:sampleId/create-draft",
+        async ({ request, params }) => {
+          createSpy({ sampleId: params.sampleId, body: await request.json() });
+          return HttpResponse.json({ ...draftView, draftId: "sample-draft", mode: "ASK_GUS" }, { status: 201 });
+        },
+      ),
+    );
+    renderPageWithLocale();
+    const sample = await screen.findByRole("button", {
+      name: copy.sampleTryLabel.replace("{name}", "蓝色夏威夷鸡尾酒"),
+    });
+    expect(screen.getByRole("heading", { name: copy.sampleStripTitle })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("checkbox", { name: copy.attributePreviewOption }));
+
+    fireEvent.click(sample);
+
+    expect(await screen.findByText(copy.sampleRevealBadge)).toBeInTheDocument();
+    expect(await screen.findByText("draft page", undefined, { timeout: 3000 })).toBeInTheDocument();
+    expect(createSpy).toHaveBeenCalledWith({
+      sampleId: "sample_blue_hawaii",
+      body: { language: "zh-CN", generatePreview: true },
+    });
+  });
+
+  it("stays on the page and explains when a sample cannot open", async () => {
+    server.use(
+      http.post("/api/v1/onboarding/precached-samples/:sampleId/create-draft", () =>
+        HttpResponse.json({ error: { code: "PTS_ONBOARDING_UNAVAILABLE" } }, { status: 503 }),
+      ),
+    );
+    renderPageWithLocale();
+    fireEvent.click(
+      await screen.findByRole("button", { name: copy.sampleTryLabel.replace("{name}", "蓝色夏威夷鸡尾酒") }),
+    );
+    expect(await screen.findByText(copy.sampleFailed, undefined, { timeout: 3000 })).toBeInTheDocument();
   });
 });

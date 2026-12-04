@@ -54,7 +54,10 @@ from pelican_town_specials.providers.contracts import (
     ModelGateway,
 )
 
-TRIAL_GENERATION_LIMIT = 5
+# Tech Pack T5B: one real, token-spending trial; onboarding samples are free.
+TRIAL_GENERATION_LIMIT = 1
+# Trial allowance each legacy schema granted, used only to migrate to v4.
+_LEGACY_TRIAL_LIMITS = {1: 2, 2: 5, 3: 5}
 TRIAL_CHAT_BASE_URL = "https://totokens.cc/v1"
 TRIAL_IMAGE_BASE_URL = "https://totokens.cc/v1"
 TRIAL_VISION_MODEL = "gpt-5.6-terra"
@@ -80,7 +83,7 @@ class TrialState(StrictModel):
     fixed ``remainingAfterCommit`` snapshot for idempotent retries.
     """
 
-    schema_version: Literal[3] = 3
+    schema_version: Literal[4] = 4
     enabled: bool = False
     consumed_attempts: int = Field(default=0, ge=0)
     reservations: list[str] = Field(default_factory=list)
@@ -505,6 +508,12 @@ class TrialAccessService:
             return TrialState()
 
     def _normalize_state_payload(self, payload: object) -> tuple[TrialState, bool]:
+        """Read any trial state schema; legacy files migrate once to v4.
+
+        Migration keeps ``enabled`` and the provider preference and grants
+        ``min(old_remaining, 1)``: a user with any trial left keeps exactly one
+        real generation, a user who used everything up keeps none.
+        """
         if not isinstance(payload, Mapping):
             raise TypeError("trial state must be an object")
         schema_version = payload.get("schemaVersion", payload.get("schema_version"))
@@ -527,37 +536,14 @@ class TrialAccessService:
             if isinstance(claimed, bool) or claimed < 0:
                 raise ValueError("invalid v1 claimed attempts")
             return (
-                TrialState(enabled=enabled),
+                _migrated(TrialState(enabled=enabled), old_consumed=claimed, schema_version=1),
                 True,
             )
-        if schema_version == 2:
-            normalized = dict(payload)
-            normalized.pop("schema_version", None)
-            normalized["schemaVersion"] = 3
-            preference = normalized.get(
-                "providerPreference", normalized.get("provider_preference")
-            )
-            if isinstance(preference, str):
-                normalized[
-                    "providerPreference"
-                ] = TrialProviderPreference(preference)
-            normalized.pop("provider_preference", None)
-            state = TrialState.model_validate(normalized)
-            return (
-                state.model_copy(
-                    update={
-                        "consumed_attempts": 0,
-                        "reservations": [],
-                        "committed_attempts": {},
-                    }
-                ),
-                True,
-            )
-        if schema_version != 3:
+        if schema_version not in (2, 3, 4):
             raise ValueError("unknown trial state schema")
         normalized = dict(payload)
         normalized.pop("schema_version", None)
-        normalized["schemaVersion"] = 3
+        normalized["schemaVersion"] = 4
         preference = normalized.get(
             "providerPreference", normalized.get("provider_preference")
         )
@@ -567,6 +553,11 @@ class TrialAccessService:
             ] = TrialProviderPreference(preference)
         normalized.pop("provider_preference", None)
         state = TrialState.model_validate(normalized)
+        if schema_version in (2, 3):
+            return (
+                _migrated(state, old_consumed=state.consumed_attempts, schema_version=schema_version),
+                True,
+            )
         if state.reservations:
             return state.model_copy(update={"reservations": []}), True
         return state, False
@@ -576,6 +567,22 @@ class TrialAccessService:
             self.state_path,
             state.model_dump(by_alias=True, mode="json"),
         )
+
+
+def _migrated(state: TrialState, *, old_consumed: int, schema_version: int) -> TrialState:
+    old_remaining = max(_LEGACY_TRIAL_LIMITS[schema_version] - old_consumed, 0)
+    new_remaining = min(old_remaining, TRIAL_GENERATION_LIMIT)
+    return state.model_copy(
+        update={
+            "consumed_attempts": TRIAL_GENERATION_LIMIT - new_remaining,
+            "reservations": [],
+            # Old commit snapshots recorded remainders under the old limit.
+            "committed_attempts": {
+                attempt: min(remaining, new_remaining)
+                for attempt, remaining in state.committed_attempts.items()
+            },
+        }
+    )
 
 
 __all__ = [

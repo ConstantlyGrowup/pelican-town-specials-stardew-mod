@@ -210,6 +210,7 @@ def run_launcher(
             activity_tracker=activity_tracker,
             enable_docs=False,
             enforce_local_host=True,
+            seed_onboarding=True,
         )
         server = dependencies.server_runner(application, _HOST, port, reservation)
         server_holder[0] = server

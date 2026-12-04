@@ -153,6 +153,11 @@ def _normalize_domain_payload(payload: object) -> object:
     return normalized
 
 
+def parse_draft_record(payload: object) -> DraftRecord:
+    """Validate a JSON draft snapshot (e.g. a pre-baked onboarding sample)."""
+    return DraftRecord.model_validate(_normalize_domain_payload(payload))
+
+
 def parse_archived_dish(payload: object) -> ArchivedDish:
     """Validate a JSON archived-dish snapshot (stored record or shared package)."""
     return ArchivedDish.model_validate(_normalize_domain_payload(payload))

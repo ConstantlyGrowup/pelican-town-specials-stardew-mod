@@ -30,7 +30,11 @@ from pydantic import Field, ValidationError, field_validator
 
 from pelican_town_specials.catalog.gameplay_rules import validate_gameplay
 from pelican_town_specials.catalog.repository import VanillaCatalog
-from pelican_town_specials.domain.archive import ArchivedDish, ArchiveSource
+from pelican_town_specials.domain.archive import (
+    ArchivedDish,
+    ArchiveSource,
+    compute_content_hash,
+)
 from pelican_town_specials.domain.assets import AssetKind, MediaType
 from pelican_town_specials.domain.common import Language, StrictModel, utc_now
 from pelican_town_specials.domain.dish import VisualSpec
@@ -941,14 +945,7 @@ def _imported_dish(dish: ArchivedDish, asset_map: dict[UUID, UUID], now: Any) ->
         icon_16_asset_id=remap(dish.visuals.icon_16_asset_id),
     )
     visuals = VisualSpec.model_validate(visuals_payload)
-    content = {
-        "presentation": dish.presentation.model_dump(by_alias=True, mode="json"),
-        "gameplay": dish.gameplay.model_dump(by_alias=True, mode="json"),
-        "visuals": visuals.model_dump(by_alias=True, mode="json"),
-    }
-    content_hash = hashlib.sha256(
-        json.dumps(content, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
-    ).hexdigest()
+    content_hash = compute_content_hash(dish.presentation, dish.gameplay, visuals)
     original = _original_id(dish)
     language = dish.source.language if dish.source else Language.ZH_CN
     return ArchivedDish(

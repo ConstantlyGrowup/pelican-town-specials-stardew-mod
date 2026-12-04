@@ -365,6 +365,9 @@ export function AskGusReviewPage() {
           }
         />
         <TrialUsageBadge fact={generation.trialUsage} />
+        {draft.provenance?.generationSource === "CACHE_REUSED" && (
+          <p className="sample-draft-badge">{copy.sampleDraftBadge}</p>
+        )}
         {waitingForResult && (
           <div className="gus-waiting-note" role="status" aria-live="polite">
             <img src="/assets/ui/gus-portrait-1.png" alt={copy.gusName} />

@@ -1969,6 +1969,174 @@
           }
         }
       }
+    },
+    "/api/v1/onboarding/precached-samples": {
+      "get": {
+        "summary": "List Precached Samples",
+        "operationId": "list_precached_samples_api_v1_onboarding_precached_samples_get",
+        "parameters": [
+          {
+            "name": "language",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Language",
+              "default": "zh-CN"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrecachedSamplesView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/onboarding/precached-samples/{sample_id}/photo": {
+      "get": {
+        "summary": "Get Precached Sample Photo",
+        "operationId": "get_precached_sample_photo_api_v1_onboarding_precached_samples__sample_id__photo_get",
+        "parameters": [
+          {
+            "name": "sample_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Sample Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "image/png": {}
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/onboarding/precached-samples/{sample_id}/create-draft": {
+      "post": {
+        "summary": "Create Precached Sample Draft",
+        "operationId": "create_precached_sample_draft_api_v1_onboarding_precached_samples__sample_id__create_draft_post",
+        "parameters": [
+          {
+            "name": "sample_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Sample Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateSampleDraftRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/onboarding/restore-samples": {
+      "post": {
+        "summary": "Restore Samples",
+        "operationId": "restore_samples_api_v1_onboarding_restore_samples_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/RestoreSamplesRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestoreSamplesView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -2866,6 +3034,22 @@
         "additionalProperties": false,
         "type": "object",
         "title": "CreateMenuRequest"
+      },
+      "CreateSampleDraftRequest": {
+        "properties": {
+          "language": {
+            "$ref": "#/components/schemas/Language",
+            "default": "zh-CN"
+          },
+          "generatePreview": {
+            "type": "boolean",
+            "title": "Generatepreview",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "CreateSampleDraftRequest"
       },
       "DishAnalysis": {
         "properties": {
@@ -3920,7 +4104,8 @@
         "enum": [
           "FRESH_GENERATION",
           "USER_AUTHORED",
-          "CANONICAL_REUSED"
+          "CANONICAL_REUSED",
+          "CACHE_REUSED"
         ],
         "title": "GenerationSource"
       },
@@ -4982,6 +5167,62 @@
         ],
         "title": "PixelStudioManifestView"
       },
+      "PrecachedSampleView": {
+        "properties": {
+          "sampleId": {
+            "type": "string",
+            "title": "Sampleid"
+          },
+          "displayName": {
+            "type": "string",
+            "title": "Displayname"
+          },
+          "categoryLabel": {
+            "type": "string",
+            "title": "Categorylabel"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "hasPreview": {
+            "type": "boolean",
+            "title": "Haspreview"
+          },
+          "photoUrl": {
+            "type": "string",
+            "title": "Photourl"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "sampleId",
+          "displayName",
+          "categoryLabel",
+          "description",
+          "hasPreview",
+          "photoUrl"
+        ],
+        "title": "PrecachedSampleView"
+      },
+      "PrecachedSamplesView": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PrecachedSampleView"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "PrecachedSamplesView"
+      },
       "PresentationSpec": {
         "properties": {
           "displayName": {
@@ -5417,6 +5658,38 @@
           "edibility"
         ],
         "title": "RecoverySpec"
+      },
+      "RestoreSamplesRequest": {
+        "properties": {
+          "language": {
+            "$ref": "#/components/schemas/Language",
+            "default": "zh-CN"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "RestoreSamplesRequest"
+      },
+      "RestoreSamplesView": {
+        "properties": {
+          "restoredDishCount": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Restoreddishcount"
+          },
+          "restoredMenuCount": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Restoredmenucount"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "restoredDishCount",
+          "restoredMenuCount"
+        ],
+        "title": "RestoreSamplesView"
       },
       "SemanticIngredient": {
         "properties": {

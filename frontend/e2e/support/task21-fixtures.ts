@@ -228,6 +228,9 @@ export async function installTask21Routes(page: Page): Promise<void> {
       body: JSON.stringify(task21Draft("BLUEPRINT", "STALE_PREVIEW")),
     }),
   );
+  await page.route("**/api/v1/onboarding/precached-samples*", (route) =>
+    route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ items: [] }) }),
+  );
   await page.route("**/api/v1/fishing/stats", (route) =>
     route.fulfill({
       status: 200,

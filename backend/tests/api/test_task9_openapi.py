@@ -106,4 +106,5 @@ def test_provenance_openapi_contains_canonical_reuse_extension(
         "FRESH_GENERATION",
         "USER_AUTHORED",
         "CANONICAL_REUSED",
+        "CACHE_REUSED",
     ]

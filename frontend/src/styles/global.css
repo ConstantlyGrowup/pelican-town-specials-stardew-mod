@@ -4083,3 +4083,159 @@ input[type="checkbox"] {
     max-height: none;
   }
 }
+
+/* --- Tech Pack T5B: 0-Token samples and onboarding --- */
+
+.sample-strip {
+  display: grid;
+  gap: 12px;
+  margin-bottom: 20px;
+  padding: 16px;
+}
+
+.sample-strip__heading h2 {
+  margin: 0;
+  font-size: 20px;
+}
+
+.sample-strip__heading .hint {
+  margin: 4px 0 0;
+}
+
+.sample-strip__list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sample-card {
+  display: grid;
+  grid-template-columns: 84px 1fr;
+  gap: 10px;
+  width: 100%;
+  padding: 8px;
+  color: inherit;
+  text-align: left;
+  background: #fffdf7;
+  border: 2px solid #ae7b4e;
+  box-shadow: 2px 2px 0 #3b2313;
+  cursor: pointer;
+}
+
+.sample-card:hover:not(:disabled),
+.sample-card:focus-visible {
+  background: #fad98b;
+  outline: none;
+}
+
+.sample-card:disabled {
+  cursor: progress;
+  opacity: 0.7;
+}
+
+.sample-card img {
+  width: 84px;
+  height: 84px;
+  object-fit: cover;
+  border: 2px solid #e6d3ae;
+}
+
+.sample-card__body {
+  display: grid;
+  align-content: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.sample-card__body strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sample-card__body small {
+  color: var(--pts-ink-soft);
+}
+
+.sample-card__cta {
+  justify-self: start;
+  padding: 2px 8px;
+  color: #fffdf7;
+  background: #56883b;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.sample-reveal {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  place-items: center;
+  background: rgba(59, 35, 19, 0.55);
+}
+
+.sample-reveal__card {
+  display: grid;
+  gap: 10px;
+  justify-items: center;
+  min-width: 320px;
+  padding: 24px 28px;
+  color: #3b2313;
+  text-align: center;
+  background: #f6eedb;
+  border: 3px solid #3b2313;
+  box-shadow: 6px 6px 0 #3b2313;
+  animation: sample-reveal-pop var(--pts-motion-moment) var(--pts-ease-step);
+}
+
+.sample-reveal__card img {
+  width: 72px;
+  height: 72px;
+  image-rendering: pixelated;
+}
+
+.sample-reveal__card strong {
+  font-size: 22px;
+}
+
+.sample-reveal__badge,
+.sample-draft-badge {
+  padding: 4px 10px;
+  color: #3b2313;
+  background: #f4c852;
+  border: 2px solid #9e6322;
+  font-weight: 700;
+}
+
+.sample-draft-badge {
+  justify-self: start;
+  margin: 8px 0 0;
+  font-size: 13px;
+}
+
+@keyframes sample-reveal-pop {
+  from {
+    transform: scale(0.9);
+    opacity: 0;
+  }
+}
+
+.settings-trial-quota {
+  margin: 0 0 12px;
+  font-weight: 700;
+}
+
+.settings-samples-panel {
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+}
+
+.settings-samples-panel p {
+  margin: 0;
+}
