@@ -1,22 +1,24 @@
 import { describe, expect, it } from "vitest";
 import { FISH_SPECIES, TOTAL_WEIGHT, pickSpecies, speciesById } from "./fishingCatalog";
 import {
-  BAR_SIZE,
+  BAR_SIZE_EASY,
+  BAR_SIZE_HARD,
   BITE_WAIT_MAX,
   BITE_WAIT_MIN,
   BITE_WINDOW_SECONDS,
   BOTTOM_BOUNCE,
   HOOK_TARGET_MIN,
   MIN_TARGET_DISTANCE,
-  PROGRESS_GAIN_PER_SECOND,
-  PROGRESS_LOSS_PER_SECOND,
   PROGRESS_START,
+  barSizeFor,
   cast,
   catchOutcome,
   hook,
   initialFishingState,
   isInBar,
   nextTarget,
+  progressGainFor,
+  progressLossFor,
   step,
   stepBar,
   type FishingState,
@@ -70,7 +72,7 @@ function play(speciesId: string, random: Random, maxSeconds = 30): { state: Fish
   let travel = 0;
   while (state.phase === "REELING" && seconds < maxSeconds) {
     const lead = 0.3 * (state.fishVelocity - state.barVelocity);
-    const holding = state.fishPosition - (state.barPosition + BAR_SIZE / 2) + lead > 0;
+    const holding = state.fishPosition - (state.barPosition + barSizeFor(state.species) / 2) + lead > 0;
     const before = state.fishPosition;
     state = step(state, DT, holding, random);
     travel += Math.abs(state.fishPosition - before);
@@ -80,16 +82,16 @@ function play(speciesId: string, random: Random, maxSeconds = 30): { state: Fish
 }
 
 describe("fishing catalog", () => {
-  it("has the eight species with weights adding up to 100 and the T4B difficulty curve", () => {
+  it("has the eight species with weights adding up to 100 and a rising difficulty curve", () => {
     expect(FISH_SPECIES.map((species) => [species.id, species.difficulty])).toEqual([
-      ["sunfish", 0.34],
-      ["carp", 0.28],
-      ["sardine", 0.38],
-      ["rainbow-trout", 0.48],
-      ["largemouth-bass", 0.58],
+      ["sunfish", 0.1],
+      ["carp", 0.16],
+      ["sardine", 0.28],
+      ["rainbow-trout", 0.42],
+      ["largemouth-bass", 0.56],
       ["pufferfish", 0.74],
-      ["lava-eel", 0.86],
-      ["legend", 0.96],
+      ["lava-eel", 0.87],
+      ["legend", 0.97],
     ]);
     expect(TOTAL_WEIGHT).toBe(100);
   });
@@ -137,7 +139,7 @@ describe("bite timing", () => {
     expect(isInBar(low.barPosition, low.fishPosition)).toBe(true);
     expect(low.fishTarget).toBeCloseTo(HOOK_TARGET_MIN);
     expect(high.fishTarget).toBeCloseTo(0.8);
-    expect(low.fishTarget - low.fishPosition).toBeGreaterThan(BAR_SIZE);
+    expect(low.fishTarget - low.fishPosition).toBeGreaterThan(BAR_SIZE_HARD);
   });
 
   it("spawns a treasure chest on 20% of hooks worth 80–250 G", () => {
@@ -149,37 +151,54 @@ describe("bite timing", () => {
 });
 
 describe("green bar physics", () => {
-  it("is narrower and still falls, lifts and bounces", () => {
-    expect(BAR_SIZE).toBe(0.22);
+  it("is wide for easy fish, narrow for rare ones, and still falls, lifts and bounces", () => {
+    const sizes = FISH_SPECIES.map((species) => barSizeFor(species));
+    expect(sizes[0]).toBeGreaterThan(0.35);
+    expect(sizes[sizes.length - 1]).toBeLessThan(0.21);
+    sizes.slice(1).forEach((size, index) => expect(size).toBeLessThan(sizes[index]));
+    expect(barSizeFor(null)).toBe(BAR_SIZE_HARD);
+    expect(BAR_SIZE_EASY).toBeGreaterThan(BAR_SIZE_HARD);
+    const wide = stepBar(0.7, 1.5, 0.05, true, 0.36);
+    expect(wide.position).toBeCloseTo(0.64);
     expect(stepBar(0.5, 0, 0.05, false).position).toBeLessThan(0.5);
     expect(stepBar(0.5, 0, 0.05, true).position).toBeGreaterThan(0.5);
     const bounced = stepBar(0.01, -1, 0.02, false);
     expect(bounced.position).toBe(0);
     expect(bounced.velocity).toBeCloseTo((1 + 2.1 * 0.02) * BOTTOM_BOUNCE);
-    const top = stepBar(1 - BAR_SIZE - 0.001, 1.5, 0.05, true);
-    expect(top.position).toBe(1 - BAR_SIZE);
+    const top = stepBar(1 - BAR_SIZE_HARD - 0.001, 1.5, 0.05, true, BAR_SIZE_HARD);
+    expect(top.position).toBe(1 - BAR_SIZE_HARD);
     expect(top.velocity).toBe(0);
   });
 });
 
 describe("reeling", () => {
-  it("fills 0.135/s while covered, so even a perfect hold needs almost 6 s", () => {
+  it("fills fast for an easy fish: a perfect hold lands a sunfish in about 3.6 s", () => {
+    const sunfish = speciesById("sunfish");
+    const gain = progressGainFor(sunfish);
+    expect(gain).toBeGreaterThan(0.21);
+    expect(progressGainFor(speciesById("legend"))).toBeLessThan(0.14);
     const state = reeling("sunfish", 0.1);
-    expect(run(state, 1, false, calm).progress).toBeCloseTo(PROGRESS_START + PROGRESS_GAIN_PER_SECOND, 2);
-    expect(run(state, 5.5, false, calm).phase).toBe("REELING");
+    expect(run(state, 1, false, calm).progress).toBeCloseTo(PROGRESS_START + gain, 2);
+    expect(run(state, 3.4, false, calm).phase).toBe("REELING");
 
-    const caught = run(state, 5.9, false, calm);
+    const caught = run(state, 3.7, false, calm);
     expect(caught.phase).toBe("CAUGHT");
     expect(caught.outcome).toEqual({ speciesId: "sunfish", baseGold: 38, perfect: true, treasureGold: 0, goldEarned: 38 });
   });
 
-  it("drains 0.16/s once the fish slips out and escapes quickly", () => {
-    const state = reeling("carp", 0.9);
-    expect(run(state, 0.5, false, calm).progress).toBeCloseTo(PROGRESS_START - PROGRESS_LOSS_PER_SECOND * 0.5, 2);
-    expect(run(state, 0.5, false, calm).perfect).toBe(false);
-    const escaped = run(state, 1.45, false, calm);
+  it("drains slowly for an easy fish and fast for a rare one once it slips out", () => {
+    const carp = reeling("carp", 0.9);
+    const loss = progressLossFor(speciesById("carp"));
+    expect(loss).toBeLessThan(0.07);
+    expect(run(carp, 0.5, false, calm).progress).toBeCloseTo(PROGRESS_START - loss * 0.5, 2);
+    expect(run(carp, 0.5, false, calm).perfect).toBe(false);
+    expect(run(carp, 3, false, calm).phase).toBe("REELING");
+    const escaped = run(carp, 3.5, false, calm);
     expect(escaped.phase).toBe("ESCAPED");
     expect(escaped.escapeReason).toBe("slipped");
+
+    const legend = reeling("legend", 0.9);
+    expect(run(legend, 1.4, false, calm).phase).toBe("ESCAPED");
   });
 
   it("pays the plain price once the fish has slipped, plus a collected chest", () => {
@@ -187,7 +206,7 @@ describe("reeling", () => {
       perfect: false,
       treasure: { position: 0.1, appearsAt: 0, progress: 0, gold: 120, collected: false },
     });
-    const caught = run(state, 5.9, false, calm);
+    const caught = run(state, 4.5, false, calm);
     expect(caught.treasure?.collected).toBe(true);
     expect(caught.outcome).toMatchObject({ baseGold: 65, perfect: false, treasureGold: 120, goldEarned: 185 });
   });
@@ -224,32 +243,45 @@ describe("reeling", () => {
         low = Math.min(low, state.fishPosition);
         high = Math.max(high, state.fishPosition);
       }
-      expect(high - low, species.id).toBeGreaterThan(0.35);
+      // Easy fish swim calmly, but every fish still roams the meter.
+      expect(high - low, species.id).toBeGreaterThan(species.difficulty < 0.3 ? 0.2 : 0.35);
     }
   });
 
-  it("makes an attentive player work 6–9 s for an average fish", () => {
-    const times: number[] = [];
-    for (const speciesId of ["carp", "sunfish", "sardine", "rainbow-trout"]) {
-      for (let seed = 1; seed <= 6; seed += 1) {
-        const { state, seconds, travel } = play(speciesId, seeded(seed * 97));
-        expect(travel, `${speciesId} swims`).toBeGreaterThan(0.6);
-        if (state.phase === "CAUGHT") {
-          times.push(seconds);
+  it("makes the common fish quick and the rare ones a real fight", () => {
+    const median = (values: number[]) => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)];
+    const tier = (ids: string[]) => {
+      const times: number[] = [];
+      let caught = 0;
+      let tries = 0;
+      for (const speciesId of ids) {
+        for (let seed = 1; seed <= 8; seed += 1) {
+          tries += 1;
+          const { state, seconds, travel } = play(speciesId, seeded(seed * 97));
+          expect(travel, `${speciesId} swims`).toBeGreaterThan(0.3);
+          if (state.phase === "CAUGHT") {
+            caught += 1;
+            times.push(seconds);
+          }
         }
       }
-    }
-    expect(times.length).toBeGreaterThanOrEqual(22);
-    const sorted = [...times].sort((a, b) => a - b);
-    const median = sorted[Math.floor(sorted.length / 2)];
-    expect(Math.min(...times)).toBeGreaterThanOrEqual(5.7);
-    expect(median).toBeGreaterThanOrEqual(6);
-    expect(median).toBeLessThanOrEqual(9.5);
+      return { rate: caught / tries, median: times.length ? median(times) : Infinity };
+    };
+    const easy = tier(["sunfish", "carp", "sardine"]);
+    const mid = tier(["rainbow-trout", "largemouth-bass"]);
+    const rare = tier(["lava-eel", "legend"]);
+
+    expect(easy.rate).toBe(1);
+    expect(easy.median).toBeGreaterThanOrEqual(3.4);
+    expect(easy.median).toBeLessThanOrEqual(5);
+    expect(mid.rate).toBeGreaterThanOrEqual(0.9);
+    expect(mid.median).toBeGreaterThan(easy.median);
+    expect(rare.rate < mid.rate || rare.median > mid.median * 1.5).toBe(true);
   });
 
   it("lets an idle player lose the fish within a few seconds", () => {
     const biting: FishingState = { ...cast(sequence(0.5, 0)), phase: "BITE_WINDOW" };
-    const state = run(hook(biting, seeded(5)), 6, false, seeded(5));
+    const state = run(hook(biting, seeded(5)), 9, false, seeded(5));
     expect(state.phase).toBe("ESCAPED");
   });
 

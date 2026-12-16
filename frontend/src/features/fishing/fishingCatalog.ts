@@ -1,7 +1,8 @@
 /**
  * The eight-fish pool of the Ask Gus waiting-room minigame (Tech Pack T3B).
  *
- * Weights add up to 100. `difficulty` (0..1) drives how often and how far a
+ * Weights add up to 100. `difficulty` (0..1) sets the tier: how wide the green
+ * bar is, how fast the meter fills and drains, and how often and how far a
  * fish darts; `motion` shapes where it likes to swim.
  */
 
@@ -44,14 +45,14 @@ export type FishSpecies = {
 };
 
 export const FISH_SPECIES: readonly FishSpecies[] = [
-  { id: "sunfish", basePrice: 30, weight: 22, motion: "SMOOTH", difficulty: 0.34, sprite: fishSunfish, rewardStickerId: null },
-  { id: "carp", basePrice: 30, weight: 22, motion: "MIXED", difficulty: 0.28, sprite: fishCarp, rewardStickerId: null },
-  { id: "sardine", basePrice: 40, weight: 18, motion: "MIXED", difficulty: 0.38, sprite: fishSardine, rewardStickerId: null },
-  { id: "rainbow-trout", basePrice: 65, weight: 14, motion: "SMOOTH", difficulty: 0.48, sprite: fishRainbowTrout, rewardStickerId: null },
-  { id: "largemouth-bass", basePrice: 100, weight: 11, motion: "MIXED", difficulty: 0.58, sprite: fishLargemouthBass, rewardStickerId: null },
+  { id: "sunfish", basePrice: 30, weight: 22, motion: "SMOOTH", difficulty: 0.1, sprite: fishSunfish, rewardStickerId: null },
+  { id: "carp", basePrice: 30, weight: 22, motion: "MIXED", difficulty: 0.16, sprite: fishCarp, rewardStickerId: null },
+  { id: "sardine", basePrice: 40, weight: 18, motion: "MIXED", difficulty: 0.28, sprite: fishSardine, rewardStickerId: null },
+  { id: "rainbow-trout", basePrice: 65, weight: 14, motion: "SMOOTH", difficulty: 0.42, sprite: fishRainbowTrout, rewardStickerId: null },
+  { id: "largemouth-bass", basePrice: 100, weight: 11, motion: "MIXED", difficulty: 0.56, sprite: fishLargemouthBass, rewardStickerId: null },
   { id: "pufferfish", basePrice: 200, weight: 7, motion: "FLOATER", difficulty: 0.74, sprite: fishPufferfish, rewardStickerId: "reward-golden-star" },
-  { id: "lava-eel", basePrice: 700, weight: 4, motion: "SINKER", difficulty: 0.86, sprite: fishLavaEel, rewardStickerId: "reward-pearl-glaze" },
-  { id: "legend", basePrice: 5000, weight: 2, motion: "DART", difficulty: 0.96, sprite: fishLegend, rewardStickerId: "reward-legend-crown" },
+  { id: "lava-eel", basePrice: 700, weight: 4, motion: "SINKER", difficulty: 0.87, sprite: fishLavaEel, rewardStickerId: "reward-pearl-glaze" },
+  { id: "legend", basePrice: 5000, weight: 2, motion: "DART", difficulty: 0.97, sprite: fishLegend, rewardStickerId: "reward-legend-crown" },
 ];
 
 export const TOTAL_WEIGHT = FISH_SPECIES.reduce((sum, species) => sum + species.weight, 0);

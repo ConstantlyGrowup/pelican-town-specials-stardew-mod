@@ -18,7 +18,7 @@ import bobberUrl from "../../assets/fishing/bobber.png";
 import riverUrl from "../../assets/fishing/river-strip-bg.png";
 import treasureUrl from "../../assets/fishing/treasure-chest.png";
 import { FISH_SPECIES } from "./fishingCatalog";
-import { BAR_SIZE, treasureVisible, type FishingState } from "./fishingEngine";
+import { barSizeFor, treasureVisible, type FishingState } from "./fishingEngine";
 
 export const CANVAS_WIDTH = 368;
 export const CANVAS_HEIGHT = 96;
@@ -287,8 +287,9 @@ function drawMeter(context: CanvasRenderingContext2D, state: FishingState, sprit
   }
 
   // Green catch bar.
-  const barTop = Math.round(meterY(state.barPosition + BAR_SIZE));
-  const barHeight = Math.round(TROUGH.height * BAR_SIZE);
+  const barSize = barSizeFor(state.species);
+  const barTop = Math.round(meterY(state.barPosition + barSize));
+  const barHeight = Math.round(TROUGH.height * barSize);
   context.fillStyle = COLORS.bar;
   context.fillRect(TROUGH.x + 1, barTop, TROUGH.width - 2, barHeight);
   context.fillStyle = COLORS.barLight;

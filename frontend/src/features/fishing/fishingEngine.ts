@@ -21,16 +21,51 @@ export type FishingPhase =
   | "CAUGHT"
   | "ESCAPED";
 
-// Tech Pack T4B tuning: a natural wait, then a 6–9 s tug of war.
+// Tech Pack T4B tuning: a natural wait, then a tug of war.
 export const BITE_WAIT_MIN = 2.2;
 export const BITE_WAIT_MAX = 5.2;
 export const BITE_WINDOW_SECONDS = 1.1;
 
 export const PROGRESS_START = 0.22;
-export const PROGRESS_GAIN_PER_SECOND = 0.135;
-export const PROGRESS_LOSS_PER_SECOND = 0.16;
 
-export const BAR_SIZE = 0.22;
+/*
+ * T6A2 follow-up: difficulty tiers. Everything that makes reeling hard scales
+ * with the species' difficulty (0..1): an easy fish gets a wide green bar, a
+ * fast-filling meter that drains slowly, and swims calmly; the rare fish keep
+ * the old narrow bar and nervous darting.
+ */
+export const BAR_SIZE_EASY = 0.36;
+export const BAR_SIZE_HARD = 0.2;
+export const PROGRESS_GAIN_EASY = 0.22;
+export const PROGRESS_GAIN_HARD = 0.13;
+export const PROGRESS_LOSS_EASY = 0.06;
+export const PROGRESS_LOSS_HARD = 0.17;
+
+/** The hardest bar, kept for callers that have no species at hand. */
+export const BAR_SIZE = BAR_SIZE_HARD;
+
+type DifficultyCarrier = { difficulty: number } | null | undefined;
+
+/** Eased so the common low and mid tiers stay friendly and the rare fish ramp up. */
+function lerp(easy: number, hard: number, difficulty: number): number {
+  const d = Math.min(Math.max(difficulty, 0), 1) ** 1.5;
+  return easy + (hard - easy) * d;
+}
+
+/** Height of the green bar (share of the meter) for this fish. */
+export function barSizeFor(species: DifficultyCarrier): number {
+  return species ? lerp(BAR_SIZE_EASY, BAR_SIZE_HARD, species.difficulty) : BAR_SIZE;
+}
+
+/** Catch-meter fill per second while the fish is inside the bar. */
+export function progressGainFor(species: DifficultyCarrier): number {
+  return species ? lerp(PROGRESS_GAIN_EASY, PROGRESS_GAIN_HARD, species.difficulty) : PROGRESS_GAIN_HARD;
+}
+
+/** Catch-meter drain per second while the fish is outside the bar. */
+export function progressLossFor(species: DifficultyCarrier): number {
+  return species ? lerp(PROGRESS_LOSS_EASY, PROGRESS_LOSS_HARD, species.difficulty) : PROGRESS_LOSS_HARD;
+}
 export const BAR_LIFT = 2.6;
 export const BAR_GRAVITY = 2.1;
 export const BAR_MAX_SPEED = 1.5;
@@ -182,11 +217,11 @@ export function step(state: FishingState, dt: number, holding: boolean, random: 
   }
 }
 
-export function stepBar(position: number, velocity: number, dt: number, holding: boolean) {
+export function stepBar(position: number, velocity: number, dt: number, holding: boolean, size = BAR_SIZE) {
   let nextVelocity = velocity + (holding ? BAR_LIFT : -BAR_GRAVITY) * dt;
   nextVelocity = Math.min(Math.max(nextVelocity, -BAR_MAX_SPEED), BAR_MAX_SPEED);
   let nextPosition = position + nextVelocity * dt;
-  const top = 1 - BAR_SIZE;
+  const top = 1 - size;
   if (nextPosition <= 0) {
     nextPosition = 0;
     // A soft bounce off the bottom instead of a dead stop.
@@ -201,8 +236,8 @@ export function stepBar(position: number, velocity: number, dt: number, holding:
   return { position: nextPosition, velocity: nextVelocity };
 }
 
-export function isInBar(barPosition: number, target: number): boolean {
-  return target >= barPosition && target <= barPosition + BAR_SIZE;
+export function isInBar(barPosition: number, target: number, size = BAR_SIZE): boolean {
+  return target >= barPosition && target <= barPosition + size;
 }
 
 function reel(state: FishingState, dt: number, holding: boolean, random: Random): FishingState {
@@ -211,16 +246,17 @@ function reel(state: FishingState, dt: number, holding: boolean, random: Random)
     return state;
   }
   const timer = state.timer + dt;
-  const bar = stepBar(state.barPosition, state.barVelocity, dt, holding);
+  const size = barSizeFor(species);
+  const bar = stepBar(state.barPosition, state.barVelocity, dt, holding, size);
   const fish = stepFish(state, species, dt, random);
 
-  const inBar = isInBar(bar.position, fish.position);
+  const inBar = isInBar(bar.position, fish.position, size);
   const progress = Math.min(
     1,
-    Math.max(0, state.progress + (inBar ? PROGRESS_GAIN_PER_SECOND : -PROGRESS_LOSS_PER_SECOND) * dt),
+    Math.max(0, state.progress + (inBar ? progressGainFor(species) : -progressLossFor(species)) * dt),
   );
   const perfect = state.perfect && inBar;
-  const treasure = stepTreasure(state.treasure, timer, bar.position, dt);
+  const treasure = stepTreasure(state.treasure, timer, bar.position, dt, size);
 
   const next: FishingState = {
     ...state,
@@ -246,16 +282,16 @@ function reel(state: FishingState, dt: number, holding: boolean, random: Random)
 function stepFish(state: FishingState, species: FishSpecies, dt: number, random: Random) {
   const difficulty = species.difficulty;
   let target = state.fishTarget;
-  // Harder fish change their mind more often.
-  const retargetRate = 0.95 + difficulty * 2.8;
+  // Harder fish change their mind far more often (easy ones roughly every 2 s).
+  const retargetRate = 0.45 + difficulty * difficulty * 3.3;
   if (random() < retargetRate * dt) {
     target = nextTarget(state.fishPosition, species, random);
   }
   const dart = species.motion === "DART";
-  const stiffness = (dart ? 26 : 7) + difficulty * (dart ? 30 : 16);
+  const stiffness = (dart ? 26 : 4.5) + difficulty * (dart ? 30 : 18);
   const damping = dart ? 7 : 4.2;
   let velocity = state.fishVelocity + ((target - state.fishPosition) * stiffness - state.fishVelocity * damping) * dt;
-  const maxSpeed = 0.5 + difficulty * (dart ? 2.4 : 1.4);
+  const maxSpeed = 0.28 + difficulty * (dart ? 2.6 : 1.6);
   velocity = Math.min(Math.max(velocity, -maxSpeed), maxSpeed);
   let position = state.fishPosition + velocity * dt;
   if (position < FISH_MIN || position > FISH_MAX) {
@@ -265,26 +301,35 @@ function stepFish(state: FishingState, species: FishSpecies, dt: number, random:
   return { position, velocity, target };
 }
 
-export function nextTarget(position: number, species: FishSpecies, random: Random): number {
-  return keepDistance(position, rawTarget(position, species, random));
+/**
+ * The lowest point a fish aims for: just above the green bar lying on the
+ * bottom, so a player who never lifts the bar cannot land a fish for free.
+ */
+export function fishFloorFor(species: DifficultyCarrier): number {
+  return Math.max(FISH_MIN, barSizeFor(species) + 0.04);
 }
 
-function keepDistance(position: number, target: number): number {
-  const clamped = Math.min(Math.max(target, FISH_MIN), FISH_MAX);
+export function nextTarget(position: number, species: FishSpecies, random: Random): number {
+  const floor = fishFloorFor(species);
+  return keepDistance(position, Math.max(rawTarget(position, species, random), floor), floor);
+}
+
+function keepDistance(position: number, target: number, floor = FISH_MIN): number {
+  const clamped = Math.min(Math.max(target, floor), FISH_MAX);
   if (Math.abs(clamped - position) >= MIN_TARGET_DISTANCE) {
     return clamped;
   }
   // Too close: swim the same way (or the other way near an edge) by the minimum.
   const direction = clamped >= position ? 1 : -1;
   const ahead = position + direction * MIN_TARGET_DISTANCE;
-  if (ahead >= FISH_MIN && ahead <= FISH_MAX) {
+  if (ahead >= floor && ahead <= FISH_MAX) {
     return ahead;
   }
   return position - direction * MIN_TARGET_DISTANCE;
 }
 
 function rawTarget(position: number, species: FishSpecies, random: Random): number {
-  const span = 0.28 + species.difficulty * 0.52;
+  const span = 0.22 + species.difficulty * 0.58;
   const roll = random();
   let target: number;
   switch (species.motion) {
@@ -308,11 +353,17 @@ function rawTarget(position: number, species: FishSpecies, random: Random): numb
   return Math.min(Math.max(target, FISH_MIN), FISH_MAX);
 }
 
-function stepTreasure(treasure: Treasure | null, reelTime: number, barPosition: number, dt: number): Treasure | null {
+function stepTreasure(
+  treasure: Treasure | null,
+  reelTime: number,
+  barPosition: number,
+  dt: number,
+  size = BAR_SIZE,
+): Treasure | null {
   if (!treasure || treasure.collected || reelTime < treasure.appearsAt) {
     return treasure;
   }
-  const covered = isInBar(barPosition, treasure.position);
+  const covered = isInBar(barPosition, treasure.position, size);
   const progress = Math.min(
     1,
     Math.max(0, treasure.progress + (covered ? TREASURE_GAIN_PER_SECOND : -TREASURE_LOSS_PER_SECOND) * dt),

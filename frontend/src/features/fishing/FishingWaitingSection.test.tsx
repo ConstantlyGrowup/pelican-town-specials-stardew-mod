@@ -171,7 +171,8 @@ describe("FishingWaitingSection", () => {
     castHookAndHold();
     fireEvent.pointerUp(stage(), { button: 0 });
 
-    advance(2);
+    // An easy fish drains slowly (T6A2 tiers), but letting go still loses it.
+    advance(7);
 
     expect(stage()).toHaveAttribute("data-phase", "ESCAPED");
     expect(screen.getByText(copy.fishingEscaped)).toBeInTheDocument();
@@ -347,7 +348,7 @@ describe("FishingWaitingSection", () => {
 
     view.update({ generationOutcome: "cancelled", random: bassAt });
     expect(stage()).toHaveAttribute("data-phase", "WAITING_BITE");
-    advance(4.5);
+    advance(7);
 
     expect(screen.queryByRole("region", { name: copy.fishingTitle })).not.toBeInTheDocument();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
