@@ -21,6 +21,9 @@ test.describe("Task21 visual candidate surfaces", () => {
       await page.goto(path, { waitUntil: "networkidle" });
       await expect(page.locator("h1")).toHaveCount(1);
       await expect(page.locator("body")).toHaveCSS("overflow-x", "visible");
+      // T6A: no native scrollbars anywhere; scrolling itself stays native.
+      await expect(page.locator("html")).toHaveCSS("scrollbar-width", "none");
+      await expect(page.locator("body")).toHaveCSS("scrollbar-width", "none");
       const width = await page.evaluate(() => ({
         scrollWidth: document.documentElement.scrollWidth,
         clientWidth: document.documentElement.clientWidth,

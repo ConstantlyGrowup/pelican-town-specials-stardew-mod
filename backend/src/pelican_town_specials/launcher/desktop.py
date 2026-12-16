@@ -7,8 +7,12 @@ lazily inside :class:`PyWebviewWindowRunner` so ``--no-browser`` and
 
 Tech Pack T5A: the window is frameless with Windows 11 rounded corners, its
 own taskbar icon and an in-app title bar driven through ``window.pywebview.api``.
-It opens at once on a warm parchment splash while the local service boots in
-the background, then switches to the app.
+It opens at once on a warm splash while the local service boots in the
+background, then switches to the app.
+
+Tech Pack T6A: the WebView fills the form edge to edge (no padded frame, so no
+light rim), Windows 11 draws a thin walnut border, and the page resizes the
+window through transparent edge strips that call :meth:`DesktopShellApi.start_resize`.
 """
 
 from __future__ import annotations
@@ -28,10 +32,21 @@ WINDOW_TITLE = "鹈鹕镇新菜单 · Pelican Town Specials"
 WINDOW_WIDTH = 1360
 WINDOW_HEIGHT = 860
 WINDOW_MIN_SIZE = (1024, 680)
-WINDOW_BACKGROUND_COLOR = "#F6EEDB"
+WINDOW_BACKGROUND_COLOR = "#F2E2C9"
 APP_USER_MODEL_ID: Final = "PelicanTownSpecials.Desktop"
 ICON_FILE_NAME: Final = "pelican-town-specials.ico"
 _REQUIRED_RENDERER: Final = "edgechromium"
+# Win32 HT* hit-test codes for the eight edges the page can resize from.
+RESIZE_EDGE_HIT_CODES: Final[dict[str, int]] = {
+    "left": 10,  # HTLEFT
+    "right": 11,  # HTRIGHT
+    "top": 12,  # HTTOP
+    "top-left": 13,  # HTTOPLEFT
+    "top-right": 14,  # HTTOPRIGHT
+    "bottom": 15,  # HTBOTTOM
+    "bottom-left": 16,  # HTBOTTOMLEFT
+    "bottom-right": 17,  # HTBOTTOMRIGHT
+}
 
 _logger = logging.getLogger(__name__)
 
@@ -123,6 +138,17 @@ class DesktopShellApi:
 
     def get_shell_info(self) -> dict[str, object]:
         return {"shell": "desktop", "frameless": True, "platform": sys.platform}
+
+    def start_resize(self, edge: str) -> bool:
+        """Hand a press on one of the page's edge strips to Windows' resize loop.
+
+        Returns False for an unknown edge, without a window, or while maximized.
+        """
+        code = RESIZE_EDGE_HIT_CODES.get(edge) if isinstance(edge, str) else None
+        window = self._window
+        if code is None or window is None or self._maximized:
+            return False
+        return begin_native_resize(window, code)
 
     def _on_maximized(self) -> None:
         self._maximized = True
@@ -279,7 +305,7 @@ def _icon_data_uri(icon_path: Path | None) -> str | None:
 
 
 def splash_html(icon_path: Path | None) -> str:
-    """The warm parchment loading page shown while the local service boots.
+    """The warm malt-cream loading page shown while the local service boots.
 
     It mirrors the web app's ``AppLoadingScreen`` so the hand-over is seamless.
     """
@@ -295,17 +321,21 @@ def splash_html(icon_path: Path | None) -> str:
 _SPLASH_TEMPLATE: Final = """<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><title>鹈鹕镇新菜单</title>
 <style>
-html,body{margin:0;height:100%;background:#F6EEDB;color:#3B2414;
-font-family:"Microsoft YaHei","PingFang SC",sans-serif;-webkit-user-select:none;user-select:none}
+html,body{margin:0;height:100%;background:#F2E2C9;color:#341A10;overflow:hidden;
+font-family:"PingFang SC","HarmonyOS Sans SC","Segoe UI Variable Text","Microsoft YaHei UI",sans-serif;
+-webkit-user-select:none;user-select:none}
 body{display:grid;place-items:center}
-.card{display:grid;justify-items:center;gap:14px;padding:36px 48px;background:#FFFDF7;
-border:1px solid #E6D3AE;border-radius:16px;box-shadow:0 12px 32px rgba(110,72,34,.12)}
+.card{position:relative;display:grid;justify-items:center;gap:14px;padding:36px 48px;
+background:#FBF1DF;border:1px solid rgba(103,45,27,.16);border-radius:16px;
+box-shadow:0 14px 36px rgba(53,24,16,.14)}
+.card::before{content:"";position:absolute;top:0;left:32px;right:32px;height:3px;
+background:#3D1C13;border-radius:0 0 3px 3px}
 .mark{width:64px;height:64px;image-rendering:pixelated;border-radius:12px}
-.mark--fallback{background:#AE7B4E}
-.name{font-size:20px;font-weight:700;letter-spacing:.04em}
-.sub{font-size:13px;color:#7A5A3C}
-.bar{width:220px;height:8px;overflow:hidden;background:#EFE2C4;border-radius:999px}
-.bar span{display:block;width:40%;height:100%;background:#56883B;border-radius:999px;
+.mark--fallback{background:#3D1C13}
+.name{font-size:20px;font-weight:600;letter-spacing:.04em}
+.sub{font-size:13px;color:#754E35}
+.bar{width:220px;height:8px;overflow:hidden;background:#E8D4B4;border-radius:999px}
+.bar span{display:block;width:40%;height:100%;background:#4D8538;border-radius:999px;
 animation:slide 1.2s ease-in-out infinite}
 @keyframes slide{0%{transform:translateX(-100%)}100%{transform:translateX(260%)}}
 .drag{position:fixed;inset:0 0 auto 0;height:40px}
@@ -321,6 +351,10 @@ animation:slide 1.2s ease-in-out infinite}
 
 _DWMWA_WINDOW_CORNER_PREFERENCE: Final = 33
 _DWMWCP_ROUND: Final = 2
+_DWMWA_BORDER_COLOR: Final = 34
+_WALNUT_BORDER_COLORREF: Final = 0x00101835  # #351810 as 0x00BBGGRR
+_FORM_BACK_RGB: Final = (0xF2, 0xE2, 0xC9)  # WINDOW_BACKGROUND_COLOR
+_WM_NCLBUTTONDOWN: Final = 0x00A1
 _GWL_STYLE: Final = -16
 _WS_MINIMIZEBOX: Final = 0x00020000
 _WS_MAXIMIZEBOX: Final = 0x00010000
@@ -332,14 +366,12 @@ _ICON_BIG: Final = 1
 _IMAGE_ICON: Final = 1
 _LR_LOADFROMFILE: Final = 0x0010
 _GWLP_WNDPROC: Final = -4
-_WM_SIZE: Final = 0x0005
 _WM_NCCALCSIZE: Final = 0x0083
 _WM_NCHITTEST: Final = 0x0084
-_SIZE_MAXIMIZED: Final = 2
 _SM_CXSIZEFRAME: Final = 32
 _SM_CYSIZEFRAME: Final = 33
 _SM_CXPADDEDBORDER: Final = 92
-_RESIZE_EDGE: Final = 5  # px at 96 DPI: the thin parchment strip that resizes the window
+_RESIZE_EDGE: Final = 5  # px at 96 DPI: the form's own hit-test strip (outside the WebView)
 _HT_EDGES: Final = {
     (True, False, False, False): 10,  # HTLEFT
     (False, True, False, False): 11,  # HTRIGHT
@@ -411,9 +443,21 @@ def apply_window_chrome(hwnd: int, icon_path: Path | None, native: Any = None) -
     except Exception:  # Windows 10 has no corner preference; square corners stay
         _logger.debug("Rounded corners unavailable", exc_info=True)
     try:
+        # Windows 11 outlines a rounded borderless window in light grey; walnut instead.
+        border = ctypes.c_uint(_WALNUT_BORDER_COLORREF)
+        ctypes.windll.dwmapi.DwmSetWindowAttribute(
+            handle,
+            _DWMWA_BORDER_COLOR,
+            ctypes.byref(border),
+            ctypes.sizeof(border),
+        )
+    except Exception:  # Windows 10 has no border colour attribute
+        _logger.debug("Window border colour unavailable", exc_info=True)
+    try:
         # The thick frame keeps native resize, Win11 snap layouts and the
         # minimize/maximize animations; the subclass below hides the white
         # system frame it would otherwise paint around a borderless window.
+        _fill_native_form(native)
         _SUBCLASSES.append(_FramelessFrame(hwnd, native))
         user32.GetWindowLongW.restype = ctypes.c_long
         style = user32.GetWindowLongW(handle, _GWL_STYLE)
@@ -443,9 +487,10 @@ class _FramelessFrame:
     * ``WM_NCCALCSIZE`` returns no non-client area, so ``WS_THICKFRAME`` adds
       native resizing and snapping without a visible system frame; maximized,
       the client is inset by the frame thickness so nothing is clipped.
-    * ``WM_NCHITTEST`` turns a thin edge strip into resize handles. The
-      WebView fills the form, so the form keeps a few pixels of parchment
-      padding there (dropped while maximized) for the cursor to reach.
+    * ``WM_NCHITTEST`` still maps the form's own edge strip to resize codes.
+      The WebView fills the form edge to edge (``Padding(0)``, no light rim),
+      so in practice the page's transparent edge strips start resizing through
+      :meth:`DesktopShellApi.start_resize`.
     """
 
     def __init__(self, hwnd: int, native: Any) -> None:
@@ -471,7 +516,6 @@ class _FramelessFrame:
         self._previous = self._user32.SetWindowLongPtrW(
             hwnd, _GWLP_WNDPROC, ctypes.cast(self._callback, ctypes.c_void_p)
         )
-        self._set_padding(maximized=bool(self._user32.IsZoomed(hwnd)))
 
     def _scaled(self, value: int) -> int:
         try:
@@ -479,26 +523,6 @@ class _FramelessFrame:
         except Exception:  # noqa: BLE001 - pre-Win10 systems: assume 96 DPI
             dpi = 96
         return max(1, round(value * dpi / 96))
-
-    def _set_padding(self, *, maximized: bool) -> None:
-        native = self._native
-        if native is None:
-            return
-        size = 0 if maximized else self._edge
-        try:
-            # pythonnet's .NET namespaces (only present inside the WinForms shell).
-            from System import Action  # type: ignore[import-not-found]
-            from System.Windows.Forms import Padding  # type: ignore[import-not-found]
-
-            def apply() -> None:
-                native.Padding = Padding(size)
-
-            if native.InvokeRequired:
-                native.BeginInvoke(Action(apply))
-            else:
-                apply()
-        except Exception:
-            _logger.debug("Window edge padding could not be set", exc_info=True)
 
     def _window_proc(self, hwnd: int, msg: int, wparam: int, lparam: int) -> int:
         try:
@@ -510,8 +534,6 @@ class _FramelessFrame:
                 hit = self._hit_test(hwnd, lparam)
                 if hit is not None:
                     return hit
-            if msg == _WM_SIZE:
-                self._set_padding(maximized=wparam == _SIZE_MAXIMIZED)
         except Exception:
             _logger.debug("Frameless window message failed", exc_info=True)
         return int(self._user32.CallWindowProcW(self._previous, hwnd, msg, wparam, lparam))
@@ -543,6 +565,83 @@ class _FramelessFrame:
             y >= rect.bottom - edge,
         )
         return _HT_EDGES.get(key)
+
+
+def _dotnet_form_types() -> tuple[Any, Any, Any]:
+    """pythonnet's .NET ``Action``, ``Padding`` and ``Color`` (only inside the WinForms shell)."""
+    from System import Action  # type: ignore[import-not-found]
+    from System.Drawing import Color  # type: ignore[import-not-found]
+    from System.Windows.Forms import Padding  # type: ignore[import-not-found]
+
+    return Action, Padding, Color
+
+
+def _fill_native_form(native: Any) -> None:
+    """Let the WebView fill the form edge to edge on a canvas-coloured form.
+
+    Any form padding would show as a light rim around the page, so it is
+    forced to zero; the back colour only shows for a frame while resizing.
+    """
+    if native is None:
+        return
+    try:
+        action, padding, color = _dotnet_form_types()
+
+        def apply() -> None:
+            native.Padding = padding(0)
+            native.BackColor = color.FromArgb(*_FORM_BACK_RGB)
+
+        if native.InvokeRequired:
+            native.BeginInvoke(action(apply))
+        else:
+            apply()
+    except Exception:
+        _logger.debug("Window form could not be filled edge to edge", exc_info=True)
+
+
+def begin_native_resize(window: Any, hit_code: int) -> bool:
+    """Start Windows' own resize loop from ``hit_code`` (an HT* edge code).
+
+    Runs on the WinForms UI thread so the JS bridge thread never blocks: it
+    releases the WebView's mouse capture and sends ``WM_NCLBUTTONDOWN`` as if
+    the press had landed on the native frame.
+    """
+    if sys.platform != "win32":
+        return False
+    native = getattr(window, "native", None)
+    handle = getattr(native, "Handle", None)
+    if native is None or handle is None:
+        return False
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        hwnd = int(handle.ToInt64())
+        user32 = ctypes.windll.user32
+        if user32.IsZoomed(hwnd):
+            return False
+
+        def send() -> None:
+            point = wintypes.POINT()
+            user32.GetCursorPos(ctypes.byref(point))
+            position = (point.x & 0xFFFF) | ((point.y & 0xFFFF) << 16)
+            user32.ReleaseCapture()
+            user32.SendMessageW(
+                wintypes.HWND(hwnd),
+                _WM_NCLBUTTONDOWN,
+                wintypes.WPARAM(hit_code),
+                wintypes.LPARAM(position),
+            )
+
+        if native.InvokeRequired:
+            action, _padding, _color = _dotnet_form_types()
+            native.BeginInvoke(action(send))
+        else:
+            send()
+    except Exception:
+        _logger.warning("Native window resize could not start", exc_info=True)
+        return False
+    return True
 
 
 # Subclassed windows must keep their callbacks alive for the window's lifetime.

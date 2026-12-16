@@ -1,17 +1,14 @@
-import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
 import { Link, NavLink } from "react-router-dom";
-import { apiClient } from "../../api/client";
 import appIconUrl from "../../assets/brand/app-icon.png";
 import { useCopy, useLocale, useSetLocale } from "../../i18n/locale";
-import { useDesktopShell, type DesktopShellApi } from "../desktop/desktopShell";
+import { useDesktopShell, useWindowMaximized, type DesktopShellApi } from "../desktop/desktopShell";
 
 /**
- * The in-app title bar (Tech Pack T5A): brand, the five pill tabs, the two
- * provider channel dots, the language switch and — only inside the frameless
- * desktop window — minimize / maximize / close. Blank spacers carry the
- * `pywebview-drag-region` class so the window drags (and double-click
- * maximizes) from empty space while every button stays clickable.
+ * The slim in-app title bar (Tech Packs T5A, T6A): brand, the five tabs, the
+ * language switch and — only inside the frameless desktop window — minimize /
+ * maximize / close. Provider status lives on the settings page. Blank spacers
+ * carry the `pywebview-drag-region` class so the window drags (and
+ * double-click maximizes) from empty space while every button stays clickable.
  */
 export function DesktopTitlebar() {
   const copy = useCopy();
@@ -47,39 +44,10 @@ export function DesktopTitlebar() {
         onDoubleClick={() => void onToggleMaximize()}
       />
       <div className="titlebar-tools">
-        <ProviderDots />
         <LanguageSwitch />
         {shell && <WindowControls shell={shell} />}
       </div>
     </header>
-  );
-}
-
-function ProviderDots() {
-  const copy = useCopy();
-  const settings = useQuery({
-    queryKey: ["provider-settings-status"],
-    queryFn: async () => {
-      const { data, error } = await apiClient.GET("/api/v1/settings/provider");
-      if (error || !data) throw new Error("provider settings unavailable");
-      return data;
-    },
-    staleTime: 30_000,
-    retry: false,
-  });
-  const chat = settings.data?.chatApiKeyConfigured === true;
-  const image = settings.data?.imageApiKeyConfigured === true;
-  const state = (ready: boolean) => (ready ? copy.providerConfigured : copy.providerNotConfigured);
-  const chatLabel = copy.providerChatDot.replace("{state}", state(chat));
-  const imageLabel = copy.providerImageDot.replace("{state}", state(image));
-  return (
-    <Link className="provider-dots" to="/settings" aria-label={copy.providerDotsLabel.replace("{chat}", chatLabel).replace("{image}", imageLabel)}>
-      <span className={`provider-dot${chat ? " is-ready" : ""}`} aria-hidden="true" />
-      <span className={`provider-dot${image ? " is-ready" : ""}`} aria-hidden="true" />
-      <span className="provider-dots__text" aria-hidden="true">
-        {copy.providerDotsShort}
-      </span>
-    </Link>
   );
 }
 
@@ -102,7 +70,7 @@ function LanguageSwitch() {
 
 function WindowControls({ shell }: { shell: DesktopShellApi }) {
   const copy = useCopy();
-  const [maximized, setMaximized] = useState(false);
+  const [maximized, setMaximized] = useWindowMaximized(shell);
 
   async function onToggle() {
     setMaximized(await shell.toggle_maximize());

@@ -1,5 +1,6 @@
 import { Outlet } from "react-router-dom";
 import { useCopy } from "../../i18n/locale";
+import { WindowResizeEdges } from "../desktop/WindowResizeEdges";
 import { DesktopTitlebar } from "./DesktopTitlebar";
 
 export function AppShell() {
@@ -14,6 +15,7 @@ export function AppShell() {
       <div id="main-content" className="app-main" tabIndex={-1}>
         <Outlet />
       </div>
+      <WindowResizeEdges />
     </div>
   );
 }

@@ -1,7 +1,6 @@
 import "@testing-library/jest-dom/vitest";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
 import { MemoryRouter } from "react-router-dom";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
@@ -11,11 +10,8 @@ import { AppProviders } from "../providers";
 import { DesktopTitlebar } from "./DesktopTitlebar";
 
 const copy = catalogs["zh-CN"];
-const server = setupServer(
-  http.get("/api/v1/settings/provider", () =>
-    HttpResponse.json({ chatApiKeyConfigured: true, imageApiKeyConfigured: false }),
-  ),
-);
+// No handlers: the title bar must not poll anything (unhandled requests fail the test).
+const server = setupServer();
 
 beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
 afterEach(() => {
@@ -45,11 +41,12 @@ function fakeShell() {
     close: vi.fn(async () => undefined),
     is_maximized: vi.fn(async () => false),
     get_shell_info: vi.fn(async () => ({ shell: "desktop", frameless: true, platform: "win32" })),
+    start_resize: vi.fn(async () => true),
   };
 }
 
-describe("DesktopTitlebar (Tech Pack T5A)", () => {
-  it("holds the brand, five pill tabs, the channel dots and the language switch", async () => {
+describe("DesktopTitlebar (Tech Packs T5A, T6A)", () => {
+  it("holds the brand, five tabs and the language switch, without the channel status", async () => {
     const { container } = renderTitlebar();
 
     const nav = screen.getByRole("navigation", { name: copy.primaryNavigation });
@@ -57,10 +54,9 @@ describe("DesktopTitlebar (Tech Pack T5A)", () => {
     expect(tabs).toEqual(["首页", "开始创作", "收集品", "菜单工坊", "设置"]);
     expect(screen.getByRole("link", { name: "开始创作" })).toHaveAttribute("aria-current", "page");
     expect(screen.getByRole("link", { name: copy.productName })).toBeVisible();
-    expect(
-      await screen.findByRole("link", { name: "对话通道已就绪；生图通道未配置" }),
-    ).toHaveAttribute("href", "/settings");
-    expect(container.querySelectorAll(".provider-dot.is-ready")).toHaveLength(1);
+    expect(container.querySelector(".provider-dots, .provider-dot")).toBeNull();
+    expect(screen.queryByText("通道")).toBeNull();
+    expect(screen.getAllByRole("link")).toHaveLength(6);
 
     // Only blank spacers drag the window; every control stays clickable.
     const dragRegions = container.querySelectorAll(".pywebview-drag-region");
@@ -86,6 +82,8 @@ describe("DesktopTitlebar (Tech Pack T5A)", () => {
 
     const controls = await screen.findByRole("group", { name: copy.windowControlsLabel });
     expect(controls).toBeVisible();
+    expect(controls.querySelectorAll("button")).toHaveLength(3);
+    expect(container.querySelector(".provider-dots")).toBeNull();
     expect(document.documentElement).toHaveClass("is-desktop-shell");
 
     fireEvent.click(screen.getByRole("button", { name: copy.windowMinimize }));

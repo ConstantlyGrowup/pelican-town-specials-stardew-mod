@@ -166,7 +166,7 @@ def test_runner_opens_edge_window_with_product_spec(
     assert window.kwargs["width"] == 1360
     assert window.kwargs["height"] == 860
     assert window.kwargs["min_size"] == (1024, 680)
-    assert window.kwargs["background_color"] == "#F6EEDB"
+    assert window.kwargs["background_color"] == "#F2E2C9"
     # T5A: frameless, resizable, the in-app title bar drags (no easy-drag).
     assert window.kwargs["frameless"] is True
     assert window.kwargs["easy_drag"] is False
@@ -344,3 +344,146 @@ def test_frameless_frame_turns_the_edge_strip_into_resize_handles() -> None:
     # x = -50 (a monitor left of the primary) decodes as negative, i.e. left of
     # the window, never as 65486 (which would read as the right edge).
     assert frame._hit_test(1, ((400 & 0xFFFF) << 16) | (-50 & 0xFFFF)) == 10
+
+
+# --- Tech Pack T6A: tavern palette, zero white rim, native edge resizing ---
+
+
+def test_window_background_and_splash_use_the_tavern_palette() -> None:
+    assert desktop.WINDOW_BACKGROUND_COLOR == "#F2E2C9"
+    assert DesktopWindowSpec(url=None, storage_path=Path(".")).background_color == "#F2E2C9"
+    page = splash_html(None)
+    for colour in ("#F2E2C9", "#341A10", "#754E35", "#FBF1DF", "#E8D4B4", "#4D8538", "#3D1C13"):
+        assert colour in page, colour
+    assert "rgba(103,45,27,.16)" in page
+    assert "0 14px 36px rgba(53,24,16,.14)" in page
+    # The T5A pale parchment is gone.
+    for stale in ("#F6EEDB", "#FFFDF7", "#AE7B4E", "#56883B"):
+        assert stale not in page, stale
+
+
+def test_start_resize_maps_the_eight_edges_to_win32_hit_codes(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    sent: list[tuple[Any, int]] = []
+
+    def fake_begin(window: Any, code: int) -> bool:
+        sent.append((window, code))
+        return True
+
+    monkeypatch.setattr(desktop, "begin_native_resize", fake_begin)
+    window = _FakeWindow("t", None, {})
+    api = DesktopShellApi()
+    api.attach(window)
+
+    expected = {
+        "left": 10,
+        "right": 11,
+        "top": 12,
+        "top-left": 13,
+        "top-right": 14,
+        "bottom": 15,
+        "bottom-left": 16,
+        "bottom-right": 17,
+    }
+    assert desktop.RESIZE_EDGE_HIT_CODES == expected
+    for edge, code in expected.items():
+        assert api.start_resize(edge) is True
+        assert sent[-1] == (window, code)
+    assert len(sent) == 8
+
+
+def test_start_resize_refuses_bad_edges_no_window_and_maximized(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    sent: list[int] = []
+    monkeypatch.setattr(desktop, "begin_native_resize", lambda _w, code: sent.append(code) or True)
+
+    assert DesktopShellApi().start_resize("left") is False  # no window yet
+
+    window = _FakeWindow("t", None, {})
+    api = DesktopShellApi()
+    api.attach(window)
+    for bad in ("", "middle", "LEFT", "caption", None, 10):
+        assert api.start_resize(bad) is False  # type: ignore[arg-type]
+    for handler in window.events.maximized.handlers:
+        handler()
+    assert api.start_resize("right") is False
+    for handler in window.events.restored.handlers:
+        handler()
+    assert api.start_resize("right") is True
+    assert sent == [11]
+
+
+def test_begin_native_resize_needs_a_native_window() -> None:
+    class _NoNative:
+        native = None
+
+    assert desktop.begin_native_resize(_NoNative(), 10) is False
+
+
+class _FakeForm:
+    def __init__(self, *, invoke_required: bool) -> None:
+        self.InvokeRequired = invoke_required
+        self.Padding: Any = "untouched"
+        self.BackColor: Any = "untouched"
+        self.invoked: list[Callable[[], None]] = []
+
+    def BeginInvoke(self, action: Callable[[], None]) -> None:
+        self.invoked.append(action)
+
+
+def _fake_dotnet(monkeypatch: pytest.MonkeyPatch) -> None:
+    class _Color:
+        @staticmethod
+        def FromArgb(*rgb: int) -> tuple[str, tuple[int, ...]]:
+            return ("color", rgb)
+
+    monkeypatch.setattr(
+        desktop,
+        "_dotnet_form_types",
+        lambda: (lambda fn: fn, lambda size: ("padding", size), _Color),
+    )
+
+
+@pytest.mark.parametrize("invoke_required", [False, True])
+def test_the_form_is_filled_edge_to_edge_without_padding(
+    monkeypatch: pytest.MonkeyPatch, invoke_required: bool
+) -> None:
+    _fake_dotnet(monkeypatch)
+    form = _FakeForm(invoke_required=invoke_required)
+
+    desktop._fill_native_form(form)
+    for action in form.invoked:  # the UI thread runs the marshalled call
+        action()
+
+    assert form.Padding == ("padding", 0)
+    assert form.BackColor == ("color", (0xF2, 0xE2, 0xC9))
+    desktop._fill_native_form(None)  # no form: nothing to do
+
+
+def test_frameless_frame_never_pads_the_form_on_resize(monkeypatch: pytest.MonkeyPatch) -> None:
+    _fake_dotnet(monkeypatch)
+
+    class _FakeUser32:
+        def __init__(self) -> None:
+            self.zoomed = False
+
+        def IsZoomed(self, _hwnd: int) -> bool:
+            return self.zoomed
+
+        def CallWindowProcW(self, *_args: Any) -> int:
+            return 0
+
+    assert not hasattr(desktop._FramelessFrame, "_set_padding")
+    form = _FakeForm(invoke_required=False)
+    frame = object.__new__(desktop._FramelessFrame)
+    frame._native = form  # type: ignore[attr-defined]
+    frame._user32 = _FakeUser32()  # type: ignore[attr-defined]
+    frame._previous = 0  # type: ignore[attr-defined]
+
+    wm_size, size_restored, size_maximized = 0x0005, 0, 2
+    for state in (size_restored, size_maximized, size_restored):
+        frame._window_proc(1, wm_size, state, 0)
+    assert form.Padding == "untouched"
+    assert form.invoked == []

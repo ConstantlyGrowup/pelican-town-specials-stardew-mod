@@ -574,7 +574,7 @@ def test_default_launch_opens_desktop_window_and_exits_when_window_closes(
     assert spec.title == "鹈鹕镇新菜单 · Pelican Town Specials"
     assert (spec.width, spec.height) == (1360, 860)
     assert spec.min_size == (1024, 680)
-    assert spec.background_color == "#F6EEDB"
+    assert spec.background_color == "#F2E2C9"
     assert spec.storage_path == workspace.resolve() / "app-state" / "webview"
     # While the window is open the server keeps serving and the lock is held.
     assert state_while_open["stopped"] is False

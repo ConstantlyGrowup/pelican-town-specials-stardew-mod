@@ -1,12 +1,35 @@
 import { useEffect, useState } from "react";
 
-/** The window controls the desktop launcher exposes as `window.pywebview.api` (Tech Pack T5A). */
+/** The eight window edges the desktop shell can resize from (Tech Pack T6A). */
+export type ResizeEdge =
+  | "left"
+  | "right"
+  | "top"
+  | "bottom"
+  | "top-left"
+  | "top-right"
+  | "bottom-left"
+  | "bottom-right";
+
+export const RESIZE_EDGES: readonly ResizeEdge[] = [
+  "top",
+  "bottom",
+  "left",
+  "right",
+  "top-left",
+  "top-right",
+  "bottom-left",
+  "bottom-right",
+];
+
+/** The window controls the desktop launcher exposes as `window.pywebview.api` (Tech Packs T5A, T6A). */
 export type DesktopShellApi = {
   minimize: () => Promise<void>;
   toggle_maximize: () => Promise<boolean>;
   close: () => Promise<void>;
   is_maximized: () => Promise<boolean>;
   get_shell_info: () => Promise<{ shell: string; frameless: boolean; platform: string }>;
+  start_resize?: (edge: ResizeEdge) => Promise<boolean>;
 };
 
 type PywebviewWindow = Window & { pywebview?: { api?: Partial<DesktopShellApi> } };
@@ -38,4 +61,28 @@ export function useDesktopShell(): DesktopShellApi | null {
     document.documentElement.classList.toggle("is-desktop-shell", api !== null);
   }, [api]);
   return api;
+}
+
+/** Whether the desktop window is maximized; re-read whenever the page is resized. */
+export function useWindowMaximized(shell: DesktopShellApi | null): [boolean, (value: boolean) => void] {
+  const [maximized, setMaximized] = useState(false);
+  useEffect(() => {
+    if (!shell || typeof shell.is_maximized !== "function") return;
+    let active = true;
+    const refresh = () => {
+      shell.is_maximized().then(
+        (value) => {
+          if (active) setMaximized(value === true);
+        },
+        () => undefined,
+      );
+    };
+    refresh();
+    window.addEventListener("resize", refresh);
+    return () => {
+      active = false;
+      window.removeEventListener("resize", refresh);
+    };
+  }, [shell]);
+  return [maximized, setMaximized];
 }
