@@ -6,16 +6,21 @@
 
 | 字段 | 值 |
 |---|---|
-| overall_state | task68_committed_local |
-| project_phase | 原料映射默认 RAG 链路已随 v1.5.7 正式发布；GitHub Actions 与正式 Release 资产均完成核验 |
+| overall_state | v2_skeleton_integrated |
+| project_phase | v2.0 桌面端骨架（T1–T6B）已整合至 `feat/mvp-implementation`；正式发布版本仍为 v1.5.7 |
 | product_implementation_started | true |
 | active_session_id | 无 |
 | active_session_state | 无 |
 | active_session_type | 无 |
-| current_task | 无；最近完成 Task 68 产品页面响应式布局 |
-| blocker | 无；默认 RAG 切换已经用户授权（2026-09-24） |
-| next_action | Task68 已经独立复审 PASS 并本地 focused commit；等待用户审阅与是否授权推送。正式 Release 仍为 v1.5.7；JEV 真实付费试跑仍由用户主动点击启动。 |
+| current_task | 无；最近完成 T1–T6B 版本整合 |
+| blocker | 无 |
+| next_action | 进入 T7 阶段（按 v2 总控方案与任务包）；main 合并、tag 与 Release 均未授权。 |
 | collaboration_model | 2026-12-03 起启用「纯顶层规划会话（只给规划与任务包，不改代码、不亲自验收）+ 外部开发自跑测试 / 美术自查复看 + 用户亲自打开应用验收」范式（不再单独设 QA Agent，详见 `AGENTS.md`）；旧 Session 记录仅作历史 |
+
+### 2026-12-16 v2.0 桌面端骨架版本整合
+
+- `feat/mvp-implementation` 由 `499d8f2` 快进至 `5a14d17`，纳入 T1–T6B 共 21 个提交：双通道 Provider（T1）、桌面窗口（T2）、料理蓝图 2.0 与钓鱼等待区（T3–T3C）、菜单工坊与核心交互（T4–T4D）、无边框羊皮纸 GUI 与开箱示范/试用（T5A/T5B）、酒馆视觉、钓鱼休息区与导航引导（T6A/T6A2/T6B）。
+- 按用户授权推送 `feat/mvp-implementation`；`main` 未改动，未创建或推送 tag / Release。下一步为 T7 阶段。
 
 ### 2026-12-03 v1 规划文档统一归档
 
