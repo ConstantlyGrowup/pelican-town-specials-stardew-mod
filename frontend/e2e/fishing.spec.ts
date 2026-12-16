@@ -255,11 +255,15 @@ test.describe("Ask Gus fishing corner", () => {
     );
 
     await page.goto("/cookbook?tab=fishing");
-    await expect(page.getByRole("tab", { name: "鱼获图鉴与徽章" })).toHaveAttribute("aria-selected", "true");
-    await expect(page.getByRole("listitem", { name: "太阳鱼" })).toContainText("累计钓获 3 条");
+    await expect(page.getByRole("tab", { name: "鱼获图鉴 (2/8)" })).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByRole("listitem", { name: "太阳鱼" })).toContainText("×3 · 30G");
     await expect(page.getByRole("listitem", { name: "未钓获的鱼" })).toHaveCount(6);
 
-    await page.getByRole("button", { name: /走进威利的商店/ }).click();
+    const unknown = page.getByRole("listitem", { name: "未钓获的鱼" }).first();
+    await expect(unknown).toHaveText("???");
+    await unknown.locator("img").hover();
+    await expect(page.getByRole("tooltip")).toContainText("钓鱼小憩");
+    await page.getByRole("button", { name: "威利的商店 · 520G" }).click();
     const willy = page.getByRole("dialog", { name: "威利的商店" });
     await expect(willy.getByTestId("willy-balance")).toHaveText("520G");
     const portrait = willy.getByRole("img", { name: "渔具铺老板威利" });
@@ -270,7 +274,7 @@ test.describe("Ask Gus fishing corner", () => {
     await expect(willy.getByRole("button", { name: "用 600G 兑换「铱星紫晶星辉」" })).toBeDisabled();
     await expect(willy.getByText("还差 430G")).toBeVisible();
     await page.keyboard.press("Escape");
-    await expect(page.getByText("我的料理徽章").locator("..")).toContainText("珠光糖珠点缀");
+    await expect(page.getByRole("region", { name: "我的料理徽章" })).toContainText("珠光糖珠点缀");
   });
 });
 

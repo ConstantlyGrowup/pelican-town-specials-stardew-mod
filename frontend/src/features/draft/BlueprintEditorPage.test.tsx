@@ -444,7 +444,8 @@ describe("blueprint editor", () => {
     fireEvent.click(screen.getByRole("button", { name: copy.pickIngredient }));
     fireEvent.click(await screen.findByRole("button", { name: /西红柿/ }));
 
-    expect(await screen.findByText(/西红柿（256）/)).toBeVisible();
+    expect(await screen.findByText("西红柿")).toBeVisible();
+    expect(screen.getByRole("img", { name: "西红柿" })).toHaveClass("game-object-icon");
   });
 
   it("picks a category and tags from their picker modals", async () => {
@@ -471,7 +472,7 @@ describe("blueprint editor", () => {
     await screen.findByDisplayValue("南瓜汤");
     fireEvent.click(screen.getByRole("button", { name: copy.pickCategory }));
     fireEvent.click(await screen.findByRole("button", { name: "主菜" }));
-    expect(screen.getByText("主菜")).toBeVisible();
+    expect(screen.getAllByText("主菜")).toHaveLength(2);
 
     fireEvent.click(screen.getByRole("button", { name: copy.pickTags }));
     fireEvent.click(await screen.findByRole("button", { name: "家常" }));
@@ -505,7 +506,7 @@ describe("blueprint editor", () => {
     fireEvent.click(screen.getByRole("button", { name: copy.pickCategory }));
     fireEvent.click(await screen.findByRole("button", { name: "主菜" }));
 
-    expect(screen.getByText("主菜")).toBeVisible();
+    expect(screen.getAllByText("主菜")).toHaveLength(2);
     expect(
       screen.getByRole("button", { name: "移除分类：主菜" }),
     ).toBeVisible();
@@ -533,7 +534,7 @@ describe("blueprint editor", () => {
         name: english.removeTagAriaLabel.replace("{tag}", "fall"),
       }),
     ).toBeVisible();
-    expect(screen.getByText("Soup")).toBeVisible();
+    expect(screen.getAllByText("Soup")).toHaveLength(2);
   });
 
   it("lists English category/tag options and stores the canonical values", async () => {
@@ -578,7 +579,7 @@ describe("blueprint editor", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Choose category" }));
     fireEvent.click(await screen.findByRole("button", { name: "Soup" }));
-    expect(screen.getByText("Soup")).toBeVisible();
+    expect(screen.getAllByText("Soup")).toHaveLength(2);
 
     fireEvent.click(screen.getByRole("button", { name: "Choose tags" }));
     fireEvent.click(
@@ -1159,11 +1160,11 @@ describe("blueprint editor", () => {
     renderPage();
 
     expect(await screen.findByRole("heading", { level: 1, name: "鹈鹕镇料理制图台" })).toBeVisible();
-    expect(screen.getByText(copy.eyebrowBlueprintStudio)).toBeVisible();
+    expect(document.querySelector(".eyebrow")).toBeNull();
     expect(document.body.textContent ?? "").not.toMatch(/joja/i);
     // A draft with saved fields opens on step 2; step 1 holds the canvas.
     fireEvent.click(screen.getByRole("button", { name: copy.blueprintStep1 }));
-    expect(screen.getByRole("img", { name: copy.pixelCanvasLabel })).toBeVisible();
+    expect(screen.getByRole("group", { name: copy.pixelCanvasLabel })).toBeVisible();
   });
 
   it("saves, then applies the pixel icon as a 0-token local preview", async () => {
@@ -1199,7 +1200,9 @@ describe("blueprint editor", () => {
     await screen.findByDisplayValue("南瓜汤");
     const apply = screen.getByRole("button", { name: copy.applyLocalVisuals });
     expect(apply).toBeDisabled();
-    expect(screen.getAllByText(copy.localVisualsNeedIcon).length).toBeGreaterThan(0);
+    fireEvent.pointerEnter(apply);
+    expect(screen.getByRole("tooltip")).toHaveTextContent(copy.localVisualsNeedIcon);
+    fireEvent.pointerLeave(apply);
 
     paintCell(4, 4);
     expect(apply).toBeEnabled();
@@ -1399,25 +1402,19 @@ describe("blueprint editor", () => {
       fireEvent.click(screen.getByRole("button", { name: copy.blueprintNextStep }));
     }
 
-    const note = await screen.findByRole("note", { name: copy.pixelOnlyModeTitle });
-    expect(note).toHaveTextContent(copy.pixelOnlyModeHint);
+    expect(await screen.findByRole("region", { name: copy.dishStats })).toBeVisible();
+    expect(screen.queryByRole("note")).toBeNull();
     expect(screen.queryByRole("button", { name: copy.generatePreview })).toBeNull();
     expect(screen.queryByRole("button", { name: copy.generateBlueprintAttributePreview })).toBeNull();
-    expect(screen.queryByText(copy.saveThenUpdateHint)).toBeNull();
+    expect(screen.queryByText(/修改字段后，保存像素图标/)).toBeNull();
     expect(screen.getByRole("button", { name: copy.applyLocalVisuals })).toBeInTheDocument();
     if (visuals) {
-      // The icon is the dish's only picture, so it is shown straight away.
-      expect(await screen.findByRole("img", { name: "南瓜汤像素图标" })).toHaveAttribute(
-        "src",
-        "/api/v1/assets/icon-1",
-      );
       expect(screen.getByRole("img", { name: copy.blueprintIconPreviewTitle })).toHaveAttribute(
         "src",
         "/api/v1/assets/icon-1",
       );
     } else {
-      // Nothing saved yet: no empty picture frame, just the live icon hint.
-      expect(screen.getByText(copy.blueprintIconPreviewEmpty)).toBeVisible();
+      expect(screen.queryByRole("img", { name: copy.blueprintIconPreviewTitle })).toBeNull();
       expect(screen.queryByRole("region", { name: /南瓜汤/ })).toBeNull();
     }
   });
@@ -1466,7 +1463,7 @@ describe("blueprint editor", () => {
       /^data:image\/png;base64,/,
     );
     expect(screen.getByLabelText(copy.displayNameLabel)).toHaveValue("我的新料理");
-    expect(screen.getByText("家常")).toBeVisible();
+    expect(screen.getAllByText("家常")).toHaveLength(2);
     expect(screen.getByLabelText(copy.descriptionLabel)).not.toHaveValue("");
     expect(screen.getByText(/大麦粉/)).toBeVisible();
     expect(screen.getByText(/牛奶/)).toBeVisible();

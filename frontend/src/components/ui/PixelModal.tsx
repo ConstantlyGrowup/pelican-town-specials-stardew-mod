@@ -1,3 +1,4 @@
+import { GamePixelTooltip } from "./GamePixelTooltip";
 import { useEffect, useId, useRef, type ReactNode } from "react";
 import { useCopy } from "../../i18n/locale";
 
@@ -80,17 +81,18 @@ export function PixelModal({
       >
         <div className="pixel-modal__header">
           <div>
-            <p className="eyebrow">{copy.eyebrowNotice}</p>
             <h2 id={titleId}>{title}</h2>
           </div>
-          <button
-            className="btn btn-ghost"
-            type="button"
-            onClick={onClose}
-            aria-label={copy.pickClose}
-          >
-            ×
-          </button>
+          <GamePixelTooltip title={copy.pickClose}>
+            <button
+              className="btn btn-ghost"
+              type="button"
+              onClick={onClose}
+              aria-label={copy.pickClose}
+            >
+              ×
+            </button>
+          </GamePixelTooltip>
         </div>
         {description && (
           <p id={descriptionId} className="pixel-modal__description">

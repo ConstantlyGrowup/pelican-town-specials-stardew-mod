@@ -1,5 +1,5 @@
 import "@testing-library/jest-dom/vitest";
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
 import { MemoryRouter } from "react-router-dom";
@@ -28,6 +28,9 @@ const server = setupServer(
       imageApiKeySource: "NONE",
     }),
   ),
+  http.get("/api/v1/fishing/shop", () => HttpResponse.json({
+    goldBalance: 0, caughtSpeciesIds: [], speciesCatchCounts: {}, items: [],
+  })),
   http.get("/api/v1/cookbook", () =>
     HttpResponse.json({ items: [], nextCursor: null, total: 0 }),
   ),
@@ -115,8 +118,8 @@ describe("router", () => {
       "href",
       "/",
     );
-    expect(screen.getByRole("heading", { name: copy.createFirstDraft })).toBeVisible();
-    expect(screen.getByText(copy.tagline)).toBeVisible();
+    expect(screen.getByRole("heading", { level: 1, name: copy.productName })).toBeVisible();
+    expect(screen.getByRole("link", { name: /拍照自动鉴定/ })).toHaveAttribute("href", "/create?mode=gus");
     expect(await screen.findByRole("heading", { name: "南瓜汤" })).toBeVisible();
     expect(screen.getByRole("link", { name: "南瓜汤" })).toHaveAttribute(
       "href",
@@ -141,14 +144,9 @@ describe("router", () => {
       ),
     );
     renderAt("/");
-    expect(screen.getByRole("heading", { name: copy.createFirstDraft })).toBeVisible();
-    expect(await screen.findByText(copy.draftsEmpty)).toBeVisible();
-    const emptyState = screen.getByText(copy.draftsEmpty).closest(".empty-state");
-    expect(emptyState).not.toBeNull();
-    expect(within(emptyState as HTMLElement).getByRole("link", { name: copy.createFirstDraft })).toHaveAttribute(
-      "href",
-      "/create",
-    );
+    expect(screen.getByRole("heading", { level: 1, name: copy.productName })).toBeVisible();
+    await waitFor(() => expect(screen.queryByRole("heading", { name: copy.myDrafts })).toBeNull());
+    expect(screen.getByRole("link", { name: /0 Token 手绘/ })).toHaveAttribute("href", "/create?mode=blueprint");
   });
 
   it("resolves /settings", () => {

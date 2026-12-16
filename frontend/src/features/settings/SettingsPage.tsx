@@ -43,6 +43,7 @@ export function SettingsPage() {
   ];
   const [saveMessage, setSaveMessage] = useState<SettingsMessageKey | null>(null);
   const [loadError, setLoadError] = useState<SettingsMessageKey | null>(null);
+  const connectionDetails = useRef<HTMLDetailsElement>(null);
   const chatKeyInput = useRef<HTMLInputElement>(null);
   const imageKeyInput = useRef<HTMLInputElement>(null);
   const keyInputs = { chat: chatKeyInput, image: imageKeyInput };
@@ -183,6 +184,9 @@ export function SettingsPage() {
       for (const issue of parsed.error.issues) {
         const field = issue.path[0] as keyof ProviderSettingsValues | undefined;
         if (field) {
+          if (connectionDetails.current && ["chatTimeoutSeconds", "imageTimeoutSeconds", "maxAutomaticRetries"].includes(field)) {
+            connectionDetails.current.open = true;
+          }
           setError(field, { type: "manual", message: issue.message });
         }
       }
@@ -282,8 +286,8 @@ export function SettingsPage() {
         ["chatBaseUrl", copy.chatBaseUrlLabel, "url"],
         ["visionModel", copy.visionModelLabel, "text"],
         ["textModel", copy.textModelLabel, "text"],
-        ["chatTimeoutSeconds", copy.chatTimeoutLabel, "number"],
       ],
+      modelsReady: Boolean(providerSettings?.textModel.trim() && providerSettings.visionModel.trim()),
       keyConfigured: chatKeyConfigured,
       keyLabel: copy.chatApiKeyLabel,
       saveLabel: copy.saveChatApiKey,
@@ -295,8 +299,8 @@ export function SettingsPage() {
       fields: [
         ["imageBaseUrl", copy.imageBaseUrlLabel, "url"],
         ["imageModel", copy.imageModelLabel, "text"],
-        ["imageTimeoutSeconds", copy.imageTimeoutLabel, "number"],
       ],
+      modelsReady: Boolean(providerSettings?.imageModel.trim()),
       keyConfigured: imageKeyConfigured,
       keyLabel: copy.imageApiKeyLabel,
       saveLabel: copy.saveImageApiKey,
@@ -325,9 +329,7 @@ export function SettingsPage() {
     <main className="settings-page">
       <div className="page-header">
         <div>
-          <p className="eyebrow">{copy.eyebrowSettings}</p>
           <h1>{copy.settingsTitle}</h1>
-          <p className="page-subtitle">{copy.settingsSubtitle}</p>
         </div>
         <span className="settings-mark" aria-hidden="true">⚙</span>
       </div>
@@ -335,7 +337,7 @@ export function SettingsPage() {
 
       <form onSubmit={handleSubmit(onSave)} noValidate>
         {channels.map(({
-          channel, title, fields, keyConfigured, keyLabel, saveLabel, deleteLabel,
+          channel, title, fields, modelsReady, keyConfigured, keyLabel, saveLabel, deleteLabel,
         }) => {
           const keyId = `${channel}ApiKey`;
           const keyMessage = keyMessages[channel];
@@ -348,6 +350,11 @@ export function SettingsPage() {
             >
               <div className="panel-section-heading">
                 <h2 id={`${channel}-channel-title`}>{title}</h2>
+                {providerSettings && (
+                  <span className={modelsReady ? "settings-key-status is-configured" : "settings-key-status"}>
+                    {modelsReady ? copy.modelsReady : copy.modelsMissing}
+                  </span>
+                )}
               </div>
               {channel === "image" && (
                 <button
@@ -416,7 +423,14 @@ export function SettingsPage() {
           );
         })}
         <div className="paper-panel settings-provider-actions">
-          {renderField("maxAutomaticRetries", copy.maxRetriesLabel, "number")}
+          <details className="more-options" ref={connectionDetails}>
+            <summary>{copy.advancedConnection}</summary>
+            <div className="settings-form">
+              {renderField("chatTimeoutSeconds", copy.chatTimeoutLabel, "number")}
+              {renderField("imageTimeoutSeconds", copy.imageTimeoutLabel, "number")}
+              {renderField("maxAutomaticRetries", copy.maxRetriesLabel, "number")}
+            </div>
+          </details>
           {saveMessage && <p role="status">{copy[saveMessage]}</p>}
           <button
             className="btn btn-primary"
@@ -434,12 +448,9 @@ export function SettingsPage() {
       >
         <div className="panel-section-heading">
           <div>
-            <p className="eyebrow">{copy.eyebrowLanguage}</p>
             <h2 id="language-section-title">{copy.languageSectionTitle}</h2>
           </div>
-          <span className="field-counter">{copy.localOnly}</span>
         </div>
-        <p className="settings-language-description">{copy.languageSectionDescription}</p>
         <div
           className="language-toggle"
           role="radiogroup"
@@ -477,12 +488,9 @@ export function SettingsPage() {
       >
         <div className="panel-section-heading">
           <div>
-            <p className="eyebrow">{copy.eyebrowTrial}</p>
             <h2 id="trial-section-title">{copy.trialSectionTitle}</h2>
           </div>
-          {trialStatus && <span className="field-counter">{copy.localOnly}</span>}
         </div>
-        <p className="settings-trial-description">{copy.trialSectionDescription}</p>
         {trialStatus && (
           <>
             <p className="settings-trial-quota" data-testid="trial-quota">
@@ -493,7 +501,6 @@ export function SettingsPage() {
             <div className="settings-provider-preference">
               <div>
                 <h3>{copy.trialPreferenceTitle}</h3>
-                <p>{copy.trialPreferenceDescription}</p>
               </div>
               <div
                 className="language-toggle provider-preference-toggle"

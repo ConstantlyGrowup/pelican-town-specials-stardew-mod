@@ -1,3 +1,4 @@
+import { GamePixelTooltip } from "../../components/ui/GamePixelTooltip";
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
 import { assetUrl } from "../../api/client";
 import { useCopy } from "../../i18n/locale";
@@ -238,19 +239,35 @@ export function MenuCanvas({
             height: inner.height,
           });
           const title = itemTitle(item) || copy.menuDishMissing;
-          const remove = (
+          const titleButton = (className: string, style: CSSProperties) => (
             <button
+              className={className}
+              style={style}
               type="button"
-              className="menu-card__remove"
-              aria-label={copy.menuRemoveDish.replace("{name}", title)}
-              onPointerDown={(event) => event.stopPropagation()}
-              onClick={(event) => {
-                event.stopPropagation();
-                onRemove(item.blockId);
+              aria-pressed={selected}
+              onClick={() => {
+                onSelect(item.blockId);
+                onActivate?.();
               }}
             >
-              ×
+              {title}
             </button>
+          );
+          const remove = (
+            <GamePixelTooltip title={copy.menuRemoveDish.replace("{name}", title)}>
+              <button
+                type="button"
+                className="menu-card__remove"
+                aria-label={copy.menuRemoveDish.replace("{name}", title)}
+                onPointerDown={(event) => event.stopPropagation()}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  onRemove(item.blockId);
+                }}
+              >
+                ×
+              </button>
+            </GamePixelTooltip>
           );
           const className = `menu-card${classic ? " is-classic" : ""}${selected ? " is-selected" : ""}${
             freeform ? " is-freeform" : ""
@@ -267,9 +284,7 @@ export function MenuCanvas({
                 style={px(rect)}
                 onPointerDown={(event) => startGesture(event, item.blockId, rect, "reorder")}
               >
-                <div className="menu-row__title" style={{ ...relative(row.title), fontSize: row.fontSize }}>
-                  {title}
-                </div>
+                {titleButton("menu-row__title", { ...relative(row.title), fontSize: row.fontSize })}
                 <div
                   className="menu-row__leader"
                   style={{ ...relative(row.leader), borderColor: template.secondaryTextColor }}
@@ -321,9 +336,7 @@ export function MenuCanvas({
                   {url && mode !== "PIXEL_ICON" && <img src={url} alt="" draggable={false} />}
                 </div>
               )}
-              <div className="menu-card__title" style={{ ...relative(layout.title), fontSize: type.titleSize }}>
-                {title}
-              </div>
+              {titleButton("menu-card__title", { ...relative(layout.title), fontSize: type.titleSize })}
               <div
                 className={`menu-card__price${layout.horizontal && withImage ? "" : " is-right"}`}
                 style={{ ...relative(layout.price), fontSize: type.priceSize }}

@@ -118,9 +118,7 @@ export function MenusPage() {
     <main className="menus-page">
       <div className="page-header">
         <div>
-          <p className="eyebrow">{copy.menuStudioEyebrow}</p>
           <h1>{copy.menuStudioTitle}</h1>
-          <p className="page-subtitle">{copy.menuStudioSubtitle}</p>
         </div>
         <div className="menus-actions">
           <button className="btn btn-primary" type="button" onClick={() => void onCreate()} disabled={busy}>

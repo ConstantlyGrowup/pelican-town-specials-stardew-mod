@@ -109,8 +109,10 @@ test("a free sample dish opens Gus's review without a photo upload or trial use"
   await install(page, calls);
 
   await page.goto("/create");
-  const strip = page.getByRole("region", { name: /零额度体验样菜/ });
+  const strip = page.getByRole("region", { name: /试尝今日例菜/ });
   await expect(strip).toBeVisible();
+  await expect(strip.getByText("0 Token", { exact: true })).toBeVisible();
+  await expect(strip.getByText(/不用上传照片/)).toHaveCount(0);
   const sampleButton = strip.getByRole("button", { name: "体验 Gus 鉴定「蓝色夏威夷鸡尾酒」" });
   await expect(sampleButton.locator("img")).toHaveJSProperty("complete", true);
 

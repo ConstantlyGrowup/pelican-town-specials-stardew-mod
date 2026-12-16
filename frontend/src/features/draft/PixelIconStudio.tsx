@@ -2,11 +2,11 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { apiClient } from "../../api/client";
 import type { components } from "../../api/generated/schema";
+import { DiegeticCoachmark } from "../../components/ui/DiegeticCoachmark";
 import { GamePixelTooltip } from "../../components/ui/GamePixelTooltip";
 import { useCopy, useLocale } from "../../i18n/locale";
 import {
   GRID_SIZE,
-  SPRITE_KIND_ORDER,
   addInstance,
   applyDab,
   canAdd,
@@ -44,6 +44,8 @@ type PixelSpriteView = components["schemas"]["PixelSpriteView"];
 export type PixelIconSnapshot = {
   /** Base64 PNG of the composited icon, or null when nothing is visible. */
   pngBase64: string | null;
+  /** Distinguishes a cleared canvas from an initial icon still loading. */
+  edited: boolean;
 };
 
 type Tool = "select" | "brush" | "eraser" | "fill" | "eyedropper";
@@ -104,6 +106,7 @@ export function PixelIconStudio({ initialIconUrl, resetKey, disabled = false, on
   const [tab, setTab] = useState<TabId>("vessels");
   const [spriteError, setSpriteError] = useState(false);
   const [limitKind, setLimitKind] = useState<SpriteKind | null>(null);
+  const [cursor, setCursor] = useState({ x: 0, y: 0 });
   const strokeActive = useRef(false);
   const drag = useRef<Drag | null>(null);
 
@@ -147,9 +150,10 @@ export function PixelIconStudio({ initialIconUrl, resetKey, disabled = false, on
   const visible = hasVisiblePixel(pixels);
   const previewUrl = useMemo(() => pngDataUrl(pixels), [pixels]);
 
+  const edited = history.past.length > 0;
   useEffect(() => {
-    onChange({ pngBase64: visible ? toBase64(encodePng(pixels)) : null });
-  }, [pixels, visible, onChange]);
+    onChange({ pngBase64: visible ? toBase64(encodePng(pixels)) : null, edited });
+  }, [pixels, visible, edited, onChange]);
 
   useEffect(() => {
     const endStroke = () => {
@@ -245,6 +249,24 @@ export function PixelIconStudio({ initialIconUrl, resetKey, disabled = false, on
     );
   }
 
+  function onCanvasKey(event: React.KeyboardEvent<HTMLDivElement>) {
+    if (disabled) return;
+    const { x, y } = cursor;
+    switch (event.key) {
+      case "ArrowLeft": setCursor({ x: Math.max(0, x - 1), y }); break;
+      case "ArrowRight": setCursor({ x: Math.min(GRID_SIZE - 1, x + 1), y }); break;
+      case "ArrowUp": setCursor({ x, y: Math.max(0, y - 1) }); break;
+      case "ArrowDown": setCursor({ x, y: Math.min(GRID_SIZE - 1, y + 1) }); break;
+      case "Enter":
+      case " ":
+        paintAt(x, y, true);
+        drag.current = null;
+        break;
+      default: return;
+    }
+    event.preventDefault();
+  }
+
   async function placeSprite(sprite: PixelSpriteView) {
     setSpriteError(false);
     if (!canAdd(state, activeKind)) {
@@ -323,12 +345,11 @@ export function PixelIconStudio({ initialIconUrl, resetKey, disabled = false, on
 
   return (
     <section className="pixel-studio paper-panel" aria-label={copy.pixelStudioTitle}>
-      <div className="blueprint-section-heading">
-        <p className="eyebrow">{copy.pixelStudioEyebrow}</p>
-        <span className="field-counter">{copy.pixelStudioZeroToken}</span>
-      </div>
-      <h2 className="pixel-studio-title">{copy.pixelStudioTitle}</h2>
-
+      <DiegeticCoachmark
+        id="blueprint-canvas"
+        message={copy.coachmarkBlueprint}
+        dismissed={placed.length > 0 || state.paint.some((cell) => cell !== undefined)}
+      />
       <div className="pixel-studio-body">
         <div className="pixel-studio-stickers">
           <div className="pixel-tabs" role="tablist" aria-label={copy.pixelLayerTabsLabel}>
@@ -446,13 +467,19 @@ export function PixelIconStudio({ initialIconUrl, resetKey, disabled = false, on
 
           <div
             className="pixel-canvas"
-            role="img"
+            role="group"
             aria-label={copy.pixelCanvasLabel}
+            aria-keyshortcuts="ArrowUp ArrowDown ArrowLeft ArrowRight Enter Space"
+            tabIndex={disabled ? -1 : 0}
             data-tool={tool}
+            onKeyDown={onCanvasKey}
             onPointerLeave={() => {
               strokeActive.current = false;
             }}
           >
+            <span className="visually-hidden" aria-live="polite">
+              {copy.pixelPosition.replace("{x}", String(cursor.x + 1)).replace("{y}", String(cursor.y + 1))}
+            </span>
             {selectionBox && (
               <span
                 className="pixel-selection"
@@ -473,12 +500,14 @@ export function PixelIconStudio({ initialIconUrl, resetKey, disabled = false, on
                 <div
                   key={index}
                   className="pixel-cell"
+                  data-cursor={x === cursor.x && y === cursor.y ? true : undefined}
                   data-x={x}
                   data-y={y}
                   data-color={fill ?? ""}
                   style={fill ? { background: fill } : undefined}
                   onPointerDown={(event) => {
                     event.preventDefault();
+                    setCursor({ x, y });
                     strokeActive.current = true;
                     paintAt(x, y, true);
                   }}
@@ -511,15 +540,17 @@ export function PixelIconStudio({ initialIconUrl, resetKey, disabled = false, on
                     <img src={item.spriteUrl} alt="" width={20} height={20} />
                     <span>{label(item)}</span>
                   </button>
-                  <button
-                    type="button"
-                    className="pixel-placed__remove"
-                    aria-label={copy.pixelRemoveInstance.replace("{name}", label(item))}
-                    onClick={() => update(removeInstance(state, item.instanceId), { newStep: true })}
-                    disabled={disabled}
-                  >
-                    ×
-                  </button>
+                  <GamePixelTooltip title={copy.pixelRemoveInstance.replace("{name}", label(item))}>
+                    <button
+                      type="button"
+                      className="pixel-placed__remove"
+                      aria-label={copy.pixelRemoveInstance.replace("{name}", label(item))}
+                      onClick={() => update(removeInstance(state, item.instanceId), { newStep: true })}
+                      disabled={disabled}
+                    >
+                      ×
+                    </button>
+                  </GamePixelTooltip>
                 </li>
               ))}
             </ul>
@@ -527,31 +558,33 @@ export function PixelIconStudio({ initialIconUrl, resetKey, disabled = false, on
 
           <div className="pixel-palette" role="group" aria-label={copy.pixelPaletteLabel}>
             {palette.map((swatch) => (
-              <button
-                key={swatch}
-                type="button"
-                className={`pixel-swatch${color.toUpperCase() === swatch.toUpperCase() ? " is-selected" : ""}`}
-                style={{ background: swatch }}
-                aria-label={swatch}
-                aria-pressed={color.toUpperCase() === swatch.toUpperCase()}
-                onClick={() => {
-                  setColor(swatch);
-                  if (tool === "eraser" || tool === "eyedropper") {
-                    setTool("brush");
-                  }
-                }}
-                disabled={disabled}
-              />
+              <GamePixelTooltip key={swatch} title={swatch}>
+                <button
+                  type="button"
+                  className={`pixel-swatch${color.toUpperCase() === swatch.toUpperCase() ? " is-selected" : ""}`}
+                  style={{ background: swatch }}
+                  aria-label={swatch}
+                  aria-pressed={color.toUpperCase() === swatch.toUpperCase()}
+                  onClick={() => {
+                    setColor(swatch);
+                    if (tool === "eraser" || tool === "eyedropper") {
+                      setTool("brush");
+                    }
+                  }}
+                  disabled={disabled}
+                />
+              </GamePixelTooltip>
             ))}
-            <label className="pixel-custom-color">
-              {copy.pixelCustomColor}
+            <GamePixelTooltip title={copy.pixelCustomColor} lines={[color]}>
               <input
                 type="color"
+                className="pixel-custom-color"
+                aria-label={copy.pixelCustomColor}
                 value={color.toLowerCase()}
                 onChange={(event) => setColor(event.target.value.toUpperCase())}
                 disabled={disabled}
               />
-            </label>
+            </GamePixelTooltip>
           </div>
 
           {spriteError && (
@@ -559,7 +592,6 @@ export function PixelIconStudio({ initialIconUrl, resetKey, disabled = false, on
               {copy.pixelImageFailed}
             </p>
           )}
-          {!visible && <p className="hint">{copy.pixelIconEmpty}</p>}
         </div>
 
         <div className="pixel-previews" aria-label={copy.pixelPreviewsLabel} role="group">
@@ -579,12 +611,6 @@ export function PixelIconStudio({ initialIconUrl, resetKey, disabled = false, on
           </figure>
         </div>
       </div>
-      <p className="hint">
-        {copy.pixelLayerOrderHint.replace(
-          "{layers}",
-          SPRITE_KIND_ORDER.map((kind) => copy.pixelLayerNames[kind]).join(" → "),
-        )}
-      </p>
     </section>
   );
 }

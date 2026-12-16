@@ -233,6 +233,15 @@ describe("MenuEditorPage", () => {
     expect(screen.getByRole("button", { name: copy.menuOpenPicker })).toBeInTheDocument();
   });
 
+  it("can select a dish for editing with its native title button", async () => {
+    renderEditor();
+    await screen.findByRole("region", { name: copy.menuCanvasPageLabel.replace("{page}", "1") });
+    const edit = within(card("b-1")).getByRole("button", { name: "榛果拿铁" });
+    fireEvent.click(edit);
+    expect(edit).toHaveAttribute("aria-pressed", "true");
+    expect(within(panel(copy.menuBlockPanel)).getByLabelText(copy.menuItemPriceField)).toBeVisible();
+  });
+
   it("offers photo, pixel icon or no picture for a two-picture dish", async () => {
     renderEditor();
     await screen.findByRole("region", { name: copy.menuCanvasPageLabel.replace("{page}", "1") });
@@ -360,7 +369,7 @@ describe("MenuEditorPage", () => {
     fireEvent.change(within(block).getByLabelText(copy.menuItemPriceField), { target: { value: "888" } });
     fireEvent.click(within(block).getByLabelText(copy.menuHideBlurb));
     fireEvent.click(within(block).getByLabelText(copy.menuModeNone));
-    expect(within(block).getByText(copy.menuOverrideHint)).toBeInTheDocument();
+    expect(within(block).queryByText(/修改后的菜名、推荐语与售价/)).toBeNull();
 
     const canvas = pageCanvas(1);
     expect(within(canvas).getByText("888G")).toBeInTheDocument();
@@ -401,9 +410,14 @@ describe("MenuEditorPage", () => {
   it("exports the current page or every page as posters", async () => {
     initialMenu = menu([item(latte, "b-1"), item(oolong, "b-2", { pageIndex: 1 })], { pageCount: 2 });
     renderEditor();
-    fireEvent.click(await screen.findByRole("button", { name: copy.menuExportPosterPage }));
+    const trigger = await screen.findByRole("button", { name: "导出" });
+    expect(screen.queryByRole("button", { name: copy.menuExportPosterPage })).toBeNull();
+    fireEvent.click(trigger);
+    fireEvent.click(screen.getByRole("button", { name: copy.menuExportPosterPage }));
     await waitFor(() => expect(poster.downloadBlob).toHaveBeenCalledWith(expect.any(Blob), "spring-tea-p1.png"));
 
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(trigger);
     fireEvent.click(screen.getByRole("button", { name: copy.menuExportPosterAll }));
     await waitFor(() => expect(poster.downloadBlob).toHaveBeenCalledWith(expect.any(Blob), "spring-tea-p2.png"));
     expect(poster.renderMenuPoster).toHaveBeenCalledWith(
@@ -427,6 +441,40 @@ describe("MenuEditorPage", () => {
     expect(seen.headers?.get("Idempotency-Key")).toBeTruthy();
   });
 
+  it("exports the sharing package from the dropdown and closes with Escape", async () => {
+    server.use(http.get("/api/v1/menus/:id/export-package", () => new HttpResponse("bundle")));
+    renderEditor();
+    const trigger = await screen.findByRole("button", { name: "导出" });
+    fireEvent.click(trigger);
+    fireEvent.keyDown(screen.getByRole("button", { name: copy.menuExportPackage }), { key: "Escape" });
+    expect(trigger).toHaveFocus();
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(trigger);
+    fireEvent.click(screen.getByRole("button", { name: copy.menuExportPackage }));
+    await waitFor(() => expect(poster.downloadBlob).toHaveBeenCalledWith(expect.any(Blob), "spring-tea.ptsmenu"));
+  });
+
+  it("derives a valid code on rename and respects an explicit code inside more settings", async () => {
+    renderEditor();
+    const slug = await screen.findByLabelText(copy.menuSlugField);
+    expect(slug).not.toBeVisible();
+    const title = screen.getByLabelText(copy.menuTitleField);
+    fireEvent.change(title, { target: { value: "山谷小食" } });
+    expect(slug).not.toHaveValue("spring-tea");
+    expect((slug as HTMLInputElement).value).toMatch(/^[a-z0-9][a-z0-9-]{1,47}$/);
+    const firstCode = (slug as HTMLInputElement).value;
+    fireEvent.change(title, { target: { value: "河边小食" } });
+    expect(slug).not.toHaveValue(firstCode);
+    fireEvent.change(title, { target: { value: "Summer Tea!" } });
+    expect((slug as HTMLInputElement).value).toMatch(/^summer-tea/);
+    fireEvent.click(screen.getByText("更多设置"));
+    expect(slug).toBeVisible();
+    fireEvent.change(slug, { target: { value: "new-code" } });
+    fireEvent.change(title, { target: { value: "Another Tea" } });
+    fireEvent.click(screen.getByRole("button", { name: copy.menuSave }));
+    await waitFor(() => expect(puts[0]).toMatchObject({ title: "Another Tea", menuSlug: "new-code" }));
+  });
+
   it("explains a taken menu code", async () => {
     server.use(
       http.put(`/api/v1/menus/${MENU_ID}`, () =>
@@ -434,6 +482,7 @@ describe("MenuEditorPage", () => {
       ),
     );
     renderEditor();
+    fireEvent.click(await screen.findByText("更多设置"));
     fireEvent.change(await screen.findByLabelText(copy.menuSlugField), { target: { value: "taken" } });
     fireEvent.click(screen.getByRole("button", { name: copy.menuSave }));
     expect(await screen.findByText(copy.menuSlugInvalid)).toBeInTheDocument();

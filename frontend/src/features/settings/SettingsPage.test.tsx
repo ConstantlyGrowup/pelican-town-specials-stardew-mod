@@ -92,6 +92,31 @@ describe("settings page", () => {
     }
   });
 
+  it("collapses advanced values, then reopens them on a validation error", async () => {
+    const put = vi.fn(() => HttpResponse.json(settingsView));
+    server.use(http.put("/api/v1/settings/provider", put));
+    renderPage();
+    await screen.findByDisplayValue(settingsView.chatBaseUrl);
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("AI 服务与偏好");
+    expect(screen.getAllByText("模型已就绪")).toHaveLength(2);
+    const timeout = screen.getByLabelText(copy.chatTimeoutLabel);
+    expect(timeout).not.toBeVisible();
+    expect(screen.getByLabelText(copy.imageTimeoutLabel)).not.toBeVisible();
+    expect(screen.getByLabelText(copy.maxRetriesLabel)).not.toBeVisible();
+    const drawer = screen.getByText("高级连接参数");
+    fireEvent.click(drawer);
+    fireEvent.change(timeout, { target: { value: "2" } });
+    fireEvent.click(drawer);
+    fireEvent.click(screen.getByRole("button", { name: copy.saveSettings }));
+    expect(await screen.findByRole("alert")).toBeVisible();
+    expect(timeout).toBeVisible();
+    expect(put).not.toHaveBeenCalled();
+    fireEvent.change(timeout, { target: { value: "95" } });
+    fireEvent.click(drawer);
+    fireEvent.click(screen.getByRole("button", { name: copy.saveSettings }));
+    await waitFor(() => expect(put).toHaveBeenCalledOnce());
+  });
+
   it("validates the form and rejects an invalid base URL without PUT", async () => {
     const putSpy = vi.fn(() => HttpResponse.json(settingsView));
     server.use(http.put("/api/v1/settings/provider", putSpy));
@@ -265,7 +290,7 @@ describe("settings language toggle", () => {
     fireEvent.click(screen.getByRole("radio", { name: copy.languageEnglishLabel }));
 
     const en = catalogs["en-US"];
-    expect(screen.getByText(en.settingsSubtitle)).toBeVisible();
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("AI Services & Preferences");
     expect(screen.getByRole("radio", { name: en.languageEnglishLabel })).toHaveAttribute(
       "aria-checked",
       "true",

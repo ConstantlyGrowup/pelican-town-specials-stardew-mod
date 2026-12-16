@@ -1,3 +1,4 @@
+import { GamePixelTooltip } from "../../components/ui/GamePixelTooltip";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
@@ -88,7 +89,7 @@ export function CookbookDetailPage() {
     return (
       <main className="cookbook-detail-page">
         <h1>{copy.unknownDish}</h1>
-        <p className="page-subtitle">
+        <p>
           <Link to="/cookbook">{copy.backToList}</Link>
         </p>
       </main>
@@ -102,9 +103,8 @@ export function CookbookDetailPage() {
       <div className="page-header">
         <div>
           <Link className="back-link" to="/cookbook">← {copy.backToList}</Link>
-          <p className="eyebrow">{copy.eyebrowArchivedDish}</p>
           <h1>{dish.displayName}</h1>
-          <p className="page-subtitle">{dish.categoryLabel} · {dish.internalName}</p>
+          <p>{dish.categoryLabel} · {dish.internalName}</p>
         </div>
         <span className="detail-badge">{copy.draftStatusLabels.ARCHIVED}</span>
       </div>
@@ -123,7 +123,6 @@ export function CookbookDetailPage() {
         <article className="paper-panel detail-info-panel">
           <div className="detail-title-row">
             <div>
-              <p className="eyebrow">{copy.eyebrowDishCard}</p>
               <p className="detail-display-name">{dish.displayName}</p>
             </div>
             <span className="tag-chip">{dish.categoryLabel}</span>
@@ -191,15 +190,16 @@ export function CookbookDetailPage() {
       {error && <div className="status-banner status-error">{copy[error]}</div>}
       {!confirming && (
         <div className="detail-footer">
-          <span className="hint detail-footer-hint">{copy.cloneToBlueprintHint}</span>
-          <button
-            className="btn btn-primary"
-            type="button"
-            onClick={() => void onCloneToBlueprint()}
-            disabled={cloning || deleting}
-          >
-            {cloning ? copy.cloningToBlueprint : copy.cloneToBlueprint}
-          </button>
+          <GamePixelTooltip title={copy.cloneToBlueprint} lines={[copy.cloneToBlueprintHint]}>
+            <button
+              className="btn btn-primary"
+              type="button"
+              onClick={() => void onCloneToBlueprint()}
+              disabled={cloning || deleting}
+            >
+              {cloning ? copy.cloningToBlueprint : copy.cloneToBlueprint}
+            </button>
+          </GamePixelTooltip>
           <button className="btn btn-danger" type="button" onClick={() => setConfirming(true)}>
             {copy.deleteDish}
           </button>

@@ -68,9 +68,7 @@ export function BringInGamePage() {
     <main className="bring-page">
       <div className="page-header">
         <div>
-          <p className="eyebrow">{copy.eyebrowInstallPackage}</p>
           <h1>{copy.bringInGameTitle}</h1>
-          <p className="page-subtitle">{copy.bringInGameSubtitle}</p>
         </div>
         <span className={`export-stamp ${record.status === "SUCCEEDED" ? "export-stamp-success" : ""}`}>
           {statusLabel}
@@ -79,7 +77,6 @@ export function BringInGamePage() {
 
       <section className="paper-panel bring-summary">
         <div>
-          <p className="eyebrow">{copy.eyebrowPackageReady}</p>
           <h2>{record.spec.packDisplayName}</h2>
         </div>
         <p>
@@ -105,7 +102,6 @@ export function BringInGamePage() {
       <section className="paper-panel steps-panel" aria-labelledby="bring-steps-title">
         <div className="panel-section-heading">
           <div>
-            <p className="eyebrow">{copy.eyebrowInstallChecklist}</p>
             <h2 id="bring-steps-title">{copy.installChecklistTitle}</h2>
           </div>
           <span className="field-counter">{copy.stepsCountLabel.replace("{count}", "4")}</span>

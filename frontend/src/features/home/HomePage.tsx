@@ -6,8 +6,8 @@ import homeHeroBannerUrl from "../../assets/brand/home-hero-banner.webp";
 import { GameUiIcon, SpecificIcon } from "../../components/ui/GameAssetIcon";
 import { PixelModal } from "../../components/ui/PixelModal";
 import type { components } from "../../api/generated/schema";
-import { useCopy, useLocale } from "../../i18n/locale";
-import type { Language } from "../../i18n/copy";
+import { useCopy } from "../../i18n/locale";
+import { GamePixelTooltip } from "../../components/ui/GamePixelTooltip";
 import { ParchmentSkeleton } from "../../components/ui/ParchmentSkeleton";
 
 type DraftSortBy = "updatedAt" | "createdAt";
@@ -43,22 +43,8 @@ async function loadDrafts(params: {
   return data;
 }
 
-function formatTimestamp(value: string, locale: Language): string {
-  const date = new Date(value);
-  return date.toLocaleString(locale, {
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-}
-
 /**
- * Home dashboard: product identity plus a paginated, sortable list of saved
- * drafts (M13 Task 57). Each draft links to its editor and offers a delete
- * (discard) entry; an empty state guides the user to create a dish.
- *
+ * The tavern portals stay visible even when the draft list is empty.
  * URL state: page / sortBy / sortOrder live in the query string so a refresh
  * or a back/forward navigation restores the exact view. Invalid values are
  * normalized to the defaults with replace navigation, changing the sort
@@ -66,7 +52,6 @@ function formatTimestamp(value: string, locale: Language): string {
  */
 export function HomePage({ pollIntervalMs = 2000 }: { pollIntervalMs?: number }) {
   const copy = useCopy();
-  const locale = useLocale();
   const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
   const [deleting, setDeleting] = useState<Set<string>>(new Set());
@@ -201,9 +186,6 @@ export function HomePage({ pollIntervalMs = 2000 }: { pollIntervalMs?: number })
   const totalPages = query.data?.totalPages ?? 0;
   const total = query.data?.total ?? 0;
   const items = query.data?.items ?? [];
-  const timestampKey =
-    sortBy === "createdAt" ? "timestampCreatedPrefix" : "timestampUpdatedPrefix";
-  const timestampLabel = copy[timestampKey];
 
   return (
     <main className="home-page" aria-labelledby="home-title">
@@ -214,270 +196,174 @@ export function HomePage({ pollIntervalMs = 2000 }: { pollIntervalMs?: number })
         </div>
       </section>
 
-      <section className="hero-copy hero-copy--standalone" aria-labelledby="home-title">
-        <div>
-          <p className="eyebrow">{copy.eyebrowKitchenLog}</p>
-          <h1 id="home-title">{copy.createFirstDraft}</h1>
-          <p>{copy.tagline}</p>
-        </div>
-        <div className="hero-copy__actions">
-          <Link className="btn btn-primary" to="/create">
-            <SpecificIcon name="createFirstDish" size={26} /> {copy.createFirstDraft}
-          </Link>
-          <Link className="btn btn-secondary" to="/cookbook">
-            <GameUiIcon name="collections" size={20} /> {copy.cookbook}
-          </Link>
-        </div>
-      </section>
+      <h1 id="home-title" className="visually-hidden">{copy.productName}</h1>
+      <nav className="home-portal-grid" aria-label={copy.quickLinksLabel}>
+        <Link to="/create?mode=gus">
+          <img src="/assets/ui/gus-portrait-2.png" alt="" width={60} height={60} />
+          <span><strong>{copy.askGus}</strong>{copy.portalGus}</span>
+        </Link>
+        <Link to="/create?mode=blueprint">
+          <SpecificIcon name="blueprint" size={48} />
+          <span><strong>{copy.blueprint}</strong>{copy.portalBlueprint}</span>
+        </Link>
+        <Link to="/menus">
+          <GameUiIcon name="collections" size={48} />
+          <span><strong>{copy.menuStudioTitle}</strong>{copy.portalMenu}</span>
+        </Link>
+      </nav>
 
-      <section className="story-strip" aria-label={copy.storyStripLabel}>
-        <div className="story-step">
-          <span className="story-number">01</span>
-          <span>
-            <strong>{copy.storyStep1Title}</strong>
-            <small>{copy.storyStep1Subtitle}</small>
-          </span>
-        </div>
-        <div className="story-step">
-          <span className="story-number">02</span>
-          <span>
-            <strong>{copy.storyStep2Title}</strong>
-            <small>{copy.storyStep2Subtitle}</small>
-          </span>
-        </div>
-        <div className="story-step">
-          <span className="story-number">03</span>
-          <span>
-            <strong>{copy.storyStep3Title}</strong>
-            <small>{copy.storyStep3Subtitle}</small>
-          </span>
-        </div>
-      </section>
-
-      <section aria-labelledby="create-mode-title">
-        <div className="page-header">
-          <div>
-            <p className="eyebrow">{copy.eyebrowChooseWorkbench}</p>
-            <h2 id="create-mode-title" className="section-title">{copy.homeCreateSectionTitle}</h2>
-          </div>
-          <p className="page-subtitle">{copy.homeCreateSectionSubtitle}</p>
-        </div>
-        <div className="mode-grid">
-          <Link className="mode-card" to="/create">
-            <span className="mode-icon mode-icon--portrait" aria-hidden="true">
-              <img src="/assets/ui/gus-portrait-2.png" alt="" />
-            </span>
-            <span>
-              <h2>{copy.askGus}</h2>
-              <p>{copy.askGusCardText}</p>
-            </span>
-            <span className="btn btn-secondary">{copy.startAsking}</span>
-          </Link>
-          <Link className="mode-card blueprint-mode" to="/create">
-            <span className="mode-icon" aria-hidden="true">
-              <SpecificIcon name="blueprint" size={34} />
-            </span>
-            <span>
-              <h2>{copy.blueprint}</h2>
-              <p>{copy.blueprintCardText}</p>
-            </span>
-            <span className="btn">{copy.openWorkbench}</span>
-          </Link>
-        </div>
-      </section>
-
-      <section className="home-drafts" aria-labelledby="my-drafts-title">
-        <div className="page-header">
-          <div>
-            <p className="eyebrow">{copy.eyebrowYourKitchenLog}</p>
-            <h2 id="my-drafts-title" className="section-title">{copy.myDrafts}</h2>
-          </div>
-          <div className="draft-toolbar">
-            <div className="draft-sort" role="group" aria-label={copy.draftSortLabel}>
-              <button
-                className={`btn btn-ghost draft-sort__field${sortBy === "updatedAt" ? " is-active" : ""}`}
-                type="button"
-                aria-pressed={sortBy === "updatedAt"}
-                aria-label={
-                  sortBy === "updatedAt"
-                    ? copy.draftSortFieldActive
-                        .replace("{field}", copy.sortUpdatedAt)
-                        .replace(
-                          "{direction}",
-                          sortOrder === "desc"
-                            ? copy.sortDirectionDesc
-                            : copy.sortDirectionAsc,
-                        )
-                    : copy.sortUpdatedAt
-                }
-                onClick={() =>
-                  applySort(
-                    "updatedAt",
-                    sortBy === "updatedAt" ? sortOrder : "desc",
-                  )
-                }
-              >
-                {copy.sortUpdatedAt}
-              </button>
-              <button
-                className={`btn btn-ghost draft-sort__field${sortBy === "createdAt" ? " is-active" : ""}`}
-                type="button"
-                aria-pressed={sortBy === "createdAt"}
-                aria-label={
-                  sortBy === "createdAt"
-                    ? copy.draftSortFieldActive
-                        .replace("{field}", copy.sortCreatedAt)
-                        .replace(
-                          "{direction}",
-                          sortOrder === "desc"
-                            ? copy.sortDirectionDesc
-                            : copy.sortDirectionAsc,
-                        )
-                    : copy.sortCreatedAt
-                }
-                onClick={() =>
-                  applySort(
-                    "createdAt",
-                    sortBy === "createdAt" ? sortOrder : "desc",
-                  )
-                }
-              >
-                {copy.sortCreatedAt}
-              </button>
-              <button
-                className={`btn btn-ghost draft-sort__field draft-sort__field--direction${sortOrder === "desc" ? " is-active" : ""}`}
-                type="button"
-                aria-pressed={sortOrder === "desc"}
-                onClick={() =>
-                  applySort(sortBy, sortOrder === "desc" ? "asc" : "desc")
-                }
-              >
-                {sortOrder === "desc"
-                  ? copy.sortDirectionDesc
-                  : copy.sortDirectionAsc}
-              </button>
+      {(isPending || query.isError || total > 0) && (
+        <section className="home-drafts" aria-labelledby="my-drafts-title">
+          <div className="page-header">
+            <div>
+              <h2 id="my-drafts-title" className="section-title">{copy.myDrafts}</h2>
             </div>
-            <Link className="btn btn-ghost" to="/create">{copy.newDraft}</Link>
+            <div className="draft-toolbar">
+              <div className="draft-sort" role="group" aria-label={copy.draftSortLabel}>
+                <button
+                  className={`btn btn-ghost draft-sort__field${sortBy === "updatedAt" ? " is-active" : ""}`}
+                  type="button"
+                  aria-pressed={sortBy === "updatedAt"}
+                  aria-label={
+                    sortBy === "updatedAt"
+                      ? copy.draftSortFieldActive
+                          .replace("{field}", copy.sortUpdatedAt)
+                          .replace(
+                            "{direction}",
+                            sortOrder === "desc"
+                              ? copy.sortDirectionDesc
+                              : copy.sortDirectionAsc,
+                          )
+                      : copy.sortUpdatedAt
+                  }
+                  onClick={() =>
+                    applySort(
+                      "updatedAt",
+                      sortBy === "updatedAt" ? sortOrder : "desc",
+                    )
+                  }
+                >
+                  {copy.sortUpdatedAt}
+                </button>
+                <button
+                  className={`btn btn-ghost draft-sort__field${sortBy === "createdAt" ? " is-active" : ""}`}
+                  type="button"
+                  aria-pressed={sortBy === "createdAt"}
+                  aria-label={
+                    sortBy === "createdAt"
+                      ? copy.draftSortFieldActive
+                          .replace("{field}", copy.sortCreatedAt)
+                          .replace(
+                            "{direction}",
+                            sortOrder === "desc"
+                              ? copy.sortDirectionDesc
+                              : copy.sortDirectionAsc,
+                          )
+                      : copy.sortCreatedAt
+                  }
+                  onClick={() =>
+                    applySort(
+                      "createdAt",
+                      sortBy === "createdAt" ? sortOrder : "desc",
+                    )
+                  }
+                >
+                  {copy.sortCreatedAt}
+                </button>
+                <button
+                  className={`btn btn-ghost draft-sort__field draft-sort__field--direction${sortOrder === "desc" ? " is-active" : ""}`}
+                  type="button"
+                  aria-pressed={sortOrder === "desc"}
+                  onClick={() =>
+                    applySort(sortBy, sortOrder === "desc" ? "asc" : "desc")
+                  }
+                >
+                  {sortOrder === "desc"
+                    ? copy.sortDirectionDesc
+                    : copy.sortDirectionAsc}
+                </button>
+              </div>
+            </div>
           </div>
-        </div>
-        {isPending && <ParchmentSkeleton inline rows={3} />}
-        {query.isError && query.data && (
-          <div className="status-banner status-warning">{copy.draftsLoadFailed}</div>
-        )}
-        {query.isError && !query.data && (
-          <div className="status-banner status-error">{copy.draftsLoadFailed}</div>
-        )}
-        {query.data && total === 0 && (
-          <div className="empty-state">
-            <p>{copy.draftsEmpty}</p>
-            <Link className="btn btn-primary" to="/create">
-              {copy.createFirstDraft}
-            </Link>
-          </div>
-        )}
-        <ul className="draft-grid" style={{ listStyle: "none", padding: 0 }}>
-          {items.map((draft) => (
-            <li key={draft.draftId} className="draft-card">
-              <Link
-                className="draft-card-main"
-                to={`/drafts/${draft.draftId}`}
-                aria-label={draft.displayName || copy.unnamedDraft}
-              >
-                <DraftThumb draft={draft} />
-                <span>
-                  <h3>{draft.displayName || copy.unnamedDraft}</h3>
-                  <span className="draft-meta">
-                    <span>{draft.mode === "BLUEPRINT" ? copy.blueprint : copy.askGus}</span>
-                    <span className={`status-chip${draft.status === "FAILED" ? " error" : draft.status.includes("GENERATING") ? " generating" : ""}`}>
-                      {copy.draftStatusLabels[draft.status] ?? draft.status}
-                    </span>
-                    <span>
-                      {timestampLabel}{" "}
-                      {formatTimestamp(
-                        sortBy === "createdAt"
-                          ? draft.createdAt
-                          : draft.updatedAt,
-                        locale,
-                      )}
+          {isPending && <ParchmentSkeleton inline rows={3} />}
+          {query.isError && query.data && (
+            <div className="status-banner status-warning">{copy.draftsLoadFailed}</div>
+          )}
+          {query.isError && !query.data && (
+            <div className="status-banner status-error">{copy.draftsLoadFailed}</div>
+          )}
+          <ul className="draft-grid" style={{ listStyle: "none", padding: 0 }}>
+            {items.map((draft) => (
+              <li key={draft.draftId} className="draft-card">
+                <Link
+                  className="draft-card-main"
+                  to={`/drafts/${draft.draftId}`}
+                  aria-label={draft.displayName || copy.unnamedDraft}
+                >
+                  <DraftThumb draft={draft} />
+                  <span>
+                    <h3>{draft.displayName || copy.unnamedDraft}</h3>
+                    <span className="draft-meta">
+                      <span className={`status-chip${draft.status === "FAILED" ? " error" : draft.status.includes("GENERATING") ? " generating" : ""}`}>
+                        {copy.draftStatusLabels[draft.status] ?? draft.status}
+                      </span>
                     </span>
                   </span>
-                </span>
-              </Link>
-              {draft.status !== "ARCHIVED" && draft.status !== "DISCARDED" && (
-                <button
-                  className="btn btn-ghost"
-                  type="button"
-                  onClick={() => setConfirmingDraftId(draft.draftId)}
-                  disabled={deleting.has(draft.draftId)}
-                >
-                  {deleting.has(draft.draftId)
-                    ? copy.discardingDraft
-                    : copy.discardDraft}
-                </button>
-              )}
-            </li>
-          ))}
-        </ul>
-        {total > 0 && (
-          <nav
-            className="draft-pagination"
-            aria-label={copy.myDrafts}
-          >
-            <button
-              className="btn btn-ghost"
-              type="button"
-              onClick={() => goToPage(effectivePage - 1)}
-              disabled={effectivePage <= 1}
+                </Link>
+                {draft.status !== "ARCHIVED" && draft.status !== "DISCARDED" && (
+                  <GamePixelTooltip title={copy.discardDraft} lines={[draft.displayName || copy.unnamedDraft]}>
+                    <button
+                      className="icon-remove"
+                      type="button"
+                      aria-label={deleting.has(draft.draftId) ? copy.discardingDraft : copy.discardDraft}
+                      onClick={() => setConfirmingDraftId(draft.draftId)}
+                      disabled={deleting.has(draft.draftId)}
+                    >
+                      ×
+                    </button>
+                  </GamePixelTooltip>
+                )}
+              </li>
+            ))}
+          </ul>
+          {total > 0 && (
+            <nav
+              className="draft-pagination"
+              aria-label={copy.myDrafts}
             >
-              {copy.previousPage}
-            </button>
-            <span
-              className="draft-pagination__meta"
-              role="status"
-              aria-label={`${copy.pageIndicator
-                .replace("{current}", String(effectivePage))
-                .replace("{total}", String(Math.max(totalPages, 1)))}, ${copy.draftsCount.replace("{count}", String(total))}`}
-            >
-              {copy.pageIndicator
-                .replace("{current}", String(effectivePage))
-                .replace("{total}", String(Math.max(totalPages, 1)))}
-              <span aria-hidden="true"> · </span>
-              {copy.draftsCount.replace("{count}", String(total))}
-            </span>
-            <button
-              className="btn btn-ghost"
-              type="button"
-              onClick={() => goToPage(effectivePage + 1)}
-              disabled={effectivePage >= totalPages}
-            >
-              {copy.nextPage}
-            </button>
-          </nav>
-        )}
-      </section>
-
-      <section className="feature-grid" aria-label={copy.quickLinksLabel}>
-        <Link className="feature-link" to="/cookbook">
-          <span className="mode-icon" aria-hidden="true">
-            <GameUiIcon name="collections" size={30} />
-          </span>
-          <span>
-            <h3>{copy.cookbook}</h3>
-            <p>{copy.cookbookFeatureText}</p>
-          </span>
-          <span>{copy.viewCookbook}</span>
-        </Link>
-        <Link className="feature-link" to="/pack-menu">
-          <span className="mode-icon" aria-hidden="true">
-            <GameUiIcon name="gift" size={30} />
-          </span>
-          <span>
-            <h3>{copy.packMenu}</h3>
-            <p>{copy.packFeatureText}</p>
-          </span>
-          <span>{copy.preparePack}</span>
-        </Link>
-      </section>
+              <button
+                className="btn btn-ghost"
+                type="button"
+                onClick={() => goToPage(effectivePage - 1)}
+                disabled={effectivePage <= 1}
+              >
+                {copy.previousPage}
+              </button>
+              <span
+                className="draft-pagination__meta"
+                role="status"
+                aria-label={`${copy.pageIndicator
+                  .replace("{current}", String(effectivePage))
+                  .replace("{total}", String(Math.max(totalPages, 1)))}, ${copy.draftsCount.replace("{count}", String(total))}`}
+              >
+                {copy.pageIndicator
+                  .replace("{current}", String(effectivePage))
+                  .replace("{total}", String(Math.max(totalPages, 1)))}
+                <span aria-hidden="true"> · </span>
+                {copy.draftsCount.replace("{count}", String(total))}
+              </span>
+              <button
+                className="btn btn-ghost"
+                type="button"
+                onClick={() => goToPage(effectivePage + 1)}
+                disabled={effectivePage >= totalPages}
+              >
+                {copy.nextPage}
+              </button>
+            </nav>
+          )}
+        </section>
+      )}
 
       {confirmingDraftId && (
         <PixelModal

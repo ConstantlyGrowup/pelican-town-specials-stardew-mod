@@ -956,6 +956,7 @@ describe("ask gus review", () => {
     renderPage();
 
     const input = await screen.findByLabelText(copy.regenerationInstructionsLabel);
+    fireEvent.click(screen.getByText(copy.regenerationInstructionsLabel));
     fireEvent.change(input, { target: { value: "鱼片切厚一点" } });
     fireEvent.click(await screen.findByRole("button", { name: copy.fullRegenerate }));
     expect(await screen.findByRole("button", { name: copy.usePersonalProvider })).toBeVisible();
@@ -1152,13 +1153,16 @@ describe("ask gus review", () => {
     );
 
     expect(await screen.findByRole("button", { name: copy.fullRegenerate })).toBeVisible();
-    // StrictMode's doubled effects still start exactly one round.
-    expect(bodies).toEqual([{ generatePreview: true }]);
     if (!strict) {
       // The hand-over flag is consumed, so a refresh never starts a second round.
       // (Checked without StrictMode only; the app itself does not render in StrictMode.)
-      expect(screen.getByTestId("location-state")).toHaveTextContent('/drafts/draft-1 {"generatePreview":true}');
+      // Router replacement can commit after the mocked generation finishes.
+      await waitFor(() => {
+        expect(screen.getByTestId("location-state")).toHaveTextContent('/drafts/draft-1 {"generatePreview":true}');
+      });
     }
+    // StrictMode's doubled effects still start exactly one round.
+    expect(bodies).toEqual([{ generatePreview: true }]);
     expect(screen.queryByRole("region", { name: "准备交给 Gus 鉴定" })).toBeNull();
   });
 
@@ -1211,13 +1215,15 @@ describe("M13 Task 59 regeneration instructions", () => {
     const label = await screen.findByLabelText(
       copy.regenerationInstructionsLabel,
     );
+    expect(label).not.toBeVisible();
+    fireEvent.click(screen.getByText(copy.regenerationInstructionsLabel));
     expect(label).toBeVisible();
     expect(label).toHaveAttribute("placeholder", copy.regenerationInstructionsPlaceholder);
     expect(label).toHaveAttribute("maxlength", "500");
     expect(
       screen.getByRole("button", { name: copy.fullRegenerate }),
     ).toBeVisible();
-    expect(screen.getByText(copy.regenerationInstructionsHint)).toBeVisible();
+    expect(screen.queryByText(/说明只作用于下一次完整重新生成/)).toBeNull();
   });
 
   it("submits the instruction as the generate body on full regeneration", async () => {
@@ -1242,6 +1248,7 @@ describe("M13 Task 59 regeneration instructions", () => {
     const input = await screen.findByLabelText(
       copy.regenerationInstructionsLabel,
     );
+    fireEvent.click(screen.getByText(copy.regenerationInstructionsLabel));
     fireEvent.change(input, {
       target: { value: "  鱼片切厚一点，摆成扇形。  " },
     });
@@ -1276,6 +1283,7 @@ describe("M13 Task 59 regeneration instructions", () => {
     renderPage();
 
     const input = await screen.findByLabelText(copy.regenerationInstructionsLabel);
+    fireEvent.click(screen.getByText(copy.regenerationInstructionsLabel));
     fireEvent.change(input, { target: { value: "鱼片切厚一点" } });
     fireEvent.click(screen.getByRole("button", { name: copy.fullRegenerate }));
 
@@ -1309,6 +1317,7 @@ describe("M13 Task 59 regeneration instructions", () => {
     renderPage();
 
     const input = await screen.findByLabelText(copy.regenerationInstructionsLabel);
+    fireEvent.click(screen.getByText(copy.regenerationInstructionsLabel));
     fireEvent.change(input, { target: { value: "我刚输入的新要求" } });
     releaseProgress();
 
@@ -1371,6 +1380,7 @@ describe("M13 Task 59 regeneration instructions", () => {
     renderPage();
 
     const input = await screen.findByLabelText(copy.regenerationInstructionsLabel);
+    fireEvent.click(screen.getByText(copy.regenerationInstructionsLabel));
     fireEvent.change(input, { target: { value: "鱼片切厚一点" } });
     fireEvent.click(screen.getByRole("button", { name: copy.fullRegenerate }));
     await screen.findByText(copy.generationProgressSaved);

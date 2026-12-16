@@ -90,12 +90,12 @@ function renderCookbook(entry = "/cookbook?tab=fishing") {
 describe("Cookbook fish codex & Willy's shop", () => {
   it("keeps the dishes tab as the default and switches to the codex", async () => {
     renderCookbook("/cookbook");
-    expect(screen.getByRole("tab", { name: copy.cookbookTabDishes })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tab", { name: new RegExp(copy.cookbookTabDishes) })).toHaveAttribute("aria-selected", "true");
     expect(screen.queryByText(copy.codexFishTitle)).toBeNull();
 
-    fireEvent.click(screen.getByRole("tab", { name: copy.cookbookTabFishing }));
+    fireEvent.click(screen.getByRole("tab", { name: new RegExp(copy.cookbookTabFishing) }));
 
-    expect(screen.getByRole("tab", { name: copy.cookbookTabFishing })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tab", { name: new RegExp(copy.cookbookTabFishing) })).toHaveAttribute("aria-selected", "true");
     expect(await screen.findByText(copy.codexFishTitle)).toBeInTheDocument();
   });
 
@@ -105,26 +105,29 @@ describe("Cookbook fish codex & Willy's shop", () => {
 
     const sunfish = within(codex).getByRole("listitem", { name: "太阳鱼" });
     expect(sunfish).toHaveClass("is-caught");
-    expect(sunfish).toHaveTextContent("累计钓获 3 条");
-    expect(sunfish).toHaveTextContent("基础价 30G");
+    expect(sunfish).toHaveTextContent("×3 · 30G");
+    expect(sunfish).not.toHaveTextContent(copy.codexFishNotes.sunfish);
+    fireEvent.pointerEnter(sunfish.querySelector("img") as Element);
+    expect(screen.getByRole("tooltip")).toHaveTextContent(copy.codexFishNotes.sunfish);
+    fireEvent.pointerLeave(sunfish.querySelector("img") as Element);
     const unknown = within(codex).getAllByRole("listitem", { name: copy.codexUnknownFish });
     expect(unknown).toHaveLength(5);
     expect(unknown[0]).toHaveClass("is-unknown");
     expect(unknown[0]).toHaveTextContent("???");
 
-    const summary = screen.getByRole("region", { name: copy.codexSummaryLabel });
-    expect(summary).toHaveTextContent("3 / 8");
+    const summary = screen.getByRole("region", { name: copy.codexBadgesTitle });
+    expect(screen.getByRole("tab", { name: /鱼获图鉴/ })).toHaveTextContent("3/8");
     expect(summary).toHaveTextContent("1 / 4");
     expect(summary).toHaveTextContent("400G");
 
     const badgesSection = screen.getByText(copy.codexBadgesTitle).closest("section") as HTMLElement;
     expect(within(badgesSection).getByText("铱星紫晶星辉")).toBeInTheDocument();
-    expect(within(badgesSection).getByRole("link", { name: copy.codexUseInBlueprint })).toHaveAttribute("href", "/create");
+    expect(within(badgesSection).getByRole("link", { name: copy.codexUseInBlueprint })).toHaveAttribute("href", "/create?mode=blueprint");
   });
 
   it("trades gold for a badge in Willy's shop and updates the balance at once", async () => {
     renderCookbook();
-    fireEvent.click(await screen.findByRole("button", { name: new RegExp(copy.willyEnter) }));
+    fireEvent.click(await screen.findByRole("button", { name: new RegExp(copy.willyShopTitle) }));
     const dialog = screen.getByRole("dialog", { name: copy.willyShopTitle });
 
     expect(within(dialog).getByRole("img", { name: copy.willyPortraitAlt })).toBeInTheDocument();
@@ -148,7 +151,7 @@ describe("Cookbook fish codex & Willy's shop", () => {
 
     fireEvent.click(within(dialog).getByRole("button", { name: copy.pickClose }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    const summary = screen.getByRole("region", { name: copy.codexSummaryLabel });
+    const summary = screen.getByRole("region", { name: copy.codexBadgesTitle });
     expect(summary).toHaveTextContent("50G");
     expect(summary).toHaveTextContent("2 / 4");
   });
@@ -160,7 +163,7 @@ describe("Cookbook fish codex & Willy's shop", () => {
       ),
     );
     renderCookbook();
-    fireEvent.click(await screen.findByRole("button", { name: new RegExp(copy.willyEnter) }));
+    fireEvent.click(await screen.findByRole("button", { name: new RegExp(copy.willyShopTitle) }));
     const dialog = screen.getByRole("dialog", { name: copy.willyShopTitle });
     fireEvent.click(
       within(dialog).getByRole("button", { name: copy.willyBuyLabel.replace("{name}", "垂钓金星奖章").replace("{price}", "150") }),
@@ -173,7 +176,7 @@ describe("Cookbook fish codex & Willy's shop", () => {
     shop = shopView(0, []);
     renderCookbook();
     expect(await screen.findByText(copy.codexBadgesEmpty)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: copy.codexVisitShop }));
+    fireEvent.click(screen.getByRole("button", { name: new RegExp(copy.willyShopTitle) }));
     expect(screen.getByRole("dialog", { name: copy.willyShopTitle })).toBeInTheDocument();
   });
 });

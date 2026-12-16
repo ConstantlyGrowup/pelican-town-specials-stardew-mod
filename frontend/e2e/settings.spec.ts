@@ -133,16 +133,19 @@ test("copies the chat URL and typed key and lets the image channel save independ
   await installSettingsRoutes(page, { trial: trialStatus() });
   await page.goto("/settings", { waitUntil: "networkidle" });
 
-  const chat = page.getByRole("region", { name: "对话与视觉通道" });
-  const image = page.getByRole("region", { name: "图像生成通道" });
-  await chat.getByLabel("对话 Base URL").fill("https://talk.example.test/v1");
-  await chat.getByLabel("对话 API Key").fill("fixture-chat-key");
-  await image.getByRole("button", { name: "一键复用对话通道配置" }).click();
+  const chat = page.getByRole("region", { name: "对话与识图" });
+  const image = page.getByRole("region", { name: "图像生成" });
+  await chat.getByLabel("对话服务地址").fill("https://talk.example.test/v1");
+  await chat.getByLabel("对话密钥").fill("fixture-chat-key");
+  await image.getByRole("button", { name: "沿用对话服务设置" }).click();
 
-  const imageUrl = image.getByLabel("生图 Base URL");
-  const imageModel = image.getByLabel("图像模型 ID");
-  const imageTimeout = image.getByLabel("图像超时（秒）");
-  const imageKey = image.getByLabel("生图 API Key");
+  const imageUrl = image.getByLabel("生图服务地址");
+  const imageModel = image.getByLabel("生图模型");
+  const imageTimeout = page.getByLabel("图像超时（秒）");
+  await expect(imageTimeout).toBeHidden();
+  await page.getByText("高级连接参数").click();
+  await expect(imageTimeout).toBeVisible();
+  const imageKey = image.getByLabel("生图密钥");
   await expect(imageUrl).toHaveValue("https://talk.example.test/v1");
   await expect(imageKey).toHaveValue("fixture-chat-key");
   await imageUrl.fill("https://draw.example.test/v2");
@@ -157,7 +160,7 @@ test("copies the chat URL and typed key and lets the image channel save independ
   expect((await saveKey).postDataJSON()).toEqual({ apiKey: "fixture-image-key" });
   await expect(imageKey).toHaveValue("");
   await expect(imageKey).toHaveAccessibleDescription("已配置");
-  await expect(chat.getByLabel("对话 API Key")).toHaveAccessibleDescription("未配置");
+  await expect(chat.getByLabel("对话密钥")).toHaveAccessibleDescription("未配置");
 
   const saveSettings = page.waitForRequest((request) =>
     request.url().endsWith("/settings/provider") && request.method() === "PUT"

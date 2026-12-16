@@ -11,7 +11,9 @@ test.describe("Task21 keyboard and semantic smoke", () => {
   test("skip link enters main and every core page has one h1", async ({ page }) => {
     for (const path of ["/", "/create", "/cookbook", "/settings", "/not-found"]) {
       await page.goto(path, { waitUntil: "networkidle" });
-      await expect(page.locator("h1:visible")).toHaveCount(1);
+      await expect(page.locator("h1")).toHaveCount(1);
+      await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
+      await expect(page.locator(".eyebrow, .page-subtitle")).toHaveCount(0);
     }
     await page.goto("/", { waitUntil: "networkidle" });
     await page.keyboard.press("Tab");
@@ -22,16 +24,19 @@ test.describe("Task21 keyboard and semantic smoke", () => {
 
   test("create and settings controls expose labels", async ({ page }) => {
     await page.goto("/create", { waitUntil: "networkidle" });
-    await expect(page.getByLabel("上传菜品照片")).toBeAttached();
-    await expect(page.getByLabel("补充说明（可选）")).toBeAttached();
+    await expect(page.getByLabel("放一张菜品照片")).toBeAttached();
+    const note = page.getByRole("button", { name: /给 Gus 留句话/ });
+    await expect(note).toHaveAttribute("aria-expanded", "false");
+    await note.press("Enter");
+    await expect(page.getByRole("textbox", { name: "给 Gus 留句话" })).toBeVisible();
 
     await page.goto("/settings", { waitUntil: "networkidle" });
-    const chat = page.getByRole("region", { name: "对话与视觉通道" });
-    const image = page.getByRole("region", { name: "图像生成通道" });
-    for (const label of ["对话 Base URL", "视觉模型 ID", "文本模型 ID", "对话 API Key"]) {
+    const chat = page.getByRole("region", { name: "对话与识图" });
+    const image = page.getByRole("region", { name: "图像生成" });
+    for (const label of ["对话服务地址", "识图模型", "对话模型", "对话密钥"]) {
       await expect(chat.getByLabel(label)).toBeAttached();
     }
-    for (const label of ["生图 Base URL", "图像模型 ID", "生图 API Key"]) {
+    for (const label of ["生图服务地址", "生图模型", "生图密钥"]) {
       await expect(image.getByLabel(label)).toBeAttached();
     }
   });

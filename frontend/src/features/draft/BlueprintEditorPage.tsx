@@ -1,8 +1,11 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { type ChangeEvent, useCallback, useEffect, useRef, useState } from "react";
+import { type ChangeEvent, useEffect, useRef, useState } from "react";
 import { useForm, useFormState } from "react-hook-form";
 import { useNavigate, useParams } from "react-router-dom";
 import { apiClient, assetUrl, getCsrfToken } from "../../api/client";
+import { StardewDishTooltipCard } from "../../components/ui/StardewDishTooltipCard";
+import { GamePixelTooltip } from "../../components/ui/GamePixelTooltip";
+import { GameObjectIcon } from "../../components/ui/GameAssetIcon";
 import { DishVisuals } from "../../components/DishVisuals";
 import { PixelModal } from "../../components/ui/PixelModal";
 import type { components } from "../../api/generated/schema";
@@ -63,10 +66,8 @@ export function BlueprintEditorPage() {
     | "hardValidationBlocking"
     | null
   >(null);
-  const [iconBase64, setIconBase64] = useState<string | null>(null);
-  const onIconChange = useCallback((snapshot: PixelIconSnapshot) => {
-    setIconBase64(snapshot.pngBase64);
-  }, []);
+  const [icon, onIconChange] = useState<PixelIconSnapshot>({ pngBase64: null, edited: false });
+  const iconBase64 = icon.pngBase64;
   const [busy, setBusy] = useState(false);
   const [preferenceBusy, setPreferenceBusy] = useState(false);
   const [confirmingDiscard, setConfirmingDiscard] = useState(false);
@@ -526,14 +527,13 @@ export function BlueprintEditorPage() {
   }
 
   // Step 2 previews the icon being drawn (unsaved), else the saved one.
-  const liveIconUrl = iconBase64 ? `data:image/png;base64,${iconBase64}` : iconUrl;
+  const liveIconUrl = iconBase64 ? `data:image/png;base64,${iconBase64}` : icon.edited ? null : iconUrl;
   const advancedHasIssues = hardIssues.some((issue) => issue.kind !== "ingredientCount" && issue.kind !== "sellPrice");
 
   return (
     <main className="blueprint-page" data-theme="blueprint">
       <div className="page-header blueprint-page-header">
         <div>
-          <p className="eyebrow">{copy.eyebrowBlueprintStudio}</p>
           <h1>{copy.editingBlueprint}</h1>
         </div>
         <div className="blueprint-revision-badge">
@@ -597,435 +597,410 @@ export function BlueprintEditorPage() {
       </section>
 
       {step === 2 && (
-      <div className="blueprint-layout">
-        <aside className="blueprint-sidebar">
-          <button className="btn btn-ghost blueprint-back" type="button" onClick={() => setStep(1)}>
-            {copy.blueprintBackToIcon}
-          </button>
-          <section className="paper-panel blueprint-icon-preview" aria-label={copy.blueprintIconPreviewTitle}>
-            <h2>{copy.blueprintIconPreviewTitle}</h2>
-            {liveIconUrl ? (
-              <span className="blueprint-icon-preview__stage">
-                <img src={liveIconUrl} alt={copy.blueprintIconPreviewTitle} width={128} height={128} />
-              </span>
-            ) : (
-              <p className="hint">{copy.blueprintIconPreviewEmpty}</p>
-            )}
-          </section>
-        {/* The saved pictures (photo / preview / icon); a fresh pixel-only draft has none yet. */}
-        {(draft.source.originalImageAssetId || draft.visuals?.previewAssetId || iconUrl) && (
-          <section
-            className={`paper-panel preview-frame${previewStale ? " stale-preview" : ""}`}
-            aria-label={copy.previewResourceAria.replace("{name}", visualName)}
-          >
-            <DishVisuals
-              name={visualName}
-              originalId={draft.source.originalImageAssetId}
-              previewId={draft.visuals?.previewAssetId}
-              iconId={draft.visuals?.icon16AssetId}
-              frameClass="blueprint-dish-visual"
-            />
-          </section>
-        )}
-          {pixelOnly ? (
-            <div className="blueprint-status-card pixel-only-card" role="note" aria-label={copy.pixelOnlyModeTitle}>
-              <span className="status-icon" aria-hidden="true">ⓘ</span>
-              <span>
-                <strong>{copy.pixelOnlyModeTitle}</strong>
-                <br />
-                {copy.pixelOnlyModeHint}
-              </span>
-            </div>
-          ) : (
-            <div className="blueprint-status-card">
-              <span className="status-icon" aria-hidden="true">ⓘ</span>
-              <span>{copy.saveThenUpdateHint}</span>
-            </div>
-          )}
-          {canApplyLocal && (
-            <div className="card blueprint-visual-paths">
-              <p>{copy.localVisualsHint}</p>
-              <button
-                className="btn btn-primary btn-local-visuals"
-                type="button"
-                onClick={() => void onApplyLocalVisuals()}
-                disabled={busy || generation.phase === "streaming" || !iconBase64 || hasHardIssues}
-              >
-                {busy ? copy.applyingLocalVisuals : copy.applyLocalVisuals}
-              </button>
-              {!iconBase64 && <span className="hint">{copy.localVisualsNeedIcon}</span>}
-              {(actionError === "localVisualsFailed" ||
-                actionError === "localVisualsGameplayInvalid" ||
-                actionError === "hardValidationBlocking") && (
-                <div className="status-banner status-error" role="alert">
-                  {copy[actionError]}
-                </div>
-              )}
-              {canGenerate && (
-                <>
-                  <p className="hint">{generationHint}</p>
-                  <button
-                    className="btn btn-ai-assist"
-                    type="button"
-                    onClick={beginVisualGeneration}
-                    disabled={generation.phase === "streaming" || busy}
-                  >
-                    {generation.phase === "streaming"
-                      ? generationStreamingLabel
-                      : generationLabel}
-                  </button>
-                </>
-              )}
-            </div>
-          )}
-          <GenerationTimingBadge timing={generation.timing} />
-          <TrialUsageBadge fact={generation.trialUsage} />
-        </aside>
-        <section className="blueprint-canvas">
-      {generation.phase === "streaming" && (
-        <GenerationProgress
-          currentStage={generation.currentStage}
-          succeededStages={generation.succeededStages}
-          skippedStages={generation.skippedStages}
-          blueprint
-          totalStages={generation.totalStages}
-          preparingLabel={copy.updatingPreview}
-          onCancel={generation.cancel}
-        />
-      )}
-      {generation.phase === "error" && generation.error && (
-        <GenerationError
-          error={generation.error}
-          onRetry={canGenerate ? beginVisualGeneration : undefined}
-          onTakeover={canGenerate ? onTakeoverPersonal : undefined}
-          onConfigure={canGenerate ? onConfigurePersonal : undefined}
-          onDiscard={() => setConfirmingDiscard(true)}
-          actionPending={busy || preferenceBusy}
-        />
-      )}
-      {generation.phase === "cancelled" && (
-        <p className="status-banner status-warning">{copy.generationCancelled}</p>
-      )}
-      {hasHardIssues && (
-        <div className="status-banner status-error" role="alert">
-          {copy.hardValidationBlocking}
-        </div>
-      )}
-      <form
-        onSubmit={(event) => {
-          event.preventDefault();
-          void onSave();
-        }}
-        className="blueprint-section blueprint-form"
-      >
-        <div className="blueprint-section-heading">
-          <p className="eyebrow">{copy.eyebrowIdentity}</p>
-          <span className="field-counter">{copy.userEditable}</span>
-        </div>
-        <p className="hint blueprint-defaults-note">{copy.blueprintDefaultsNote}</p>
-        <div className="field">
-          <label htmlFor="displayName">{copy.displayNameLabel}</label>
-          <input
-            id="displayName"
-            {...form.register("displayName", {
-              onChange: (event: ChangeEvent<HTMLInputElement>) => {
-                if (autoInternalNameRef.current) {
-                  form.setValue("internalName", deriveInternalName(event.target.value), { shouldDirty: true });
-                }
-              },
-            })}
-          />
-          {formState.errors.displayName && (
-            <span className="error" role="alert">
-              {formState.errors.displayName.message}
-            </span>
-          )}
-        </div>
-        <div className="field">
-          <label htmlFor="categoryLabel">{copy.categoryLabel}</label>
-          <div>
-            {categoryLabel ? (
-              <>
-                <span id="categoryLabel" className="picker-value">
-                  {metaDisplayLabel(categoryLabel, locale)}
-                </span>
-                <button
-                  className="blueprint-selection-remove"
-                  type="button"
-                  aria-label={copy.removeCategoryAriaLabel.replace(
-                    "{category}",
-                    metaDisplayLabel(categoryLabel, locale),
-                  )}
-                  title={copy.removeCategory}
-                  onClick={removeCategory}
-                >
-                  <span aria-hidden="true">×</span>
-                </button>
-              </>
-            ) : (
-              <span id="categoryLabel" className="picker-value">
-                —
-              </span>
-            )}
-            <button
-              className="btn"
-              type="button"
-              onClick={() => setCategoryPickerOpen(true)}
-            >
-              {copy.pickCategory}
+        <div className="blueprint-layout">
+          <aside className="blueprint-sidebar">
+            <button className="btn btn-ghost blueprint-back" type="button" onClick={() => setStep(1)}>
+              {copy.blueprintBackToIcon}
             </button>
-          </div>
-          {formState.errors.categoryLabel && (
-            <span className="error" role="alert">
-              {formState.errors.categoryLabel.message}
-            </span>
-          )}
-        </div>
-        <div className="field">
-          <label htmlFor="description">{copy.descriptionLabel}</label>
-          <textarea id="description" {...form.register("description")} />
-          <span className="hint">{copy.descriptionHint}</span>
-          {formState.errors.description && (
-            <span className="error" role="alert">
-              {formState.errors.description.message}
-            </span>
-          )}
-        </div>
-        <div className="field">
-          <label>{copy.ingredientsLabel}</label>
-          <button
-            className="btn"
-            type="button"
-            onClick={() => setIngredientPickerOpen(true)}
-            disabled={ingredients.length >= MAX_BLUEPRINT_INGREDIENTS}
-          >
-            {copy.pickIngredient}
-          </button>
-          {ingredients.length >= MAX_BLUEPRINT_INGREDIENTS && (
-            <span className="hint">{copy.ingredientLimitReached}</span>
-          )}
-          {issuesOf("ingredientCount").map((issue) => (
-            <span className="error" role="alert" key={issue.kind}>
-              {hardIssueMessage(issue)}
-            </span>
-          ))}
-        </div>
-        <ul>
-          {ingredients.map((ingredient) => (
-            <li key={ingredient.itemId}>
-              {copy.ingredientRowLabel
-                .replace("{name}", ingredient.displayName)
-                .replace("{id}", ingredient.itemId)}
-              <label>
-                {copy.ingredientQuantityLabel}
-                <input
-                  type="number"
-                  min={1}
-                  max={99}
-                  value={ingredient.quantity}
-                  onChange={(event) =>
-                    updateQuantity(ingredient.itemId, Number(event.target.value))
-                  }
-                />
-              </label>
-              <button className="btn" type="button" onClick={() => removeIngredient(ingredient.itemId)}>
-                {copy.removeIngredient}
-              </button>
-            </li>
-          ))}
-        </ul>
-
-        <div className="field">
-          <label htmlFor="sellPrice">{copy.sellPriceLabel}</label>
-          <input
-            id="sellPrice"
-            type="number"
-            min={1}
-            max={50000}
-            aria-invalid={issuesOf("sellPrice").length > 0}
-            {...form.register("sellPrice", { valueAsNumber: true })}
-          />
-          {issuesOf("sellPrice").map((issue) => (
-            <span className="error" role="alert" key={issue.kind}>
-              {hardIssueMessage(issue)}
-            </span>
-          ))}
-        </div>
-        <details
-          className="blueprint-advanced"
-          open={advancedOpen || advancedHasIssues}
-          onToggle={(event) => setAdvancedOpen(event.currentTarget.open)}
-        >
-          <summary>{copy.blueprintAdvancedSettings}</summary>
-          <div className="field">
-            <label htmlFor="internalName">{copy.internalNameLabel}</label>
-            <input
-              id="internalName"
-              {...form.register("internalName", {
-                onChange: () => {
-                  autoInternalNameRef.current = false;
-                },
-              })}
+            <StardewDishTooltipCard
+              iconPreviewUrl={liveIconUrl}
+              dish={{ ...watchedValues, ingredients }}
             />
-            <span className="hint">{copy.internalNameHint}</span>
-            {formState.errors.internalName && (
-              <span className="error" role="alert">
-                {formState.errors.internalName.message}
-              </span>
+            {!pixelOnly && (
+              <section
+                className={`paper-panel preview-frame${previewStale ? " stale-preview" : ""}`}
+                aria-label={copy.previewResourceAria.replace("{name}", visualName)}
+              >
+                <DishVisuals
+                  name={visualName}
+                  originalId={draft.source.originalImageAssetId}
+                  previewId={draft.visuals?.previewAssetId}
+                  iconId={draft.visuals?.icon16AssetId}
+                  frameClass="blueprint-dish-visual"
+                />
+              </section>
             )}
-          </div>
-          <div className="field">
-            <label htmlFor="tags">{copy.tagsLabel}</label>
-            <div>
-              <span id="tags" className="picker-value blueprint-tags-value">
-                {tagList.length > 0
-                  ? tagList.map((tag) => (
-                      <span className="blueprint-selection-chip" key={tag}>
-                        <span>{metaDisplayLabel(tag, locale)}</span>
+            {canApplyLocal && (
+              <div className="card blueprint-visual-paths">
+                <GamePixelTooltip title={copy.applyLocalVisuals}
+                  lines={[iconBase64 ? copy.localVisualsHint : copy.localVisualsNeedIcon]}>
+                  <button
+                    className="btn btn-primary btn-local-visuals"
+                    type="button"
+                    onClick={() => void onApplyLocalVisuals()}
+                    disabled={busy || generation.phase === "streaming" || !iconBase64 || hasHardIssues}
+                  >
+                    {busy ? copy.applyingLocalVisuals : copy.applyLocalVisuals}
+                  </button>
+                </GamePixelTooltip>
+                {(actionError === "localVisualsFailed" ||
+                  actionError === "localVisualsGameplayInvalid" ||
+                  actionError === "hardValidationBlocking") && (
+                  <div className="status-banner status-error" role="alert">
+                    {copy[actionError]}
+                  </div>
+                )}
+                {canGenerate && (
+                  <GamePixelTooltip title={generationLabel} lines={[generationHint]}>
+                    <button
+                      className="btn btn-ai-assist"
+                      type="button"
+                      onClick={beginVisualGeneration}
+                      disabled={generation.phase === "streaming" || busy}
+                    >
+                      {generation.phase === "streaming"
+                        ? generationStreamingLabel
+                        : generationLabel}
+                    </button>
+                  </GamePixelTooltip>
+                )}
+              </div>
+            )}
+            <GenerationTimingBadge timing={generation.timing} />
+            <TrialUsageBadge fact={generation.trialUsage} />
+          </aside>
+          <section className="blueprint-canvas">
+            {generation.phase === "streaming" && (
+              <GenerationProgress
+                currentStage={generation.currentStage}
+                succeededStages={generation.succeededStages}
+                skippedStages={generation.skippedStages}
+                blueprint
+                totalStages={generation.totalStages}
+                preparingLabel={copy.updatingPreview}
+                onCancel={generation.cancel}
+              />
+            )}
+            {generation.phase === "error" && generation.error && (
+              <GenerationError
+                error={generation.error}
+                onRetry={canGenerate ? beginVisualGeneration : undefined}
+                onTakeover={canGenerate ? onTakeoverPersonal : undefined}
+                onConfigure={canGenerate ? onConfigurePersonal : undefined}
+                onDiscard={() => setConfirmingDiscard(true)}
+                actionPending={busy || preferenceBusy}
+              />
+            )}
+            {generation.phase === "cancelled" && (
+              <p className="status-banner status-warning">{copy.generationCancelled}</p>
+            )}
+            {hasHardIssues && (
+              <div className="status-banner status-error" role="alert">
+                {copy.hardValidationBlocking}
+              </div>
+            )}
+            <form
+              onSubmit={(event) => {
+                event.preventDefault();
+                void onSave();
+              }}
+              className="blueprint-section blueprint-form"
+            >
+              <div className="field">
+                <label htmlFor="displayName">{copy.displayNameLabel}</label>
+                <input
+                  id="displayName"
+                  {...form.register("displayName", {
+                    onChange: (event: ChangeEvent<HTMLInputElement>) => {
+                      if (autoInternalNameRef.current) {
+                        form.setValue("internalName", deriveInternalName(event.target.value), { shouldDirty: true });
+                      }
+                    },
+                  })}
+                />
+                {formState.errors.displayName && (
+                  <span className="error" role="alert">
+                    {formState.errors.displayName.message}
+                  </span>
+                )}
+              </div>
+              <div className="field">
+                <label htmlFor="categoryLabel">{copy.categoryLabel}</label>
+                <div>
+                  {categoryLabel ? (
+                    <>
+                      <span id="categoryLabel" className="picker-value">
+                        {metaDisplayLabel(categoryLabel, locale)}
+                      </span>
+                      <GamePixelTooltip title={copy.removeCategory}>
                         <button
                           className="blueprint-selection-remove"
                           type="button"
-                          aria-label={copy.removeTagAriaLabel.replace(
-                            "{tag}",
-                            metaDisplayLabel(tag, locale),
+                          aria-label={copy.removeCategoryAriaLabel.replace(
+                            "{category}",
+                            metaDisplayLabel(categoryLabel, locale),
                           )}
-                          title={copy.removeTag}
-                          onClick={() => removeTag(tag)}
+                          onClick={removeCategory}
                         >
                           <span aria-hidden="true">×</span>
                         </button>
-                      </span>
-                    ))
-                  : "—"}
-              </span>
-              <button
-                className="btn"
-                type="button"
-                onClick={() => setTagPickerOpen(true)}
+                      </GamePixelTooltip>
+                    </>
+                  ) : (
+                    <span id="categoryLabel" className="picker-value">
+                      —
+                    </span>
+                  )}
+                  <button
+                    className="btn"
+                    type="button"
+                    onClick={() => setCategoryPickerOpen(true)}
+                  >
+                    {copy.pickCategory}
+                  </button>
+                </div>
+                {formState.errors.categoryLabel && (
+                  <span className="error" role="alert">
+                    {formState.errors.categoryLabel.message}
+                  </span>
+                )}
+              </div>
+              <div className="field">
+                <label htmlFor="description">{copy.descriptionLabel}</label>
+                <textarea id="description" {...form.register("description")} />
+                {formState.errors.description && (
+                  <span className="error" role="alert">
+                    {formState.errors.description.message}
+                  </span>
+                )}
+              </div>
+              <div className="field">
+                <label>{copy.ingredientsLabel}</label>
+                <button
+                  className="btn"
+                  type="button"
+                  onClick={() => setIngredientPickerOpen(true)}
+                  disabled={ingredients.length >= MAX_BLUEPRINT_INGREDIENTS}
+                >
+                  {copy.pickIngredient}
+                </button>
+                {ingredients.length >= MAX_BLUEPRINT_INGREDIENTS && (
+                  <span className="hint">{copy.ingredientLimitReached}</span>
+                )}
+                {issuesOf("ingredientCount").map((issue) => (
+                  <span className="error" role="alert" key={issue.kind}>
+                    {hardIssueMessage(issue)}
+                  </span>
+                ))}
+              </div>
+              <ul className="recipe-ingredients">
+                {ingredients.map((ingredient) => (
+                  <li key={ingredient.itemId}>
+                    <GameObjectIcon itemId={ingredient.itemId} size={24} />
+                    <span>{ingredient.displayName}</span>
+                    <label>
+                      <span className="visually-hidden">{copy.ingredientQuantityLabel}</span>
+                      <input
+                        type="number"
+                        min={1}
+                        max={99}
+                        value={ingredient.quantity}
+                        onChange={(event) =>
+                          updateQuantity(ingredient.itemId, Number(event.target.value))
+                        }
+                      />
+                    </label>
+                    <GamePixelTooltip title={copy.removeIngredientLabel.replace("{name}", ingredient.displayName)}>
+                      <button className="icon-remove" type="button"
+                        aria-label={copy.removeIngredientLabel.replace("{name}", ingredient.displayName)}
+                        onClick={() => removeIngredient(ingredient.itemId)}>×</button>
+                    </GamePixelTooltip>
+                  </li>
+                ))}
+              </ul>
+
+              <div className="field">
+                <label htmlFor="sellPrice">{copy.sellPriceLabel}</label>
+                <input
+                  id="sellPrice"
+                  type="number"
+                  min={1}
+                  max={50000}
+                  aria-invalid={issuesOf("sellPrice").length > 0}
+                  {...form.register("sellPrice", { valueAsNumber: true })}
+                />
+                {issuesOf("sellPrice").map((issue) => (
+                  <span className="error" role="alert" key={issue.kind}>
+                    {hardIssueMessage(issue)}
+                  </span>
+                ))}
+              </div>
+              <details
+                className="blueprint-advanced"
+                open={advancedOpen || advancedHasIssues}
+                onToggle={(event) => setAdvancedOpen(event.currentTarget.open)}
               >
-                {copy.pickTags}
-              </button>
-            </div>
-          </div>
-
-          <div className="field">
-            <label htmlFor="edibility">{copy.edibilityLabel}</label>
-            <input
-              id="edibility"
-              type="number"
-              min={0}
-              max={500}
-              aria-invalid={issuesOf("edibility").length > 0}
-              {...form.register("edibility", { valueAsNumber: true })}
-            />
-            {issuesOf("edibility").map((issue) => (
-              <span className="error" role="alert" key={issue.kind}>
-                {hardIssueMessage(issue)}
-              </span>
-            ))}
-          </div>
-          <div className="field">
-            <label htmlFor="isDrink">{copy.isDrinkLabel}</label>
-            <input id="isDrink" type="checkbox" {...form.register("isDrink")} />
-          </div>
-
-          <fieldset className="blueprint-buff">
-            <legend>{copy.buffSectionTitle}</legend>
-            {buff ? (
-              <>
+                <summary>{copy.blueprintAdvancedSettings}</summary>
                 <div className="field">
-                  <label htmlFor="buffDuration">{copy.buffDurationLabel}</label>
+                  <label htmlFor="internalName">{copy.internalNameLabel}</label>
                   <input
-                    id="buffDuration"
-                    type="number"
-                    min={10}
-                    max={1440}
-                    step={10}
-                    value={Number.isNaN(buff.durationMinutes) ? "" : buff.durationMinutes}
-                    aria-invalid={issuesOf("buffDuration").length > 0}
-                    onChange={(event) => setBuffDuration(event.target.valueAsNumber)}
+                    id="internalName"
+                    {...form.register("internalName", {
+                      onChange: () => {
+                        autoInternalNameRef.current = false;
+                      },
+                    })}
                   />
-                  {issuesOf("buffDuration").map((issue) => (
+                  <span className="hint">{copy.internalNameHint}</span>
+                  {formState.errors.internalName && (
+                    <span className="error" role="alert">
+                      {formState.errors.internalName.message}
+                    </span>
+                  )}
+                </div>
+                <div className="field">
+                  <label htmlFor="tags">{copy.tagsLabel}</label>
+                  <div>
+                    <span id="tags" className="picker-value blueprint-tags-value">
+                      {tagList.length > 0
+                        ? tagList.map((tag) => (
+                            <span className="blueprint-selection-chip" key={tag}>
+                              <span>{metaDisplayLabel(tag, locale)}</span>
+                              <GamePixelTooltip title={copy.removeTag}>
+                                <button
+                                  className="blueprint-selection-remove"
+                                  type="button"
+                                  aria-label={copy.removeTagAriaLabel.replace(
+                                    "{tag}",
+                                    metaDisplayLabel(tag, locale),
+                                  )}
+                                  onClick={() => removeTag(tag)}
+                                >
+                                  <span aria-hidden="true">×</span>
+                                </button>
+                              </GamePixelTooltip>
+                            </span>
+                          ))
+                        : "—"}
+                    </span>
+                    <button
+                      className="btn"
+                      type="button"
+                      onClick={() => setTagPickerOpen(true)}
+                    >
+                      {copy.pickTags}
+                    </button>
+                  </div>
+                </div>
+
+                <div className="field">
+                  <label htmlFor="edibility">{copy.edibilityLabel}</label>
+                  <input
+                    id="edibility"
+                    type="number"
+                    min={0}
+                    max={500}
+                    aria-invalid={issuesOf("edibility").length > 0}
+                    {...form.register("edibility", { valueAsNumber: true })}
+                  />
+                  {issuesOf("edibility").map((issue) => (
                     <span className="error" role="alert" key={issue.kind}>
                       {hardIssueMessage(issue)}
                     </span>
                   ))}
                 </div>
-                <div className="blueprint-buff-grid">
-                  {BUFF_ATTRIBUTE_KEYS.map((attribute) => {
-                    const attributeIssues = hardIssues.filter(
-                      (issue) => issue.kind === "buffAttribute" && issue.attribute === attribute,
-                    );
-                    const value = buff.attributes[attribute] ?? 0;
-                    return (
-                      <div className="field" key={attribute}>
-                        <label htmlFor={`buff-${attribute}`}>
-                          {copy.buffAttributeLabels[attribute]}
-                        </label>
+                <div className="field">
+                  <label htmlFor="isDrink">{copy.isDrinkLabel}</label>
+                  <input id="isDrink" type="checkbox" {...form.register("isDrink")} />
+                </div>
+
+                <fieldset className="blueprint-buff">
+                  <legend>{copy.buffSectionTitle}</legend>
+                  {buff ? (
+                    <>
+                      <div className="field">
+                        <label htmlFor="buffDuration">{copy.buffDurationLabel}</label>
                         <input
-                          id={`buff-${attribute}`}
+                          id="buffDuration"
                           type="number"
-                          min={BUFF_ATTRIBUTE_RANGES[attribute].min}
-                          max={BUFF_ATTRIBUTE_RANGES[attribute].max}
-                          value={Number.isNaN(value) ? "" : value}
-                          aria-invalid={attributeIssues.length > 0}
-                          onChange={(event) =>
-                            setBuffAttribute(
-                              attribute,
-                              Number.isNaN(event.target.valueAsNumber) ? 0 : event.target.valueAsNumber,
-                            )
-                          }
+                          min={10}
+                          max={1440}
+                          step={10}
+                          value={Number.isNaN(buff.durationMinutes) ? "" : buff.durationMinutes}
+                          aria-invalid={issuesOf("buffDuration").length > 0}
+                          onChange={(event) => setBuffDuration(event.target.valueAsNumber)}
                         />
-                        {attributeIssues.map((issue) => (
-                          <span className="error" role="alert" key={attribute}>
+                        {issuesOf("buffDuration").map((issue) => (
+                          <span className="error" role="alert" key={issue.kind}>
                             {hardIssueMessage(issue)}
                           </span>
                         ))}
                       </div>
-                    );
-                  })}
-                </div>
-                {issuesOf("buffNeedsAttribute").map((issue) => (
-                  <span className="error" role="alert" key={issue.kind}>
-                    {hardIssueMessage(issue)}
-                  </span>
-                ))}
-                <button
-                  className="btn"
-                  type="button"
-                  onClick={() => form.setValue("buff", null, { shouldDirty: true })}
-                >
-                  {copy.removeBuff}
-                </button>
-              </>
-            ) : (
-              <>
-                <p className="hint">{copy.noBuff}</p>
-                <button
-                  className="btn"
-                  type="button"
-                  onClick={() => form.setValue("buff", newBuff(), { shouldDirty: true })}
-                >
-                  {copy.addBuff}
-                </button>
-              </>
-            )}
-          </fieldset>
+                      <div className="blueprint-buff-grid">
+                        {BUFF_ATTRIBUTE_KEYS.map((attribute) => {
+                          const attributeIssues = hardIssues.filter(
+                            (issue) => issue.kind === "buffAttribute" && issue.attribute === attribute,
+                          );
+                          const value = buff.attributes[attribute] ?? 0;
+                          return (
+                            <div className="field" key={attribute}>
+                              <label htmlFor={`buff-${attribute}`}>
+                                {copy.buffAttributeLabels[attribute]}
+                              </label>
+                              <input
+                                id={`buff-${attribute}`}
+                                type="number"
+                                min={BUFF_ATTRIBUTE_RANGES[attribute].min}
+                                max={BUFF_ATTRIBUTE_RANGES[attribute].max}
+                                value={Number.isNaN(value) ? "" : value}
+                                aria-invalid={attributeIssues.length > 0}
+                                onChange={(event) =>
+                                  setBuffAttribute(
+                                    attribute,
+                                    Number.isNaN(event.target.valueAsNumber) ? 0 : event.target.valueAsNumber,
+                                  )
+                                }
+                              />
+                              {attributeIssues.map((issue) => (
+                                <span className="error" role="alert" key={attribute}>
+                                  {hardIssueMessage(issue)}
+                                </span>
+                              ))}
+                            </div>
+                          );
+                        })}
+                      </div>
+                      {issuesOf("buffNeedsAttribute").map((issue) => (
+                        <span className="error" role="alert" key={issue.kind}>
+                          {hardIssueMessage(issue)}
+                        </span>
+                      ))}
+                      <button
+                        className="btn"
+                        type="button"
+                        onClick={() => form.setValue("buff", null, { shouldDirty: true })}
+                      >
+                        {copy.removeBuff}
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <p className="hint">{copy.noBuff}</p>
+                      <button
+                        className="btn"
+                        type="button"
+                        onClick={() => form.setValue("buff", newBuff(), { shouldDirty: true })}
+                      >
+                        {copy.addBuff}
+                      </button>
+                    </>
+                  )}
+                </fieldset>
 
-        </details>
+              </details>
 
-        {actionError &&
-          actionError !== "localVisualsFailed" &&
-          actionError !== "localVisualsGameplayInvalid" &&
-          actionError !== "hardValidationBlocking" && (
-            <div className="status-banner status-error">{copy[actionError]}</div>
-          )}
-        <button className="btn" type="submit" disabled={busy}>
-          {busy ? copy.saving : copy.saveDraft}
-        </button>
-      </form>
-        </section>
-      </div>
+              {actionError &&
+                actionError !== "localVisualsFailed" &&
+                actionError !== "localVisualsGameplayInvalid" &&
+                actionError !== "hardValidationBlocking" && (
+                  <div className="status-banner status-error">{copy[actionError]}</div>
+                )}
+              <button className="btn" type="submit" disabled={busy}>
+                {busy ? copy.saving : copy.saveDraft}
+              </button>
+            </form>
+          </section>
+        </div>
       )}
 
       <div className="blueprint-action-bar">

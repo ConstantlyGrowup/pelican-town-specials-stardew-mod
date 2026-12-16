@@ -113,7 +113,6 @@ export function PackMenuPage() {
       <main className="pack-page">
         <div className="page-header">
           <div>
-            <p className="eyebrow">{copy.eyebrowExportMenuBuilder}</p>
             <h1>{copy.packMenuTitle}</h1>
           </div>
         </div>
@@ -129,9 +128,7 @@ export function PackMenuPage() {
     <main className="pack-page">
       <div className="page-header">
         <div>
-          <p className="eyebrow">{copy.eyebrowExportPackage}</p>
           <h1>{copy.packMenuTitle}</h1>
-          <p className="page-subtitle">{copy.packMenuSubtitle}</p>
         </div>
         <span className="export-stamp">{copy.readyToValidateStamp}</span>
       </div>
@@ -140,7 +137,6 @@ export function PackMenuPage() {
         <section className="paper-panel pack-selection-panel">
           <div className="panel-section-heading">
             <div>
-              <p className="eyebrow">{copy.eyebrowSelectedItems}</p>
               <h2>{copy.selectedDishes}</h2>
             </div>
             <span className="field-counter">
@@ -169,7 +165,6 @@ export function PackMenuPage() {
       <section className="paper-panel pack-form-panel">
         <div className="panel-section-heading">
           <div>
-            <p className="eyebrow">{copy.eyebrowPackageIdentity}</p>
             <h2>{copy.packInfoTitle}</h2>
           </div>
           <span className="export-stamp">{copy.localExport}</span>

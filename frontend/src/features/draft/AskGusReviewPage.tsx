@@ -311,7 +311,6 @@ export function AskGusReviewPage() {
     <main className="gus-page">
       <div className="page-header gus-page-header">
         <div>
-          <p className="eyebrow">{copy.eyebrowGusReview}</p>
           <h1>{copy.askGusReviewTitle}</h1>
         </div>
         <div className="gus-status-cluster">
@@ -394,7 +393,6 @@ export function AskGusReviewPage() {
         className={`paper-panel gus-result-panel${waitingForResult ? " is-waiting" : ""}${idleUnstarted ? " is-unstarted" : ""}`}
       >
         <div className="gus-result-heading">
-          <p className="eyebrow">{copy.eyebrowGusNotes}</p>
           <img src="/assets/ui/gus-portrait-1.png" alt={copy.gusPortraitAlt} />
         </div>
         {draft.presentation && (
@@ -473,12 +471,11 @@ export function AskGusReviewPage() {
 
       {draft.status === "REVIEWABLE" && (
         <div className="card gus-actions">
-          <div className="gus-regenerate-instructions">
-            <label htmlFor="regeneration-instructions">
-              {copy.regenerationInstructionsLabel}
-            </label>
+          <details className="gus-regenerate-instructions more-options">
+            <summary>{copy.regenerationInstructionsLabel}</summary>
             <textarea
               id="regeneration-instructions"
+              aria-label={copy.regenerationInstructionsLabel}
               value={regenerationInstructions}
               maxLength={500}
               rows={2}
@@ -488,10 +485,7 @@ export function AskGusReviewPage() {
               }
               disabled={busy || streaming}
             />
-            <small className="gus-regenerate-instructions__hint">
-              {copy.regenerationInstructionsHint}
-            </small>
-          </div>
+          </details>
           <PreviewOptionToggle
             checked={regenerationPreview}
             onChange={setRegenerationPreview}

@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { apiClient } from "../../api/client";
 import type { components } from "../../api/generated/schema";
@@ -11,6 +11,7 @@ import {
   draftFromView,
   itemTitle,
   itemsOnPage,
+  menuSlugForTitle,
   moveToPage,
   removeItem,
   removePage,
@@ -34,6 +35,8 @@ import {
   type LayoutPreset,
 } from "./menuLayout";
 import { downloadBlob, renderMenuPoster } from "./menuPoster";
+import { GamePixelTooltip } from "../../components/ui/GamePixelTooltip";
+import { DiegeticCoachmark } from "../../components/ui/DiegeticCoachmark";
 import { ParchmentSkeleton } from "../../components/ui/ParchmentSkeleton";
 
 type CookbookDishSummary = components["schemas"]["CookbookDishSummary"];
@@ -84,6 +87,8 @@ export function MenuEditorPage() {
   const [activePage, setActivePage] = useState(0);
   const [flip, setFlip] = useState<"next" | "prev" | null>(null);
   const [dropTarget, setDropTarget] = useState<DropTarget | null>(null);
+  const [manualSlug, setManualSlug] = useState(false);
+  const more = useRef<HTMLDetailsElement>(null);
   const [picking, setPicking] = useState(false);
   const [busy, setBusy] = useState<null | "save" | "poster" | "package" | "game">(null);
   const [message, setMessage] = useState<{ key: MessageKey; tone: "ok" | "error" } | null>(null);
@@ -167,6 +172,7 @@ export function MenuEditorPage() {
     if (error || !data) {
       const code = (error as { error?: { code?: string; details?: { field?: string } } } | undefined)?.error;
       if (response.status === 422 && code?.details?.field === "menuSlug") {
+        if (more.current) more.current.open = true;
         setMessage({ key: "menuSlugInvalid", tone: "error" });
       } else if (code?.code === "PTS_MENU_DISH_NOT_FOUND") {
         setMessage({ key: "menuDishMissingError", tone: "error" });
@@ -373,7 +379,6 @@ export function MenuEditorPage() {
   const label = (item: { labelZh: string; labelEn: string }) => (locale === "zh-CN" ? item.labelZh : item.labelEn);
   const working = busy !== null;
   const selectedModes = availableModes(selected?.dish);
-  const classic = draft.layoutPreset === "CLASSIC_LIST";
 
   const canvasFor = (pageIndex: number) =>
     template && (
@@ -404,7 +409,6 @@ export function MenuEditorPage() {
     <main className="menu-editor-page">
       <div className="page-header menu-editor-header">
         <div>
-          <p className="eyebrow">{copy.menuStudioEyebrow}</p>
           <h1>{draft.title || copy.menuStudioTitle}</h1>
           {origin?.origin === "IMPORTED" && (
             <p className="menu-origin-note">
@@ -416,25 +420,16 @@ export function MenuEditorPage() {
           <span className={`menu-save-state${dirty ? " is-dirty" : ""}`}>
             {dirty ? copy.menuUnsaved : copy.menuAllSaved}
           </span>
-          <button className="btn btn-primary" type="button" onClick={() => void onSave()} disabled={working || !dirty}>
+          <button className="btn btn-ghost" type="button" onClick={() => void onSave()} disabled={working || !dirty}>
             {busy === "save" ? copy.menuSaving : copy.menuSave}
           </button>
-          <button className="btn" type="button" onClick={() => void onPoster(false)} disabled={working || !template}>
-            {draft.pageCount > 1 ? copy.menuExportPosterPage : copy.menuExportPoster}
-          </button>
-          {draft.pageCount > 1 && (
-            <button className="btn" type="button" onClick={() => void onPoster(true)} disabled={working || !template}>
-              {copy.menuExportPosterAll}
-            </button>
-          )}
-          <button
-            className="btn"
-            type="button"
-            onClick={() => void onPackage()}
-            disabled={working || draft.items.length === 0}
-          >
-            {copy.menuExportPackage}
-          </button>
+          <ExportDropdown
+            disabled={working}
+            canRender={Boolean(template)}
+            canShare={draft.items.length > 0}
+            onPoster={onPoster}
+            onPackage={onPackage}
+          />
           <button
             className="btn btn-primary"
             type="button"
@@ -455,7 +450,15 @@ export function MenuEditorPage() {
         <aside className="menu-panel paper-panel" aria-label={copy.menuSetupPanel}>
           <label className="menu-field">
             <span>{copy.menuTitleField}</span>
-            <input value={draft.title} maxLength={60} onChange={(event) => update({ title: event.target.value })} />
+            <input
+              value={draft.title}
+              maxLength={60}
+              onChange={(event) => {
+                const title = event.target.value;
+                const menuSlug = saved?.title === title ? saved.menuSlug : menuSlugForTitle(title, menuId);
+                update(manualSlug ? { title } : { title, menuSlug });
+              }}
+            />
           </label>
           <label className="menu-field">
             <span>{copy.menuSubtitleField}</span>
@@ -465,20 +468,6 @@ export function MenuEditorPage() {
               onChange={(event) => update({ subtitle: event.target.value })}
             />
           </label>
-          <label className="menu-field">
-            <span>{copy.menuSlugField}</span>
-            <input
-              value={draft.menuSlug}
-              maxLength={48}
-              spellCheck={false}
-              aria-describedby="menu-slug-hint"
-              onChange={(event) => update({ menuSlug: event.target.value.toLowerCase() })}
-            />
-          </label>
-          <small className="hint menu-field-hint" id="menu-slug-hint">
-            {copy.menuSlugHint}
-          </small>
-
           <fieldset className="menu-fieldset">
             <legend>{copy.menuTemplateField}</legend>
             <div className="menu-template-grid">
@@ -512,17 +501,30 @@ export function MenuEditorPage() {
                 </button>
               ))}
             </div>
-            <small className="hint">
-              {draft.layoutPreset === "FREEFORM"
-                ? copy.menuFreeformHint
-                : classic
-                  ? copy.menuClassicHint
-                  : copy.menuDragHint}
-            </small>
           </fieldset>
+          <details className="more-options" ref={more}>
+            <summary>{copy.menuMore}</summary>
+            <label className="menu-field">
+              <span>{copy.menuSlugField}</span>
+              <input
+                value={draft.menuSlug}
+                maxLength={48}
+                spellCheck={false}
+                aria-describedby="menu-slug-hint"
+                onChange={(event) => {
+                  setManualSlug(true);
+                  update({ menuSlug: event.target.value.toLowerCase() });
+                }}
+              />
+            </label>
+            <small className="hint menu-field-hint" id="menu-slug-hint">
+              {copy.menuSlugHint}
+            </small>
+          </details>
         </aside>
 
         <section className="menu-stage">
+          <DiegeticCoachmark id="menu-canvas" message={copy.coachmarkMenu} dismissed={draft.items.length > 0} />
           <div className="menu-page-bar" role="toolbar" aria-label={copy.menuPagesToolbar}>
             <button
               className="btn btn-primary btn-small"
@@ -536,15 +538,17 @@ export function MenuEditorPage() {
               {copy.menuDishCount.replace("{count}", String(draft.items.length)).replace("{max}", String(MAX_MENU_ITEMS))}
             </span>
             {draft.pageCount >= 3 && (
-              <button
-                className="btn btn-small"
-                type="button"
-                onClick={() => goToPage(page - 1)}
-                disabled={page === 0}
-                aria-label={copy.menuPrevPage}
-              >
-                ◀
-              </button>
+              <GamePixelTooltip title={copy.menuPrevPage}>
+                <button
+                  className="btn btn-small"
+                  type="button"
+                  onClick={() => goToPage(page - 1)}
+                  disabled={page === 0}
+                  aria-label={copy.menuPrevPage}
+                >
+                  ◀
+                </button>
+              </GamePixelTooltip>
             )}
             <span className="menu-page-bar__indicator" aria-live="polite">
               {copy.menuPageIndicator
@@ -552,15 +556,17 @@ export function MenuEditorPage() {
                 .replace("{total}", String(draft.pageCount))}
             </span>
             {draft.pageCount >= 3 && (
-              <button
-                className="btn btn-small"
-                type="button"
-                onClick={() => goToPage(page + 1)}
-                disabled={page >= draft.pageCount - 1}
-                aria-label={copy.menuNextPage}
-              >
-                ▶
-              </button>
+              <GamePixelTooltip title={copy.menuNextPage}>
+                <button
+                  className="btn btn-small"
+                  type="button"
+                  onClick={() => goToPage(page + 1)}
+                  disabled={page >= draft.pageCount - 1}
+                  aria-label={copy.menuNextPage}
+                >
+                  ▶
+                </button>
+              </GamePixelTooltip>
             )}
             <button
               className="btn btn-small"
@@ -594,7 +600,11 @@ export function MenuEditorPage() {
 
         <aside className="menu-panel paper-panel" aria-label={copy.menuBlockPanel}>
           {!selected ? (
-            <p className="hint">{copy.menuSelectBlockHint}</p>
+            <ul className="menu-gestures">
+              <li><span aria-hidden="true">✎</span>{copy.menuTap}</li>
+              <li><span aria-hidden="true">↔</span>{copy.menuMove}</li>
+              <li><span aria-hidden="true">×</span>{copy.menuRemove}</li>
+            </ul>
           ) : (
             <>
               <h2 className="menu-panel__title">{itemTitle(selected) || copy.menuDishMissing}</h2>
@@ -615,11 +625,6 @@ export function MenuEditorPage() {
                     </label>
                   );
                 })}
-                {selected.dish && !selected.dish.previewAssetId && (
-                  <small className="hint">
-                    {selected.dish.originalImageAssetId ? copy.menuNoPreviewHint : copy.menuPixelOnlyHint}
-                  </small>
-                )}
               </fieldset>
               <label className="menu-mode menu-hide-blurb">
                 <input
@@ -688,7 +693,6 @@ export function MenuEditorPage() {
                   </select>
                 </label>
               )}
-              <small className="hint">{copy.menuOverrideHint}</small>
             </>
           )}
         </aside>
@@ -706,5 +710,59 @@ export function MenuEditorPage() {
         />
       )}
     </main>
+  );
+}
+
+function ExportDropdown({ disabled, canRender, canShare, onPoster, onPackage }: {
+  disabled: boolean;
+  canRender: boolean;
+  canShare: boolean;
+  onPoster: (allPages: boolean) => Promise<void>;
+  onPackage: () => Promise<void>;
+}) {
+  const copy = useCopy();
+  const [open, setOpen] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const root = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    function closeOutside(event: PointerEvent) {
+      if (!root.current?.contains(event.target as Node)) setOpen(false);
+    }
+    document.addEventListener("pointerdown", closeOutside);
+    return () => document.removeEventListener("pointerdown", closeOutside);
+  }, [open]);
+
+  function close() {
+    setOpen(false);
+    trigger.current?.focus();
+  }
+
+  return (
+    <div
+      className="menu-export"
+      ref={root}
+      onKeyDown={(event) => { if (event.key === "Escape") close(); }}
+      onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false); }}
+    >
+      <button ref={trigger} type="button" className="btn" disabled={disabled}
+        aria-expanded={open} onClick={() => setOpen(!open)}>
+        {copy.menuExport} <span aria-hidden="true">▾</span>
+      </button>
+      {open && (
+        <div className="menu-export__options" role="group" aria-label={copy.menuExport}>
+          <button type="button" disabled={!canRender} onClick={() => { close(); void onPoster(false); }}>
+            {copy.menuExportPosterPage}
+          </button>
+          <button type="button" disabled={!canRender} onClick={() => { close(); void onPoster(true); }}>
+            {copy.menuExportPosterAll}
+          </button>
+          <button type="button" disabled={!canShare} onClick={() => { close(); void onPackage(); }}>
+            {copy.menuExportPackage}
+          </button>
+        </div>
+      )}
+    </div>
   );
 }

@@ -1,9 +1,36 @@
+import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Page } from "@playwright/test";
 
 const FIXTURE_ICON_ROOT = fileURLToPath(new URL("../../public/assets/game/fixtures", import.meta.url));
-const FIXTURE_PREVIEW = fileURLToPath(new URL("../../public/assets/ui/banner.jpg", import.meta.url));
+
+const STUDIO_ROOT = resolve(process.cwd(), "..", "resources", "pixel-studio");
+const manifest = JSON.parse(readFileSync(resolve(STUDIO_ROOT, "manifest.json"), "utf8")) as {
+  categories: Array<{ id: string; items: Array<{ id: string; file: string }> }>;
+};
+const sprites = new Map<string, string>();
+const categories = manifest.categories.map((category) => ({
+  ...category,
+  items: category.items.map(({ file, ...item }) => {
+    const spriteUrl = "/api/v1/pixel-studio/sprites/" + category.id + "/" + item.id;
+    sprites.set(spriteUrl, resolve(STUDIO_ROOT, file));
+    return { ...item, spriteUrl };
+  }),
+}));
+
+const SAMPLE_ROOT = resolve(process.cwd(), "..", "resources", "onboarding", "precached-dishes");
+const samples = [
+  { sampleId: "sample_blueberry_tiramisu", displayName: "蓝莓提拉米苏" },
+  { sampleId: "sample_blue_hawaii", displayName: "蓝色夏威夷鸡尾酒" },
+  { sampleId: "sample_burrata_salad", displayName: "布拉塔芝士沙拉" },
+].map((sample, index) => ({
+  ...sample,
+  categoryLabel: "示范",
+  description: "sample",
+  hasPreview: true,
+  photoUrl: "/api/v1/assets/asset-" + (index + 1),
+}));
 
 export const task21Dishes = [
   {
@@ -99,7 +126,7 @@ export function task21Draft(mode: "ASK_GUS" | "BLUEPRINT", status: string) {
     },
     gameplay,
     visuals:
-      mode === "ASK_GUS" && status === "REVIEWABLE"
+      status === "REVIEWABLE" || status === "STALE_PREVIEW"
         ? cookbookVisuals("dish-3")
         : null,
     provenance: {
@@ -229,7 +256,7 @@ export async function installTask21Routes(page: Page): Promise<void> {
     }),
   );
   await page.route("**/api/v1/onboarding/precached-samples*", (route) =>
-    route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ items: [] }) }),
+    route.fulfill({ json: { items: samples } }),
   );
   await page.route("**/api/v1/fishing/stats", (route) =>
     route.fulfill({
@@ -247,17 +274,14 @@ export async function installTask21Routes(page: Page): Promise<void> {
     }),
   );
   await page.route("**/api/v1/pixel-studio/manifest", (route) =>
-    route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      body: JSON.stringify({
-        schemaVersion: 1,
-        canvasSize: 16,
-        recommendedPalette: ["#3B2313", "#56883B"],
-        categories: [],
-        unlockedStickers: [],
-      }),
-    }),
+    route.fulfill({ json: { ...manifest, categories, unlockedStickers: [] } }),
+  );
+  await page.route("**/api/v1/pixel-studio/sprites/*/*", (route) => {
+    const path = sprites.get(new URL(route.request().url()).pathname);
+    return route.fulfill(path ? { path } : { status: 404 });
+  });
+  await page.route("/api/v1/fishing/shop", (route) =>
+    route.fulfill({ json: { goldBalance: 0, caughtSpeciesIds: [], speciesCatchCounts: {}, items: [] } }),
   );
   await page.route("**/api/v1/cookbook", (route) =>
     route.fulfill({
@@ -336,8 +360,13 @@ export async function installTask21Routes(page: Page): Promise<void> {
     }),
   );
   await page.route("**/api/v1/assets/*", (route) => route.fulfill({ status: 404 }));
+  for (const sample of samples) {
+    await page.route(sample.photoUrl, (route) =>
+      route.fulfill({ path: resolve(SAMPLE_ROOT, sample.sampleId, "photo.png") }),
+    );
+  }
   await page.route("**/api/v1/assets/fixture-preview-*", (route) =>
-    route.fulfill({ path: FIXTURE_PREVIEW }),
+    route.fulfill({ path: resolve(SAMPLE_ROOT, samples[0].sampleId, "preview.png") }),
   );
   await page.route("**/api/v1/assets/fixture-icon-*", (route) => {
     const assetId = new URL(route.request().url()).pathname.split("/").pop() ?? "";

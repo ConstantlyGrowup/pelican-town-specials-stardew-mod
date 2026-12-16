@@ -226,7 +226,6 @@ export function FishingWaitingSection({
                 height={64}
               />
               <div>
-                <p className="eyebrow">{copy.fishingEyebrow}</p>
                 <h2>{copy.fishingTitle}</h2>
               </div>
             </div>
@@ -243,7 +242,6 @@ export function FishingWaitingSection({
           {!open ? (
             <div className="fishing-corner__intro">
               <img className="fishing-river" src={riverUrl} alt="" width={320} height={96} />
-              <p className="hint">{copy.fishingIntro}</p>
               <button className="btn btn-primary" type="button" onClick={onCast}>
                 {copy.fishingCastButton}
               </button>

@@ -5,6 +5,8 @@ const widths = [320, 390, 768, 1024, 1440] as const;
 const pages = [
   ["home", "/"],
   ["create", "/create"],
+  ["blueprint start", "/create?mode=blueprint"],
+  ["fish collection", "/cookbook?tab=fishing"],
   ["Gus draft", "/drafts/ask-gus"],
   ["blueprint draft", "/drafts/blueprint"],
   ["cookbook", "/cookbook"],
@@ -42,10 +44,10 @@ test.describe("Task68 responsive product surfaces", () => {
         );
 
         if (width <= 390 && name === "home") {
-          const heroWidth = await page.locator(".hero-copy--standalone > div:first-child").evaluate(
+          const heroWidth = await page.locator(".home-portal-grid a:first-child").evaluate(
             (element) => element.getBoundingClientRect().width,
           );
-          expect.soft(heroWidth, "home hero text needs readable mobile width").toBeGreaterThan(220);
+          expect.soft(heroWidth, "home portals needs readable mobile width").toBeGreaterThan(220);
 
           const title = await page.locator("#my-drafts-title").boundingBox();
           const toolbar = await page.locator(".draft-toolbar").boundingBox();
@@ -56,12 +58,12 @@ test.describe("Task68 responsive product surfaces", () => {
           const firstCard = page.locator(".draft-card").first();
           const cardMain = await firstCard.locator(".draft-card-main").boundingBox();
           const cardAction = await firstCard.locator("button").boundingBox();
-          expect.soft(cardAction?.y ?? 0, "draft action must follow content").toBeGreaterThanOrEqual(
-            (cardMain?.y ?? 0) + (cardMain?.height ?? 0),
+          expect.soft(cardAction?.x ?? 0, "draft action must sit beside the content").toBeGreaterThanOrEqual(
+            (cardMain?.x ?? 0) + (cardMain?.width ?? 0),
           );
         }
         if (width <= 390 && name === "create") {
-          const formWidth = await page.locator(".upload-form").evaluate(
+          const formWidth = await page.locator(".photo-tray").evaluate(
             (element) => element.getBoundingClientRect().width,
           );
           expect.soft(formWidth, "create form needs readable mobile width").toBeGreaterThan(220);

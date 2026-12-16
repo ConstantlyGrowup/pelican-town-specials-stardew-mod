@@ -101,15 +101,27 @@ describe("PixelIconStudio", () => {
   it("starts empty and reports a PNG once a pixel is painted", async () => {
     const studio = renderStudio();
     expect(studio.last().pngBase64).toBeNull();
-    expect(screen.getByText(copy.pixelIconEmpty)).toBeInTheDocument();
+    expect(screen.getByText("选个餐盘，或直接画上一笔吧！")).toBeVisible();
 
     fireEvent.pointerDown(cell(2, 3));
+    expect(localStorage.getItem("pts-coachmark-seen-blueprint-canvas")).toBeTruthy();
 
     expect(cell(2, 3)).toHaveAttribute("data-color", "#3B2313");
     const base64 = studio.last().pngBase64;
     expect(base64).toBeTruthy();
     const bytes = Uint8Array.from(atob(base64 ?? ""), (char) => char.charCodeAt(0));
     expect(Array.from(bytes.subarray(1, 4))).toEqual([80, 78, 71]); // "PNG"
+  });
+
+  it("paints with the keyboard without tabbing through 256 cells", () => {
+    renderStudio();
+    const canvas = screen.getByRole("group", { name: copy.pixelCanvasLabel });
+    expect(canvas).toHaveAttribute("tabindex", "0");
+    for (const key of ["ArrowUp", "ArrowRight", "ArrowDown", "Enter", "ArrowDown", " "]) {
+      fireEvent.keyDown(canvas, { key });
+    }
+    expect(cell(1, 1)).toHaveAttribute("data-color", "#3B2313");
+    expect(cell(1, 2)).toHaveAttribute("data-color", "#3B2313");
   });
 
   it("paints continuous strokes and mirrors them when symmetry is on", () => {
@@ -141,6 +153,16 @@ describe("PixelIconStudio", () => {
 
     fireEvent.click(screen.getByRole("button", { name: copy.pixelRedo }));
     expect(cell(1, 0)).toHaveAttribute("data-color", "#3B2313");
+  });
+
+  it("shows the custom colour name on keyboard focus and paints with the chosen colour", () => {
+    renderStudio();
+    const picker = screen.getByLabelText(copy.pixelCustomColor);
+    fireEvent.focus(picker);
+    expect(screen.getByRole("tooltip")).toHaveTextContent(copy.pixelCustomColor);
+    fireEvent.change(picker, { target: { value: "#aedf50" } });
+    fireEvent.pointerDown(cell(0, 0));
+    expect(cell(0, 0)).toHaveAttribute("data-color", "#AEDF50");
   });
 
   it("supports palette, eraser, fill bucket and eyedropper", async () => {

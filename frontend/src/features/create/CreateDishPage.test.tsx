@@ -94,9 +94,9 @@ function withQueries(node: ReactNode) {
   );
 }
 
-function renderPage() {
+function renderPage(path = "/create") {
   return render(withQueries(
-    <MemoryRouter initialEntries={["/create"]}>
+    <MemoryRouter initialEntries={[path]}>
       <Routes>
         <Route path="/create" element={<CreateDishPage />} />
         <Route path="/drafts/:draftId" element={<DraftPageProbe />} />
@@ -119,15 +119,35 @@ function renderPageWithLocale() {
 }
 
 describe("create dish page", () => {
-  it("explains that Blueprint starts from the original image only", () => {
-    const { container } = renderPage();
-
-    expect(container.querySelector('img[src="/assets/ui/gus-portrait-2.png"]')).not.toBeNull();
-
-    fireEvent.click(screen.getByRole("button", { name: copy.createBlueprint }));
-
-    expect(screen.getByText(copy.blueprintFromOriginalOnly)).toBeVisible();
+  it("opens the blueprint scene from its direct URL, without Gus controls or instructions", () => {
+    const { container } = renderPage("/create?mode=blueprint");
+    expect(screen.getByRole("button", { name: copy.createBlueprint })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "直接画像素图标" })).toBeEnabled();
     expect(container.querySelector(".specific-icon--blueprint")).not.toBeNull();
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    expect(screen.queryByTestId("source-badge")).toBeNull();
+    expect(screen.queryByText(/只能从原图/)).toBeNull();
+  });
+
+  it("reveals the optional note only on request and keeps it when folded", () => {
+    renderPage("/create?mode=gus");
+    const toggle = screen.getByRole("button", { name: /给 Gus 留句话/ });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("textbox")).toBeNull();
+    fireEvent.click(toggle);
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "extra hot" } });
+    fireEvent.click(toggle);
+    expect(screen.queryByRole("textbox")).toBeNull();
+    fireEvent.click(toggle);
+    expect(screen.getByRole("textbox")).toHaveValue("extra hot");
+  });
+
+  it("rejects an invalid drop before upload and only then shows the file limits", () => {
+    renderPage();
+    expect(screen.queryByText(copy.uploadHint)).toBeNull();
+    fireEvent.drop(screen.getByText(copy.uploadLabel), { dataTransfer: { files: [new File(["x"], "a.txt")] } });
+    expect(screen.getByRole("alert")).toHaveTextContent(copy.uploadHint);
+    expect(screen.getByRole("button", { name: copy.createSubmitAskGus })).toBeDisabled();
   });
 
   it("uploads the image first, then creates the draft with only the assetId", async () => {
@@ -174,16 +194,14 @@ describe("create dish page", () => {
     renderPage();
 
     expect(screen.getByRole("button", { name: "交给 Gus 鉴定" })).toBeDisabled();
-    expect(screen.getByTestId("source-badge")).toHaveTextContent(copy.waitingForPhoto);
     expect(screen.getByText(copy.uploadLabel, { selector: "strong" })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: copy.createBlueprint }));
 
-    expect(screen.getByText("上传实物照片（可选）")).toBeInTheDocument();
-    expect(screen.getByTestId("source-badge")).toHaveTextContent("0 Token 纯像素模式就绪");
-    expect(screen.getByText(copy.blueprintPixelOnlyHint)).toBeVisible();
-    const enter = screen.getByRole("button", { name: "进入蓝图工作台" });
-    expect(enter).toHaveTextContent("进入蓝图工作台 →");
+    expect(screen.getByText(copy.uploadOptionalLabel)).toBeInTheDocument();
+    expect(screen.queryByTestId("source-badge")).toBeNull();
+    const enter = screen.getByRole("button", { name: "直接画像素图标" });
+    expect(enter).toHaveTextContent("直接画像素图标 →");
     expect(enter).toBeEnabled();
     fireEvent.click(enter);
 
@@ -198,17 +216,15 @@ describe("create dish page", () => {
     expect(screen.getByTestId("handover")).toHaveTextContent("null");
   });
 
-  it("hides the pixel-only hint once a blueprint has its photo", async () => {
+  it("previews a dropped reference in the blueprint scene", async () => {
     server.use(http.post("/api/v1/assets/images", () => HttpResponse.json(assetView)));
     renderPage();
     fireEvent.click(screen.getByRole("button", { name: copy.createBlueprint }));
-    fireEvent.change(screen.getByLabelText(copy.uploadLabel), {
-      target: { files: [new File(["x"], "photo.png", { type: "image/png" })] },
+    fireEvent.drop(screen.getByText(copy.uploadOptionalLabel), {
+      dataTransfer: { files: [new File(["x"], "photo.png", { type: "image/png" })] },
     });
-
-    expect(await screen.findByText(copy.uploadComplete)).toBeVisible();
-    expect(screen.getByTestId("source-badge")).toHaveTextContent(copy.sourceReady);
-    expect(screen.queryByText(copy.blueprintPixelOnlyHint)).toBeNull();
+    expect(await screen.findByAltText(copy.uploadedImageAlt)).toHaveAttribute("src", "/api/v1/assets/asset-1");
+    expect(screen.getByRole("button", { name: copy.createSubmitBlueprint })).toBeEnabled();
   });
 
   it("sends the current UI locale as the draft language", async () => {
@@ -258,6 +274,8 @@ describe("create dish page", () => {
     expect(screen.getByRole("heading", { name: copy.sampleStripTitle })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("checkbox", { name: copy.attributePreviewOption }));
 
+    expect(screen.queryByText(/不用上传照片、不扣试用次数/)).toBeNull();
+    expect(sample.querySelector("img")).toHaveAttribute("src", samples[0].photoUrl);
     fireEvent.click(sample);
 
     expect(await screen.findByText(copy.sampleRevealBadge)).toBeInTheDocument();

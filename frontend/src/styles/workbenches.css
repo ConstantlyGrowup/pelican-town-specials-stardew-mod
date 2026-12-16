@@ -1,0 +1,541 @@
+/* The portal, scene selector and in-game card use the existing tavern tokens. */
+.home-page {
+  max-width: min(1240px, max(900px, 139vh));
+}
+
+.home-portal-grid,
+.scene-switch,
+.blueprint-start {
+  display: grid;
+  gap: 14px;
+}
+
+.home-portal-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 14px 0 28px;
+}
+
+.home-portal-grid a,
+.scene-switch button {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+  color: var(--pts-ink);
+  font-family: var(--pts-font-pixel);
+  text-decoration: none;
+  background: linear-gradient(#ffedc9, #f4d59c);
+  border: 2px solid #bb7a44;
+  border-radius: var(--pts-radius-card);
+  box-shadow: inset 0 0 0 3px #fff4d5, 0 4px 0 #95542d, var(--pts-shadow-soft);
+  transition: transform var(--pts-motion-fast), border-color var(--pts-motion-fast), box-shadow var(--pts-motion-fast);
+}
+
+.home-portal-grid a {
+  padding: 16px 10px;
+  font-size: 16px;
+  line-height: 1.5;
+  color: var(--pts-wood-deep);
+}
+
+.home-portal-grid img,
+.scene-switch img,
+.cookbook-tab img,
+.coachmark img {
+  image-rendering: pixelated;
+}
+
+.home-portal-grid strong {
+  display: block;
+  font-size: clamp(20px, 2.2vw, 27px);
+  color: var(--pts-ink);
+  line-height: 1.25;
+}
+
+.home-portal-grid a:is(:hover, :focus-visible),
+.scene-switch button[aria-pressed="true"] {
+  transform: translateY(-3px);
+  border-color: #dc9635;
+  box-shadow: inset 0 0 0 3px #fff4d5, 0 4px 0 #95542d, 0 6px 20px #e7ae5466;
+}
+
+.draft-card-main > span:last-child {
+  min-width: 0;
+}
+
+.icon-remove {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid var(--pts-line-strong);
+  border-radius: 50%;
+  background: var(--pts-surface);
+  font: 20px/1 var(--pts-font-pixel);
+  color: var(--pts-wood-deep);
+}
+
+.icon-remove:is(:hover, :focus-visible) {
+  background: var(--pts-danger-bg);
+  color: var(--pts-danger);
+}
+
+@media (hover: hover) {
+  .draft-card:not(:hover, :focus-within) .icon-remove,
+  .cookbook-slot-item:not(:hover, :focus-within) .cookbook-select:not(:checked),
+  .sample-card:not(:hover, :focus-visible) .sample-card__cta {
+    opacity: 0;
+  }
+}
+
+/* Creation counter */
+.create-page { max-width: 1040px; }
+.creation-heading { text-align: center; margin-bottom: 22px; }
+.creation-heading h1 {
+  margin: 0 0 16px;
+  font: 26px/1.2 var(--pts-font-pixel);
+}
+.scene-switch {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  max-width: 570px;
+  margin: auto;
+}
+.scene-switch button {
+  gap: 10px;
+  padding: 8px 12px;
+  font-size: 21px;
+}
+.scene-switch button[aria-pressed="false"] {
+  background: var(--pts-surface);
+  border-color: var(--pts-line-strong);
+  box-shadow: var(--pts-shadow-pixel-small);
+}
+.scene-switch button:hover { border-color: var(--pts-honey); }
+.gus-tray,
+.blueprint-start { margin-bottom: 18px; }
+.blueprint-start { grid-template-columns: 1.2fr 1fr; }
+.blueprint-start__draw,
+.photo-tray {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 14px;
+  min-width: 0;
+  min-height: clamp(220px, 32vh, 340px);
+  padding: 14px;
+  text-align: center;
+}
+.blueprint-start__draw .tool-icon {
+  width: 80px;
+  height: 80px;
+  color: var(--pts-wood-deep);
+  fill: var(--pts-honey);
+}
+.photo-tray {
+  position: relative;
+  border: 2px dashed var(--pts-wood-mid);
+  border-radius: var(--pts-radius-card);
+  background: radial-gradient(ellipse at center, var(--pts-paper), var(--pts-inset));
+  cursor: pointer;
+  transition: box-shadow var(--pts-motion-fast);
+}
+.photo-tray > * { pointer-events: none; }
+.photo-tray:is(:hover, :focus-within, [data-dragging="true"]) {
+  border-color: var(--pts-sage-border);
+  box-shadow: var(--pts-focus-ring);
+  background: var(--pts-highlight);
+}
+.photo-tray strong {
+  font: 22px/1.3 var(--pts-font-pixel);
+  overflow-wrap: anywhere;
+}
+.photo-tray img {
+  max-width: 100%;
+  max-height: 30vh;
+  border-radius: var(--pts-radius-control);
+  object-fit: contain;
+}
+.tray-actions,
+.sample-strip__heading,
+.collection-top,
+.codex-ledger {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.tray-actions { margin-top: 16px; }
+.tray-actions .preview-option { margin: 0; }
+.tray-actions .btn-primary { margin-left: auto; }
+.gus-note {
+  margin-top: 12px;
+  width: 100%;
+  min-height: 0;
+  animation: slide-in 180ms ease-out;
+}
+.sample-strip__list { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.sample-card {
+  position: relative;
+  display: block;
+  padding: 0;
+  overflow: hidden;
+  aspect-ratio: 1.9;
+  isolation: isolate;
+}
+.sample-card img {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  transition: transform var(--pts-motion-game);
+}
+.sample-card:is(:hover, :focus-visible) { outline: 3px solid var(--pts-honey); }
+.sample-card:is(:hover, :focus-visible) img { transform: scale(1.04); }
+.sample-card__body {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  position: absolute;
+  inset: auto 0 0;
+  padding: 28px 12px 12px;
+  color: white;
+  background: linear-gradient(transparent, #341a10f2);
+  font: 18px/1.35 var(--pts-font-display);
+}
+.sample-card__cta {
+  background: var(--pts-sage-deep);
+  font-size: 15px;
+  border-radius: var(--pts-radius-round);
+  transition: opacity var(--pts-motion-fast);
+}
+
+/* One short hint, then all the space goes back to the canvas. */
+.coachmark {
+  display: flex;
+  align-items: center;
+  justify-self: start;
+  gap: 8px;
+  width: fit-content;
+  max-width: 100%;
+  padding: 4px 8px;
+  color: var(--pts-ink);
+  background: var(--pts-highlight);
+  border: 1px solid var(--pts-honey);
+  border-radius: 20px;
+  box-shadow: var(--pts-shadow-pixel-small);
+  transition: opacity 160ms, transform 160ms;
+}
+.pixel-canvas:focus-visible .pixel-cell[data-cursor] {
+  outline: 2px solid #fff;
+  outline-offset: -3px;
+  box-shadow: inset 0 0 0 4px var(--pts-wood-deep);
+}
+.pixel-studio > .coachmark { margin-bottom: 12px; }
+@media (min-width: 840px) {
+  /* Share the step tabs' row so dismissing the hint never shifts a brush stroke. */
+  .blueprint-step--draw { position: relative; }
+  .blueprint-step--draw .coachmark {
+    position: absolute;
+    bottom: calc(100% + 18px);
+    right: 0;
+    margin: 0;
+  }
+}
+.coachmark[data-leaving="true"] { opacity: 0; transform: translateY(-5px); pointer-events: none; }
+.coachmark .icon-remove { width: 24px; height: 24px; font-size: 16px; }
+.stardew-dish {
+  min-width: 0;
+  padding: 18px;
+  overflow-wrap: anywhere;
+  background: linear-gradient(140deg, #ffe7b5, #f7d393);
+  color: #522914;
+  border: 3px solid #6c361b;
+  border-radius: 13px;
+  box-shadow: inset 0 0 0 3px #d48e47, inset 0 0 0 5px #fff1c5, 0 4px 0 #713e2538;
+  font: 18px/1.4 var(--pts-font-pixel);
+}
+.stardew-dish header,
+.stardew-dish__stats,
+.stardew-dish ul {
+  display: flex;
+  align-items: center;
+  gap: 8px 16px;
+}
+.stardew-dish header { padding-bottom: 10px; border-bottom: 2px solid #b96d374d; }
+.stardew-dish h2 { margin: 0; font: 24px/1.25 var(--pts-font-pixel); }
+.stardew-dish header div span { color: #45662b; }
+.stardew-dish__slot {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 72px;
+  height: 72px;
+  border-radius: 10px;
+  background: #b96d371f;
+  box-shadow: inset 0 2px 0 #6c361b40;
+  image-rendering: pixelated;
+}
+.stardew-dish p { margin: 12px 0; white-space: pre-line; }
+.stardew-dish__stats,
+.stardew-dish ul { flex-wrap: wrap; margin: 10px 0 0; }
+.stardew-dish ul { padding: 10px 0 0; border-top: 2px solid #b96d374d; list-style: none; }
+.stardew-dish__stats > span,
+.stardew-dish li { display: inline-flex; gap: 6px; align-items: center; }
+.blueprint-sidebar { min-width: 0; gap: 12px; }
+.blueprint-sidebar .preview-frame { padding: 8px; }
+.blueprint-sidebar .blueprint-dish-visual img { max-height: 150px; object-fit: contain; }
+.blueprint-sidebar .dish-visuals__thumbs { gap: 6px; }
+.blueprint-sidebar .dish-visuals__thumb {
+  width: auto;
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 4px;
+  overflow-wrap: anywhere;
+}
+.blueprint-sidebar .dish-visuals__thumb img { height: 48px; }
+.blueprint-visual-paths .btn { width: 100%; white-space: normal; }
+.blueprint-form .field textarea { min-height: 68px; }
+.blueprint-form .recipe-ingredients li { padding-block: 4px; }
+.recipe-ingredients li > span { min-width: 0; overflow-wrap: anywhere; }
+.blueprint-form .recipe-ingredients input[type="number"] { width: 68px; }
+.more-options summary {
+  cursor: pointer;
+  color: var(--pts-wood-deep);
+  font: 17px/1.4 var(--pts-font-pixel);
+}
+.more-options[open] summary { margin-bottom: 12px; }
+
+/* Collections */
+.collection-top { margin-bottom: 16px; justify-content: space-between; }
+.cookbook-tabs { margin: 0; }
+.cookbook-tab {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: 19px;
+}
+.cookbook-slot-item .dish-slot { width: 100%; }
+.cookbook-slot-item .dish-slot__name { font-size: 17px; }
+.cookbook-feature { min-height: 0; }
+.cookbook-slot-item input.cookbook-select {
+  appearance: none;
+  position: absolute;
+  z-index: 1;
+  inset: 6px auto auto 6px;
+  width: 25px;
+  height: 25px;
+  min-height: 0;
+  padding: 0;
+  margin: 0;
+  cursor: pointer;
+  background: var(--pts-paper);
+  border: 2px solid var(--pts-wood-mid);
+  border-radius: 50%;
+  box-shadow: var(--pts-shadow-pixel-small);
+  transition: opacity var(--pts-motion-fast);
+}
+.cookbook-slot-item input.cookbook-select:checked {
+  background: var(--pts-sage);
+  border-color: var(--pts-sage-border);
+}
+.cookbook-select:checked::after {
+  content: "";
+  display: block;
+  width: 6px;
+  height: 11px;
+  margin: 2px 6px;
+  border: solid white;
+  border-width: 0 3px 3px 0;
+  transform: rotate(45deg);
+}
+.cookbook-page:has(.selection-bar) { padding-bottom: 110px; }
+.selection-bar {
+  position: fixed;
+  inset: auto 0 18px;
+  z-index: 15;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  width: fit-content;
+  max-width: calc(100% - 24px);
+  margin: auto;
+  padding: 10px 16px;
+  border: 2px solid var(--pts-wood-mid);
+  border-radius: var(--pts-radius-round);
+  box-shadow: var(--pts-shadow-raised);
+  background: var(--pts-ivory);
+  animation: slide-in var(--pts-motion-game) ease-out;
+}
+.selection-bar strong { font: 18px/1.3 var(--pts-font-pixel); margin-inline: 8px; }
+.selection-bar [role="alert"] { color: var(--pts-danger); }
+@keyframes slide-in {
+  from { transform: translateY(12px); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}
+.codex-fish__grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.codex-fish__card { padding: 0; }
+.codex-fish__card > .game-tooltip-anchor { width: 100%; }
+.codex-fish__card .fish-specimen {
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 6px;
+  width: 100%;
+  padding: 12px 6px;
+  border-radius: inherit;
+  font: 18px/1.2 var(--pts-font-pixel);
+  cursor: help;
+}
+.fish-specimen:is(:hover, :focus-visible) { background: var(--pts-highlight); }
+.codex-fish__card .fish-specimen > span { font-size: 16px; }
+.codex-ledger { margin-bottom: 14px; font: 18px/1.2 var(--pts-font-pixel); }
+.codex-ledger h2 { margin: 0; }
+.codex-ledger .codex-summary__gold { margin-left: auto; }
+
+/* Menu studio */
+.menu-summary__open { grid-template-columns: minmax(72px, 32%) minmax(0, 1fr); }
+.menu-summary__thumb { width: 100%; }
+.menu-summary__open:hover strong { color: var(--pts-wood-deep); text-decoration: underline; }
+.menu-editor-header { align-items: center; }
+.menu-editor-header h1,
+.menu-summary strong { overflow-wrap: anywhere; }
+.menu-export { position: relative; }
+.menu-export__options {
+  position: absolute;
+  z-index: 12;
+  top: calc(100% + 6px);
+  right: 0;
+  display: grid;
+  min-width: max-content;
+  padding: 6px;
+  border: 1px solid var(--pts-line-strong);
+  border-radius: var(--pts-radius-control);
+  background: var(--pts-ivory);
+  box-shadow: var(--pts-shadow-raised);
+}
+.menu-export__options button {
+  padding: 10px 12px;
+  text-align: left;
+  color: var(--pts-ink);
+  background: transparent;
+  border: 0;
+  border-radius: var(--pts-radius-small);
+  font: 16px/1.3 var(--pts-font-display);
+}
+.menu-export__options button:is(:hover, :focus-visible) { background: var(--pts-inset); }
+.menu-export__options button:disabled { opacity: .5; }
+.menu-gestures {
+  display: grid;
+  gap: 12px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+  font: 18px/1.4 var(--pts-font-pixel);
+}
+.menu-gestures li { display: flex; align-items: center; gap: 12px; }
+.menu-gestures span {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  color: var(--pts-wood-deep);
+  background: var(--pts-inset);
+  border-radius: 10px;
+  font-size: 24px;
+}
+.menu-card > .game-tooltip-anchor {
+  position: absolute;
+  top: -18px;
+  right: -18px;
+  z-index: 3;
+}
+.menu-card .menu-card__remove {
+  position: static;
+  display: block;
+  opacity: 0;
+}
+.menu-card:is(:hover, .is-selected, :focus-within) .menu-card__remove { opacity: 1; }
+.settings-provider-actions .more-options { flex: 1 1 auto; min-width: 0; margin-bottom: 12px; }
+.settings-channel .settings-key-status { font-size: 14px; }
+.settings-channel .panel-section-heading { flex-wrap: wrap; gap: 8px; }
+.settings-language-panel { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; }
+.settings-language-panel .panel-section-heading { margin: 0; }
+@media (min-width: 920px) {
+  .settings-page form {
+    display: grid;
+    gap: 16px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .settings-channel { margin-bottom: 0; display: flex; flex-direction: column; }
+  .settings-key-field { margin-top: auto; }
+  .settings-provider-actions {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    grid-column: 1 / -1;
+  }
+  .settings-provider-actions .more-options { margin: 0; }
+  .settings-provider-actions .settings-form { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .settings-channel .settings-form .field:first-child { grid-column: 1 / -1; }
+  .settings-reuse-button { align-self: start; }
+}
+@media (min-width: 841px) and (max-width: 1120px) {
+  .blueprint-layout { grid-template-columns: minmax(290px, 1fr) minmax(0, 1.55fr); }
+  .cookbook-layout { grid-template-columns: 1.5fr 1fr; }
+}
+@media (max-width: 840px) {
+  .sample-card { aspect-ratio: 1.15; }
+  .home-portal-grid a { gap: 8px; flex-direction: column; text-align: center; }
+  .menu-editor { grid-template-columns: minmax(0, 1fr); }
+  .menu-panel { max-height: none; }
+  .menu-editor-header { flex-direction: column; align-items: start; gap: 12px; }
+  .menu-toolbar { justify-content: start; }
+  .menu-gestures { display: flex; flex-wrap: wrap; }
+  .codex-fish__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 640px) {
+  .home-portal-grid,
+  .blueprint-start,
+  .sample-strip__list { grid-template-columns: minmax(0, 1fr); }
+  .home-portal-grid a {
+    justify-content: start;
+    flex-direction: row;
+    gap: 18px;
+    padding: 8px 14px;
+    text-align: start;
+  }
+  .home-portal-grid img { width: 48px; height: 48px; }
+  .scene-switch { gap: 8px; }
+  .scene-switch button { font-size: 18px; flex-direction: column; gap: 4px; padding-inline: 4px; }
+  .scene-switch img { width: 36px; height: 36px; }
+  .sample-card { aspect-ratio: 2; }
+  .tray-actions { justify-content: center; }
+  .tray-actions .btn-primary { width: 100%; margin: 0; }
+  .tray-actions .preview-option { justify-content: center; }
+  .photo-tray { min-height: 180px; }
+  .blueprint-start .photo-tray { min-height: 140px; }
+  .cookbook-tabs { width: 100%; }
+  .cookbook-tab { flex: 1; padding: 6px; font-size: 16px; flex-direction: column; }
+  .selection-bar { border-radius: var(--pts-radius-card); gap: 6px; padding: 10px; }
+  .selection-bar strong { width: 100%; text-align: center; }
+  .selection-bar .btn { padding: 6px; min-width: 0; font-size: 15px; }
+  .menu-toolbar { position: relative; }
+  .menu-export { position: static; }
+  .menu-export__options { right: auto; left: 0; }
+  .menu-panel, .menu-stage, .menu-fieldset, .menu-toolbar { min-width: 0; max-width: 100%; }
+  .blueprint-form .recipe-ingredients li { flex-wrap: wrap; gap: 6px; }
+  .settings-channel .settings-key-actions .btn { white-space: normal; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .selection-bar, .gus-note { animation: none; }
+  .coachmark, .home-portal-grid a, .sample-card img { transition: none; }
+}

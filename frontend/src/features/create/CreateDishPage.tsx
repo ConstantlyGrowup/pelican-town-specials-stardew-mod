@@ -1,10 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { apiClient, assetUrl } from "../../api/client";
 import { uploadImage } from "../../api/uploadImage";
 import type { components } from "../../api/generated/schema";
 import { PreviewOptionToggle } from "../../components/PreviewOptionToggle";
+import { ToolIcon } from "../draft/pixelStudio/toolIcons";
 import { SpecificIcon } from "../../components/ui/GameAssetIcon";
 import { useCopy, useLocale } from "../../i18n/locale";
 
@@ -16,14 +17,17 @@ export const SAMPLE_REVEAL_MS = 1200;
 
 // The transient upload/create error stores a catalog key so a live message
 // re-localizes when the user switches the UI language (M7-T25-I18N-001).
-type CreateMessageKey = "uploadFailed" | "createFailed" | "sampleFailed";
+type CreateMessageKey = "uploadHint" | "uploadFailed" | "createFailed" | "sampleFailed";
 
 export function CreateDishPage() {
   const copy = useCopy();
   const locale = useLocale();
   const navigate = useNavigate();
   const [assetId, setAssetId] = useState<string | null>(null);
-  const [mode, setMode] = useState<DraftMode>("ASK_GUS");
+  const [params, setParams] = useSearchParams();
+  const mode: DraftMode = params.get("mode") === "blueprint" ? "BLUEPRINT" : "ASK_GUS";
+  const [noteOpen, setNoteOpen] = useState(false);
+  const [dragging, setDragging] = useState(false);
   const [generatePreview, setGeneratePreview] = useState(false);
   const [contextText, setContextText] = useState("");
   const [busy, setBusy] = useState(false);
@@ -63,9 +67,11 @@ export function CreateDishPage() {
     navigate(`/drafts/${data.draftId}`);
   }
 
-  async function onFileChange(event: React.ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
-    if (!file) {
+  async function upload(file?: File) {
+    if (!file || busy || revealing) return;
+    if (file.size > 20 * 1024 * 1024 ||
+        !(file.type ? /^image\/(jpe?g|png|webp)$/i.test(file.type) : /\.(jpe?g|png|webp)$/i.test(file.name))) {
+      setError("uploadHint");
       return;
     }
     setBusy(true);
@@ -82,7 +88,8 @@ export function CreateDishPage() {
 
   // Tech Pack T4D: a blueprint may start without a photo (pixel icon only).
   const needsPhoto = mode === "ASK_GUS";
-  const canSubmit = !busy && (!needsPhoto || assetId !== null);
+  const locked = busy || revealing !== null;
+  const canSubmit = !locked && (!needsPhoto || assetId !== null);
   const submitLabel = mode === "ASK_GUS" ? copy.createSubmitAskGus : copy.createSubmitBlueprint;
 
   async function onCreate() {
@@ -91,7 +98,7 @@ export function CreateDishPage() {
     }
     setBusy(true);
     setError(null);
-    const trimmedContext = contextText.trim();
+    const trimmedContext = needsPhoto ? contextText.trim() : "";
     const { data, error: createError } = await apiClient.POST("/api/v1/drafts", {
       body: {
         mode,
@@ -114,20 +121,110 @@ export function CreateDishPage() {
     );
   }
 
+  const submit = (
+    <button className="btn btn-primary" type="button" onClick={onCreate} disabled={!canSubmit}
+      aria-label={busy ? copy.creating : submitLabel}>
+      {busy ? copy.creating : submitLabel} →
+    </button>
+  );
+  const photoLabel = needsPhoto ? copy.uploadLabel : copy.uploadOptionalLabel;
+
   return (
     <main className="create-page">
-      <div className="page-header">
-        <div>
-          <p className="eyebrow">{copy.eyebrowNewRecipe}</p>
-          <h1>{copy.createTitle}</h1>
+      <header className="creation-heading">
+        <h1>{copy.createTitle}</h1>
+        <div className="scene-switch" role="group" aria-label={copy.modeGroupLabel}>
+          <button type="button" aria-pressed={needsPhoto} disabled={locked}
+            onClick={() => { setParams({ mode: "gus" }, { replace: true }); setError(null); }}>
+            <img src="/assets/ui/gus-portrait-2.png" width={44} height={44} alt="" />
+            {copy.createAskGus}
+          </button>
+          <button type="button" aria-pressed={!needsPhoto} disabled={locked}
+            onClick={() => { setParams({ mode: "blueprint" }, { replace: true }); setError(null); }}>
+            <SpecificIcon name="blueprint" size={36} />
+            {copy.createBlueprint}
+          </button>
         </div>
-        <p className="page-subtitle">{copy.createSubtitle}</p>
-      </div>
-      {samples.data && samples.data.length > 0 && (
+      </header>
+
+      <section className={needsPhoto ? "paper-panel gus-tray" : "blueprint-start"}>
+        {!needsPhoto && (
+          <div className="paper-panel blueprint-start__draw">
+            <ToolIcon name="brush" />
+            {submit}
+          </div>
+        )}
+        <label
+          className="photo-tray"
+          data-dragging={dragging}
+          onDragOver={(event) => {
+            event.preventDefault();
+            if (!locked) setDragging(true);
+          }}
+          onDragLeave={() => setDragging(false)}
+          onDrop={(event) => {
+            event.preventDefault();
+            setDragging(false);
+            void upload(event.dataTransfer.files[0]);
+          }}
+        >
+          <input
+            className="visually-hidden"
+            aria-label={photoLabel}
+            type="file"
+            accept="image/png,image/jpeg,image/jpg,image/webp,.png,.jpg,.jpeg,.webp"
+            disabled={locked}
+            onChange={(event) => {
+              void upload(event.currentTarget.files?.[0]);
+              event.currentTarget.value = "";
+            }}
+          />
+          {assetId ? (
+            <img src={assetUrl(assetId) ?? undefined} alt={copy.uploadedImageAlt} />
+          ) : (
+            <svg aria-hidden="true" width="72" height="56" viewBox="0 0 18 14" shapeRendering="crispEdges">
+              <path fill="#623621" d="M1 3h4V2h1V1h6v1h1v1h4v1h1v8h-1v1H1v-1H0V4h1Z" />
+              <path fill="#f3b551" d="M1 4h5V3h1V2h4v1h1v1h5v8H1Z" />
+              <path fill="#bc6237" d="M1 7h16v4H1Z" />
+              <path fill="#ffecad" d="M2 4h3v1H2Zm11 0h3v1h-3Z" />
+              <path fill="#623621" d="M7 4h4v1h1v1h1v4h-1v1h-1v1H7v-1H6v-1H5V6h1V5h1Z" />
+              <path fill="#73a7ac" d="M7 6h1V5h2v1h1v1h1v2h-1v1h-1v1H8v-1H7V9H6V7h1Z" />
+              <path fill="#305477" d="M8 7h3v2h-1v1H8Z" />
+              <path fill="#fffbe1" d="M7 7h1V6h1v2H7Z" />
+            </svg>
+          )}
+          <strong>{busy ? copy.uploading : assetId ? copy.replacePhoto : photoLabel}</strong>
+        </label>
+        {needsPhoto && (
+          <>
+            <div className="tray-actions">
+              <PreviewOptionToggle checked={generatePreview} onChange={setGeneratePreview} disabled={locked} />
+              <button type="button" className="btn btn-ghost" aria-expanded={noteOpen}
+                onClick={() => setNoteOpen(!noteOpen)}>
+                {noteOpen ? "−" : "+"} {copy.contextTextLabel}
+              </button>
+              {submit}
+            </div>
+            {noteOpen && (
+              <textarea
+                rows={2}
+                className="gus-note"
+                aria-label={copy.contextTextLabel}
+                value={contextText}
+                maxLength={500}
+                placeholder={copy.contextTextPlaceholder}
+                onChange={(event) => setContextText(event.target.value)}
+              />
+            )}
+          </>
+        )}
+      </section>
+      {error && <div className="status-banner status-error" role="alert">{copy[error]}</div>}
+      {needsPhoto && samples.data && samples.data.length > 0 && (
         <section className="paper-panel sample-strip" aria-labelledby="sample-strip-title">
           <div className="sample-strip__heading">
             <h2 id="sample-strip-title">{copy.sampleStripTitle}</h2>
-            <p className="hint">{copy.sampleStripHint}</p>
+            <span className="status-chip">{copy.zeroToken}</span>
           </div>
           <ul className="sample-strip__list">
             {samples.data.map((sample) => (
@@ -135,14 +232,13 @@ export function CreateDishPage() {
                 <button
                   type="button"
                   className="sample-card"
-                  disabled={busy || revealing !== null}
+                  disabled={locked}
                   aria-label={copy.sampleTryLabel.replace("{name}", sample.displayName)}
                   onClick={() => void onTrySample(sample)}
                 >
                   <img src={sample.photoUrl} alt="" loading="lazy" />
                   <span className="sample-card__body">
                     <strong>{sample.displayName}</strong>
-                    <small>{sample.categoryLabel}</small>
                     <span className="sample-card__cta">{copy.sampleTryButton}</span>
                   </span>
                 </button>
@@ -161,118 +257,6 @@ export function CreateDishPage() {
           </div>
         </div>
       )}
-      <section className="paper-panel upload-layout">
-        <div>
-          <div className={`upload-slot${assetId ? " has-image" : ""}`}>
-            {assetId && assetUrl(assetId) ? (
-              <img src={assetUrl(assetId) ?? undefined} alt={copy.uploadedImageAlt} />
-            ) : (
-              <div className="upload-placeholder">
-                <span className="upload-placeholder__mark" aria-hidden="true">+</span>
-                <strong>{mode === "BLUEPRINT" ? copy.uploadOptionalLabel : copy.uploadLabel}</strong>
-                <small>{copy.uploadHint}</small>
-              </div>
-            )}
-            <label className="btn btn-secondary upload-action" htmlFor="dishPhoto">
-              {busy ? copy.uploading : assetId ? copy.replacePhoto : copy.selectImage}
-            </label>
-          </div>
-          <input
-            id="dishPhoto"
-            className="visually-hidden"
-            aria-label={copy.uploadLabel}
-            type="file"
-            accept="image/png,image/jpeg,image/jpg,image/webp,.png,.jpg,.jpeg,.webp"
-            onChange={onFileChange}
-          />
-          {assetId && <p className="status-banner status-success" role="status">{copy.uploadComplete}</p>}
-        </div>
-
-        <div className="upload-form">
-          <div className="page-header page-header-compact">
-            <div>
-              <p className="eyebrow">{copy.eyebrowChoosePath}</p>
-              <h2>{copy.choosePathTitle}</h2>
-            </div>
-            <span className="field-counter" data-testid="source-badge">
-              {assetId ? copy.sourceReady : mode === "BLUEPRINT" ? copy.pixelOnlyReady : copy.waitingForPhoto}
-            </span>
-          </div>
-          <div className="mode-choice-row" role="group" aria-label={copy.modeGroupLabel}>
-            <button
-              type="button"
-              className="mode-choice"
-              aria-pressed={mode === "ASK_GUS"}
-              aria-label={copy.createAskGus}
-              onClick={() => setMode("ASK_GUS")}
-            >
-              <span className="mode-choice__icon mode-choice__icon--portrait" aria-hidden="true">
-                <img src="/assets/ui/gus-portrait-2.png" alt="" />
-              </span>
-              <span>
-                <strong>{copy.createAskGus}</strong>
-                <small>{copy.askGusChoiceText}</small>
-              </span>
-            </button>
-            <button
-              type="button"
-              className="mode-choice blueprint-choice"
-              aria-pressed={mode === "BLUEPRINT"}
-              aria-label={copy.createBlueprint}
-              onClick={() => setMode("BLUEPRINT")}
-            >
-              <span className="mode-choice__icon" aria-hidden="true">
-                <SpecificIcon name="blueprint" size={28} />
-              </span>
-              <span>
-                <strong>{copy.createBlueprint}</strong>
-                <small>{copy.blueprintChoiceText}</small>
-              </span>
-            </button>
-          </div>
-          {mode === "BLUEPRINT" && (
-            <div className="status-banner status-warning">
-              <span className="status-icon" aria-hidden="true">!</span>
-              <span>{copy.blueprintFromOriginalOnly}</span>
-            </div>
-          )}
-          {mode === "BLUEPRINT" && !assetId && (
-            <p className="hint pixel-only-hint">{copy.blueprintPixelOnlyHint}</p>
-          )}
-          {mode === "ASK_GUS" && (
-            <PreviewOptionToggle
-              checked={generatePreview}
-              onChange={setGeneratePreview}
-              disabled={busy}
-            />
-          )}
-
-          <div className="field">
-            <label htmlFor="contextText">{copy.contextTextLabel}</label>
-            <textarea
-              id="contextText"
-              value={contextText}
-              maxLength={500}
-              placeholder={copy.contextTextPlaceholder}
-              onChange={(event) => setContextText(event.target.value)}
-            />
-            <span className="field-counter">{contextText.length} / 500</span>
-          </div>
-
-          {error && <div className="status-banner status-error">{copy[error]}</div>}
-          <div className="action-row">
-            <button
-              className="btn btn-primary"
-              type="button"
-              onClick={onCreate}
-              disabled={!canSubmit}
-              aria-label={busy ? copy.creating : submitLabel}
-            >
-              {busy ? copy.creating : submitLabel} →
-            </button>
-          </div>
-        </div>
-      </section>
     </main>
   );
 }

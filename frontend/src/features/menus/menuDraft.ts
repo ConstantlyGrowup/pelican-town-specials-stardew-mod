@@ -1,4 +1,5 @@
 import type { components } from "../../api/generated/schema";
+import { stableHash } from "../stableHash";
 import { MAX_MENU_PAGES, type DisplayMode, type LayoutPreset } from "./menuLayout";
 
 export type MenuDetailView = components["schemas"]["MenuDetailView"];
@@ -34,6 +35,16 @@ export type MenuDraft = {
   /** Global order; each page shows its items in this order. */
   items: DraftItem[];
 };
+
+/** Keep a menu-specific suffix so two displays can have the same title. */
+export function menuSlugForTitle(title: string, menuId: string): string {
+  const words = title.normalize("NFKD").toLowerCase()
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]+/g, "-").slice(0, 39).replace(/^-|-$/g, "");
+  const suffix = menuId.toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 8);
+  const stem = words || "menu-" + stableHash(title.trim());
+  return stem + "-" + suffix;
+}
 
 export function draftFromView(view: MenuDetailView): MenuDraft {
   return {

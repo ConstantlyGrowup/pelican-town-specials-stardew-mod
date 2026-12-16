@@ -20,6 +20,10 @@ afterEach(() => server.resetHandlers());
 beforeEach(() => {
   resetSelectionStore();
   server.use(
+    http.get("/api/v1/cookbook", () => HttpResponse.json({ items: [], total: 0 })),
+    http.get("/api/v1/fishing/shop", () => HttpResponse.json({
+      goldBalance: 18, caughtSpeciesIds: [], speciesCatchCounts: {}, items: [],
+    })),
     http.get("/api/v1/cookbook/:dish_id", () => HttpResponse.json(detail)),
   );
 });
@@ -139,7 +143,7 @@ describe("cookbook", () => {
     const { container } = renderInRouter(["/cookbook"]);
 
     expect(await screen.findByRole("heading", { name: copy.cookbookTitle })).toBeVisible();
-    expect(container.querySelector(".cookbook-heading .game-ui-icon--collections")).not.toBeNull();
+    expect(container.querySelector(".cookbook-tabs .game-ui-icon--collections")).not.toBeNull();
     expect(screen.queryByText(/\/\s*24/)).not.toBeInTheDocument();
   });
 
@@ -206,7 +210,7 @@ describe("cookbook", () => {
     expect(screen.queryByText(/internalProvenance|secret/)).not.toBeInTheDocument();
   });
 
-  it("shows parallel pack-menu and batch-delete actions only after selection", async () => {
+  it("floats the action bar only while dishes are checked", async () => {
     server.use(
       http.get("/api/v1/cookbook", () =>
         HttpResponse.json({ items: [summary, secondSummary], nextCursor: null, total: 2 }),
@@ -217,10 +221,35 @@ describe("cookbook", () => {
     await screen.findByRole("heading", { name: "春日面碗" });
     expect(screen.queryByRole("button", { name: copy.batchDelete })).toBeNull();
 
-    fireEvent.click(screen.getAllByRole("checkbox")[0]);
-    const batchDelete = screen.getByRole("button", { name: copy.batchDelete });
-    expect(batchDelete).toBeVisible();
-    expect(screen.getByRole("button", { name: copy.packMenu })).toBeVisible();
+    expect(document.querySelector(".selection-bar")).toBeNull();
+    const check = screen.getByRole("checkbox", { name: /春日面碗/ });
+    fireEvent.click(check);
+    expect(screen.getByRole("button", { name: copy.batchDelete })).toBeVisible();
+    expect(screen.getByRole("button", { name: copy.menuCompose })).toBeEnabled();
+    expect(document.querySelector(".selection-bar")).toHaveTextContent("已选 1 道");
+    fireEvent.click(screen.getByRole("button", { name: "取消选择" }));
+    expect(check).not.toBeChecked();
+    expect(document.querySelector(".selection-bar")).toBeNull();
+  });
+
+  it("keeps locked fish as silhouettes with clues on hover and focus only", async () => {
+    renderInRouter(["/cookbook?tab=fishing"]);
+    const fish = await screen.findAllByRole("listitem", { name: copy.codexUnknownFish });
+    expect(fish).toHaveLength(8);
+    expect(screen.getByRole("tab", { name: /鱼获图鉴.*0\/8/ })).toHaveAttribute("aria-selected", "true");
+    const slot = fish[0];
+    expect(slot).toHaveClass("is-unknown");
+    expect(slot.textContent).toBe("???");
+    expect(screen.queryByText(copy.codexUnknownHint)).toBeNull();
+    const trigger = slot.querySelector("[tabindex]") as HTMLElement;
+    fireEvent.pointerEnter(trigger);
+    expect(screen.getByRole("tooltip")).toHaveTextContent(copy.codexUnknownHint);
+    fireEvent.pointerLeave(trigger);
+    expect(screen.queryByRole("tooltip")).toBeNull();
+    fireEvent.focus(trigger);
+    expect(trigger).toHaveAccessibleDescription(expect.stringContaining(copy.codexUnknownHint));
+    fireEvent.keyDown(trigger, { key: "Escape" });
+    expect(screen.queryByRole("tooltip")).toBeNull();
   });
 
   it("composes a new menu from the selected dishes", async () => {
@@ -236,11 +265,9 @@ describe("cookbook", () => {
     );
     renderInRouter(["/cookbook"]);
     await screen.findByRole("heading", { name: "春日面碗" });
-    const compose = screen.getByRole("button", { name: new RegExp(copy.menuCompose) });
-    expect(compose).toBeDisabled();
-
+    expect(screen.queryByRole("button", { name: copy.menuCompose })).toBeNull();
     fireEvent.click(screen.getAllByRole("checkbox")[1]);
-    fireEvent.click(compose);
+    fireEvent.click(screen.getByRole("button", { name: copy.menuCompose }));
 
     expect(await screen.findByText("opened menu")).toBeInTheDocument();
     expect(body).toEqual({ title: copy.menuDefaultTitle, dishIds: [secondSummary.dishId] });
@@ -373,7 +400,10 @@ describe("cookbook", () => {
     );
     renderInRouter(["/cookbook/dish-1"]);
 
-    expect(await screen.findByText(copy.cloneToBlueprintHint)).toBeVisible();
+    const clone = await screen.findByRole("button", { name: copy.cloneToBlueprint });
+    expect(screen.queryByText(copy.cloneToBlueprintHint)).toBeNull();
+    fireEvent.focus(clone);
+    expect(screen.getByRole("tooltip")).toHaveTextContent(copy.cloneToBlueprintHint);
     fireEvent.click(screen.getByRole("button", { name: copy.cloneToBlueprint }));
 
     expect(await screen.findByText("opened draft")).toBeVisible();

@@ -1,3 +1,4 @@
+import { resolve } from "node:path";
 import { expect, test, type Page, type Route } from "@playwright/test";
 
 /**
@@ -131,6 +132,12 @@ async function installApiRoutes(page: Page): Promise<void> {
       }),
     });
   });
+  await page.route("/api/v1/assets/00000000-0000-4000-8000-000000000003", (route) =>
+    route.fulfill({ path: resolve(process.cwd(), "public", "assets", "game", "fixtures", "dish-1.png") }),
+  );
+  await page.route("/api/v1/fishing/shop", (route) =>
+    route.fulfill({ json: { goldBalance: 0, caughtSpeciesIds: [], speciesCatchCounts: {}, items: [] } }),
+  );
   await page.route("/api/v1/cookbook", (route: Route) => {
     void route.fulfill({
       status: 200,
@@ -248,11 +255,13 @@ test.describe("export experience", () => {
   }) => {
     await installApiRoutes(page);
 
-    await page.goto("/cookbook");
-    await expect(page.getByRole("button", { name: "打包菜单" })).toBeDisabled();
+    // Keep the direct pack route covered, including returning after selecting dishes.
+    await page.goto("/pack-menu");
+    await page.getByRole("link", { name: "返回收集品" }).click();
+    await expect(page.locator(".selection-bar")).toHaveCount(0);
     await page.getByRole("checkbox").check();
-    await expect(page.getByRole("button", { name: "打包菜单" })).toBeEnabled();
-    await page.getByRole("button", { name: "打包菜单" }).click();
+    await expect(page.getByRole("button", { name: "组建菜单" })).toBeEnabled();
+    await page.goBack();
     await expect(page).toHaveURL(/\/pack-menu/);
 
     await expect(page.getByRole("heading", { name: "打包菜单" })).toBeVisible();
