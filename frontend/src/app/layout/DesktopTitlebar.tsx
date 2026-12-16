@@ -4,7 +4,7 @@ import { useCopy, useLocale, useSetLocale } from "../../i18n/locale";
 import { useDesktopShell, useWindowMaximized, type DesktopShellApi } from "../desktop/desktopShell";
 
 /**
- * The slim in-app title bar (Tech Packs T5A, T6A): brand, the five tabs, the
+ * The slim in-app title bar (Tech Packs T5A, T6A): brand, the six tabs, the
  * language switch and — only inside the frameless desktop window — minimize /
  * maximize / close. Provider status lives on the settings page. Blank spacers
  * carry the `pywebview-drag-region` class so the window drags (and
@@ -36,6 +36,7 @@ export function DesktopTitlebar() {
         <NavLink to="/create">{copy.create}</NavLink>
         <NavLink to="/cookbook">{copy.cookbook}</NavLink>
         <NavLink to="/menus">{copy.menuStudioNav}</NavLink>
+        <NavLink to="/fishing">{copy.fishingBreakNav}</NavLink>
         <NavLink to="/settings">{copy.settings}</NavLink>
       </nav>
       <div

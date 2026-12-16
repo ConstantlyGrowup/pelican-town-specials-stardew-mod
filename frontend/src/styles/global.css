@@ -6108,3 +6108,449 @@ main > h1,
 .pixel-tab {
   border-radius: var(--pts-radius-control);
 }
+
+/* ==========================================================================
+   Tech Pack T6A2: Fishing Break lounge (/fishing). One screen, three bands:
+   HUD, the walnut-framed river at a whole-pixel scale, basket + mini codex.
+   ========================================================================== */
+.fishing-lounge {
+  display: grid;
+  gap: 16px;
+  max-width: 1160px;
+}
+
+.fishing-lounge__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 20px;
+}
+
+.fishing-lounge__angler {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+
+.fishing-lounge__portrait {
+  flex: 0 0 auto;
+  width: 64px;
+  height: 64px;
+  background: var(--pts-paper);
+  border: 2px solid var(--pts-oak-bar-bottom);
+  image-rendering: pixelated;
+}
+
+.fishing-lounge__portrait.is-cheering {
+  animation: pts-lounge-hop 0.3s ease-out;
+}
+
+@keyframes pts-lounge-hop {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+
+  45% {
+    transform: translateY(-6px);
+  }
+}
+
+.fishing-lounge__title {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.fishing-lounge__title h1 {
+  margin: 0;
+  font-size: 24px;
+  line-height: 1.1;
+}
+
+.fishing-lounge__mood {
+  position: relative;
+  justify-self: start;
+  margin: 0 0 0 6px;
+  padding: 6px 14px;
+  color: var(--pts-ink);
+  font-family: var(--pts-font-pixel);
+  font-size: 14px;
+  background: var(--pts-paper);
+  border: 1px solid var(--pts-line-strong);
+  border-radius: var(--pts-radius-control);
+  box-shadow: var(--pts-shadow-pixel-small);
+}
+
+.fishing-lounge__mood::before {
+  position: absolute;
+  top: 50%;
+  left: -6px;
+  width: 10px;
+  height: 10px;
+  content: "";
+  background: var(--pts-paper);
+  border-bottom: 1px solid var(--pts-line-strong);
+  border-left: 1px solid var(--pts-line-strong);
+  transform: translateY(-50%) rotate(45deg);
+}
+
+.fishing-lounge__hud {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.fishing-lounge__chip,
+.fishing-lounge__pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 4px 14px;
+  color: var(--pts-ink);
+  font-family: var(--pts-font-pixel);
+  font-size: 14px;
+  white-space: nowrap;
+  background: var(--pts-paper);
+  border: 1px solid var(--pts-line-strong);
+  border-radius: var(--pts-radius-round);
+}
+
+.fishing-lounge__wallet img,
+.fishing-lounge__result img,
+.fishing-basket-card__catch img,
+.fishing-mini-codex img {
+  image-rendering: pixelated;
+}
+
+.fishing-lounge__shop {
+  min-height: 44px;
+  padding-block: 4px;
+}
+
+.fishing-lounge__shop .willy-portrait {
+  width: 32px;
+  height: 32px;
+  border-width: 1px;
+  border-radius: var(--pts-radius-small);
+}
+
+.fishing-lounge__stage-card {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  padding: 16px;
+  background: var(--pts-surface);
+  border: 1px solid var(--pts-line);
+  border-radius: var(--pts-radius-panel);
+  box-shadow: var(--pts-shadow-soft);
+}
+
+.fishing-stage.fishing-stage--hero {
+  width: auto;
+  max-width: 100%;
+  padding: 0;
+  background: #3b1b12;
+  border: 6px solid #3b1b12;
+  border-radius: var(--pts-radius-card);
+  box-shadow: inset 0 0 0 1px var(--pts-honey), 0 10px 28px rgba(53, 24, 16, 0.22);
+}
+
+.fishing-stage.fishing-stage--hero canvas {
+  width: 1104px;
+  max-width: 100%;
+  height: auto;
+  border-radius: 6px;
+  image-rendering: pixelated;
+}
+
+.fishing-lounge__controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 12px 20px;
+  width: 100%;
+  min-height: 48px;
+}
+
+.fishing-lounge__status {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.fishing-lounge__status p {
+  margin: 0;
+}
+
+.fishing-lounge__result {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 14px;
+  font-family: var(--pts-font-pixel);
+  font-size: 14px;
+  background: var(--pts-highlight);
+  border: 1px solid var(--pts-honey);
+  border-radius: var(--pts-radius-round);
+}
+
+.fishing-lounge__result strong {
+  font-weight: 400;
+}
+
+.fishing-lounge__sigh,
+.fishing-lounge__keys {
+  color: var(--pts-ink-soft);
+  font-family: var(--pts-font-pixel);
+  font-size: 14px;
+}
+
+.fishing-lounge__cast {
+  min-width: 160px;
+  min-height: 48px;
+  font-size: 16px;
+}
+
+.fishing-lounge__dock {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.fishing-basket-card,
+.fishing-mini-codex {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  gap: 10px;
+  min-width: 0;
+  padding: 14px 16px;
+  background: var(--pts-paper);
+  border: 1px solid var(--pts-line);
+  border-radius: var(--pts-radius-card);
+  box-shadow: var(--pts-shadow-soft);
+}
+
+.fishing-mini-codex {
+  grid-template-rows: auto 1fr;
+}
+
+.fishing-lounge__card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.fishing-lounge__card-head h2 {
+  margin: 0;
+  font-size: 18px;
+}
+
+.fishing-lounge__card-head a {
+  font-family: var(--pts-font-pixel);
+  font-size: 14px;
+  text-decoration: none;
+}
+
+.fishing-lounge__pill {
+  min-height: 28px;
+  padding-inline: 10px;
+  font-size: 12px;
+}
+
+.fishing-basket-card__empty {
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 6px;
+  color: var(--pts-ink-soft);
+}
+
+.fishing-basket-card__empty img {
+  image-rendering: pixelated;
+  opacity: 0.85;
+}
+
+.fishing-basket-card__empty p {
+  margin: 0;
+  font-family: var(--pts-font-pixel);
+  font-size: 14px;
+}
+
+.fishing-basket-card__list {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  gap: 8px;
+  max-height: 128px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.fishing-basket-card__catch {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px 3px 4px;
+  font-family: var(--pts-font-pixel);
+  font-size: 12px;
+  background: var(--pts-surface);
+  border: 1px solid var(--pts-line);
+  border-radius: var(--pts-radius-round);
+}
+
+.fishing-basket-card__catch strong {
+  color: var(--pts-wood-deep);
+  font-weight: 400;
+}
+
+.fishing-basket-card__catch.is-newest {
+  border-color: var(--pts-honey);
+  animation: pts-basket-in 0.45s ease-out;
+}
+
+@keyframes pts-basket-in {
+  from {
+    opacity: 0;
+    transform: translateX(-8px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.fishing-basket-card__star {
+  color: var(--pts-honey);
+}
+
+.fishing-basket-card__lifetime {
+  justify-self: end;
+  margin: 0;
+  color: var(--pts-ink-soft);
+  font-family: var(--pts-font-pixel);
+  font-size: 12px;
+}
+
+.fishing-mini-codex__grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fishing-mini-codex__cell button {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  width: 100%;
+  padding: 6px 4px;
+  color: var(--pts-ink);
+  font-family: var(--pts-font-pixel);
+  font-size: 12px;
+  background: var(--pts-surface);
+  border: 1px solid var(--pts-line);
+  border-radius: var(--pts-radius-control);
+  cursor: default;
+}
+
+.fishing-mini-codex__name {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fishing-mini-codex__count {
+  position: absolute;
+  top: 3px;
+  right: 6px;
+  color: var(--pts-wood-deep);
+  font-size: 12px;
+}
+
+.fishing-mini-codex__cell.is-unknown img {
+  filter: brightness(0) opacity(0.32);
+}
+
+.fishing-mini-codex__cell.is-unknown button {
+  color: var(--pts-ink-soft);
+  background: var(--pts-inset);
+}
+
+.fishing-mini-codex__cell.is-just-lit button {
+  border-color: var(--pts-honey);
+  animation: pts-codex-lit 1.8s ease-out;
+}
+
+@keyframes pts-codex-lit {
+  0% {
+    box-shadow: 0 0 0 0 rgba(219, 168, 88, 0.9);
+    transform: scale(1);
+  }
+
+  20% {
+    box-shadow: 0 0 0 6px rgba(219, 168, 88, 0.55);
+    transform: scale(1.08);
+  }
+
+  100% {
+    box-shadow: 0 0 0 0 rgba(219, 168, 88, 0);
+    transform: scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fishing-lounge__portrait.is-cheering,
+  .fishing-basket-card__catch.is-newest,
+  .fishing-mini-codex__cell.is-just-lit button {
+    animation: none;
+  }
+
+  .fishing-mini-codex__cell.is-just-lit button {
+    box-shadow: 0 0 0 3px rgba(219, 168, 88, 0.6);
+  }
+}
+
+@media (max-width: 760px) {
+  .fishing-lounge__dock {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 420px) {
+  .fishing-mini-codex__grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.fishing-stage.fishing-stage--hero[data-phase="BITE_WINDOW"] {
+  border-color: #c93b2b;
+  box-shadow: inset 0 0 0 1px #f6c76a, 0 0 0 3px rgba(246, 199, 106, 0.7), 0 10px 28px rgba(53, 24, 16, 0.22);
+}
+
+/* The tooltip's anchor wraps each codex button; let it fill the grid cell. */
+.fishing-mini-codex__cell > .game-tooltip-anchor {
+  display: block;
+}
+
+/* Six tabs since T6A2: on a phone they sit in two rows of three. */
+@media (max-width: 640px) {
+  .app-nav-links {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}

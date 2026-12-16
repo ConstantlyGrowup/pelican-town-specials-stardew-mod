@@ -8,6 +8,7 @@ import { CookbookPage } from "../features/cookbook/CookbookPage";
 import { AskGusReviewPage } from "../features/draft/AskGusReviewPage";
 import { BlueprintEditorPage } from "../features/draft/BlueprintEditorPage";
 import { BringInGamePage } from "../features/export/BringInGamePage";
+import { FishingBreakPage } from "../features/fishing/FishingBreakPage";
 import { PackMenuPage } from "../features/export/PackMenuPage";
 import { HomePage } from "../features/home/HomePage";
 import { MenuEditorPage } from "../features/menus/MenuEditorPage";
@@ -73,6 +74,7 @@ export function AppRouter() {
         <Route path="menus" element={<MenusPage />} />
         <Route path="menus/:menuId" element={<MenuEditorPage />} />
         <Route path="pack-menu" element={<PackMenuPage />} />
+        <Route path="fishing" element={<FishingBreakPage />} />
         <Route path="bring-in-game/:exportId" element={<BringInGamePage />} />
         <Route
           path="*"

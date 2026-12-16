@@ -1,40 +1,18 @@
-import { useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { apiClient } from "../../api/client";
+import { useCallback, useEffect, useRef, useState } from "react";
 import anglerPortraitUrl from "../../assets/fishing/angler-portrait.png";
 import basketTrophyUrl from "../../assets/fishing/basket-trophy.png";
 import coinUrl from "../../assets/fishing/coin-g.png";
 import riverUrl from "../../assets/fishing/river-strip-bg.png";
 import { PixelModal } from "../../components/ui/PixelModal";
 import { useCopy } from "../../i18n/locale";
+import { FishingStageCanvas } from "./FishingStageCanvas";
 import type { FishSpeciesId, RewardStickerId } from "./fishingCatalog";
-import {
-  cast,
-  hook,
-  initialFishingState,
-  isCastInProgress,
-  step,
-  type FishingState,
-  type Random,
-} from "./fishingEngine";
-import { CANVAS_HEIGHT, CANVAS_WIDTH, createFishingRenderer } from "./fishingRenderer";
+import { isCastInProgress, type FishingState, type Random } from "./fishingEngine";
+import { liveRandom, useFishingSession } from "./useFishingSession";
 
-
-export const FISHING_STATS_QUERY_KEY = ["fishing-stats"] as const;
-export const FISHING_SHOP_QUERY_KEY = ["fishing-shop"] as const;
-const PIXEL_STUDIO_MANIFEST_QUERY_KEY = ["pixel-studio-manifest"] as const;
-
-type SessionHaul = {
-  fishCaught: number;
-  gold: number;
-  best: { speciesId: FishSpeciesId; gold: number } | null;
-  newStickerIds: string[];
-};
-
-/** Reads Math.random at call time, so a page-level override is honoured. */
-const liveRandom: Random = () => Math.random();
-
-const EMPTY_HAUL: SessionHaul = { fishCaught: 0, gold: 0, best: null, newStickerIds: [] };
+// The shared ledger keys moved to fishingQueries.ts (Tech Pack T6A2); kept here
+// for existing importers.
+export { FISHING_SHOP_QUERY_KEY, FISHING_STATS_QUERY_KEY } from "./fishingQueries";
 
 /** Where Gus's round stands, as the page sees it (Tech Pack T4D). */
 export type GenerationOutcome = "idle" | "running" | "success" | "error" | "cancelled";
@@ -62,16 +40,6 @@ const PHASE_STATUS = {
   REELING: "fishingReeling",
 } as const;
 
-function isEditableTarget(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) {
-    return false;
-  }
-  return (
-    target.isContentEditable ||
-    ["INPUT", "TEXTAREA", "SELECT", "BUTTON", "A"].includes(target.tagName)
-  );
-}
-
 /**
  * Optional pixel fishing corner shown while Ask Gus generates (Tech Pack T3B).
  *
@@ -81,6 +49,9 @@ function isEditableTarget(target: EventTarget | null): boolean {
  * is never cut short. Once it ends (caught or escaped) a gentle hand-over opens
  * — "let's take a look" on success, "want to try again?" on failure. Players
  * who never picked up the rod see the result with no popup at all.
+ *
+ * Tech Pack T6A2: the game itself (controls, loop, banking) is the shared
+ * `useFishingSession` + `FishingStageCanvas`, also behind the Fishing Break page.
  */
 export function FishingWaitingSection({
   generationOutcome,
@@ -89,33 +60,27 @@ export function FishingWaitingSection({
   random = liveRandom,
 }: FishingWaitingSectionProps) {
   const copy = useCopy();
-  const queryClient = useQueryClient();
 
-  const [game, setGame] = useState<FishingState>(initialFishingState);
   const [open, setOpen] = useState(false);
   const [holdingForCast, setHoldingForCast] = useState(false);
   const [pendingHandoff, setPendingHandoff] = useState<Handoff | null>(null);
   const [handoff, setHandoff] = useState<Handoff | null>(null);
-  const [haul, setHaul] = useState<SessionHaul>(EMPTY_HAUL);
-  const [saveFailed, setSaveFailed] = useState(false);
-  const [lastUnlocked, setLastUnlocked] = useState<string[]>([]);
 
-  const gameRef = useRef(game);
-  const holdingRef = useRef(false);
-  const randomRef = useRef(random);
-  const haulRef = useRef(haul);
   const openRef = useRef(open);
   const holdingForCastRef = useRef(false);
   const pendingHandoffRef = useRef<Handoff | null>(null);
   const handoffTimerRef = useRef<number | null>(null);
-  const handledOutcomeRef = useRef<FishingState["outcome"]>(null);
-  const handledEndRef = useRef<FishingState | null>(null);
-  const canvasRef = useRef<HTMLCanvasElement>(null);
   const wasGeneratingRef = useRef(false);
+  const settleRef = useRef<(state: FishingState) => void>(() => undefined);
 
-  randomRef.current = random;
-  haulRef.current = haul;
   openRef.current = open;
+
+  const session = useFishingSession({
+    running: open,
+    random,
+    onCastSettled: (state) => settleRef.current(state),
+  });
+  const { game, gameRef, haul, haulRef, saveFailed, lastUnlocked, castActive, resetGame, resetHaul } = session;
 
   const generating = generationOutcome === "running";
   // A cast in progress keeps the corner mounted in the very render where
@@ -126,16 +91,10 @@ export function FishingWaitingSection({
   const visible = cornerVisible || handoff !== null;
 
 
-  const updateGame = useCallback((next: FishingState) => {
-    gameRef.current = next;
-    setGame(next);
-  }, []);
-
   const putRodAway = useCallback(() => {
-    holdingRef.current = false;
     setOpen(false);
-    updateGame(initialFishingState());
-  }, [updateGame]);
+    resetGame();
+  }, [resetGame]);
 
   const clearHandoffTimer = useCallback(() => {
     if (handoffTimerRef.current !== null) {
@@ -167,10 +126,8 @@ export function FishingWaitingSection({
     wasGeneratingRef.current = generating;
     if (generating && !wasGenerating) {
       clearHandoffTimer();
-      setHaul(EMPTY_HAUL);
-      haulRef.current = EMPTY_HAUL;
+      resetHaul();
       setHandoff(null);
-      setLastUnlocked([]);
       holdingForCastRef.current = false;
       pendingHandoffRef.current = null;
       setHoldingForCast(false);
@@ -191,168 +148,29 @@ export function FishingWaitingSection({
       const fished = openRef.current || haulRef.current.fishCaught > 0;
       finishRound(fished ? settled : null);
     }
-  }, [generating, generationOutcome, finishRound, clearHandoffTimer]);
+  }, [generating, generationOutcome, finishRound, clearHandoffTimer, gameRef, haulRef, resetHaul]);
 
-  const recordCatch = useCallback(
-    async (outcome: NonNullable<FishingState["outcome"]>) => {
-      setSaveFailed(false);
-      const { data, error } = await apiClient.POST("/api/v1/fishing/catches", {
-        body: { speciesId: outcome.speciesId, goldEarned: outcome.goldEarned, perfect: outcome.perfect },
-      });
-      if (error || !data) {
-        setSaveFailed(true);
-        return;
-      }
-      queryClient.setQueryData(FISHING_STATS_QUERY_KEY, data.stats);
-      // The codex, Willy's wallet and the blueprint stickers all read this tally.
-      void queryClient.invalidateQueries({ queryKey: FISHING_SHOP_QUERY_KEY });
-      void queryClient.invalidateQueries({ queryKey: PIXEL_STUDIO_MANIFEST_QUERY_KEY });
-      if (data.newlyUnlockedStickerIds.length > 0) {
-        setLastUnlocked(data.newlyUnlockedStickerIds);
-        setHaul((current) => {
-          const next = {
-            ...current,
-            newStickerIds: [...current.newStickerIds, ...data.newlyUnlockedStickerIds],
-          };
-          haulRef.current = next;
-          return next;
-        });
-        void queryClient.invalidateQueries({ queryKey: PIXEL_STUDIO_MANIFEST_QUERY_KEY });
-      }
-    },
-    [queryClient],
-  );
-
-  // A cast just ended: bank the fish, and release a held-open round.
-  useEffect(() => {
-    if (game.phase !== "CAUGHT" && game.phase !== "ESCAPED") {
+  // A cast just ended (the session already banked the fish): release a
+  // held-open round, after a moment to admire a landed fish.
+  settleRef.current = (state: FishingState) => {
+    if (!holdingForCastRef.current) {
       return;
     }
-    if (handledEndRef.current === game) {
-      return;
-    }
-    handledEndRef.current = game;
-    const outcome = game.outcome;
-    if (game.phase === "CAUGHT" && outcome && handledOutcomeRef.current !== outcome) {
-      handledOutcomeRef.current = outcome;
-      const current = haulRef.current;
-      const next: SessionHaul = {
-        ...current,
-        fishCaught: current.fishCaught + 1,
-        gold: current.gold + outcome.goldEarned,
-        best:
-          !current.best || outcome.goldEarned > current.best.gold
-            ? { speciesId: outcome.speciesId, gold: outcome.goldEarned }
-            : current.best,
-      };
-      haulRef.current = next;
-      setHaul(next);
-      setLastUnlocked([]);
-      void recordCatch(outcome);
-    }
-    if (holdingForCastRef.current) {
-      const next = pendingHandoffRef.current;
-      if (game.phase === "CAUGHT") {
-        // Let the player admire the fish Abigail holds up for a moment.
-        clearHandoffTimer();
-        handoffTimerRef.current = window.setTimeout(() => {
-          handoffTimerRef.current = null;
-          finishRound(next);
-        }, HANDOFF_ADMIRE_MS);
-      } else {
+    const next = pendingHandoffRef.current;
+    if (state.phase === "CAUGHT") {
+      clearHandoffTimer();
+      handoffTimerRef.current = window.setTimeout(() => {
+        handoffTimerRef.current = null;
         finishRound(next);
-      }
+      }, HANDOFF_ADMIRE_MS);
+    } else {
+      finishRound(next);
     }
-  }, [game, finishRound, recordCatch, clearHandoffTimer]);
-
-  // Animation loop: runs only while the rod is out.
-  useEffect(() => {
-    if (!open) {
-      return;
-    }
-    const renderer = canvasRef.current ? createFishingRenderer(canvasRef.current) : null;
-    let frame = 0;
-    let last: number | null = null;
-    let alive = true;
-    const tick = (now: number) => {
-      if (!alive) {
-        return;
-      }
-      const dt = last === null ? 0 : (now - last) / 1000;
-      last = now;
-      const previous = gameRef.current;
-      const next = step(previous, dt, holdingRef.current, randomRef.current);
-      gameRef.current = next;
-      renderer?.draw(next, now / 1000);
-      if (next.phase !== previous.phase) {
-        setGame(next);
-      }
-      frame = requestAnimationFrame(tick);
-    };
-    frame = requestAnimationFrame(tick);
-    return () => {
-      alive = false;
-      cancelAnimationFrame(frame);
-    };
-  }, [open]);
-
-  const press = useCallback(() => {
-    const current = gameRef.current;
-    if (current.phase === "BITE_WINDOW") {
-      updateGame(hook(current, randomRef.current));
-    }
-    holdingRef.current = true;
-  }, [updateGame]);
-
-  const release = useCallback(() => {
-    holdingRef.current = false;
-  }, []);
-
-  // Space reels too, but never steals typing or button presses elsewhere.
-  const castActive = isCastInProgress(game.phase);
-  useEffect(() => {
-    if (!open || !castActive) {
-      return;
-    }
-    function onKeyDown(event: KeyboardEvent) {
-      if (event.code !== "Space" || isEditableTarget(event.target)) {
-        return;
-      }
-      event.preventDefault();
-      if (!event.repeat) {
-        press();
-      }
-    }
-    function onKeyUp(event: KeyboardEvent) {
-      if (event.code === "Space") {
-        release();
-      }
-    }
-    window.addEventListener("keydown", onKeyDown);
-    window.addEventListener("keyup", onKeyUp);
-    window.addEventListener("pointerup", release);
-    window.addEventListener("blur", release);
-    return () => {
-      window.removeEventListener("keydown", onKeyDown);
-      window.removeEventListener("keyup", onKeyUp);
-      window.removeEventListener("pointerup", release);
-      window.removeEventListener("blur", release);
-    };
-  }, [open, castActive, press, release]);
+  };
 
   function onCast() {
-    holdingRef.current = false;
     setOpen(true);
-    setLastUnlocked([]);
-    updateGame(cast(randomRef.current));
-  }
-
-  function onPointerDown(event: ReactPointerEvent<HTMLDivElement>) {
-    if (event.button !== 0) {
-      return;
-    }
-    event.preventDefault();
-    press();
+    session.cast();
   }
 
   function onShowDishNow() {
@@ -362,8 +180,7 @@ export function FishingWaitingSection({
 
   function closeHandoff() {
     setHandoff(null);
-    setHaul(EMPTY_HAUL);
-    haulRef.current = EMPTY_HAUL;
+    resetHaul();
   }
 
   function onSeeResult() {
@@ -433,19 +250,7 @@ export function FishingWaitingSection({
             </div>
           ) : (
             <div className="fishing-corner__game">
-              <div
-                className="fishing-stage"
-                role="button"
-                tabIndex={0}
-                aria-label={copy.fishingStageLabel}
-                data-phase={game.phase}
-                onPointerDown={onPointerDown}
-                onPointerUp={release}
-                onPointerCancel={release}
-                onContextMenu={(event) => event.preventDefault()}
-              >
-                <canvas ref={canvasRef} width={CANVAS_WIDTH} height={CANVAS_HEIGHT} />
-              </div>
+              <FishingStageCanvas session={session} label={copy.fishingStageLabel} variant="compact" />
               <div className="fishing-status" aria-live="polite">
                 {statusKey && <p className={`fishing-status__line is-${game.phase.toLowerCase()}`}>{copy[statusKey]}</p>}
                 {outcome && (

@@ -46,17 +46,17 @@ function fakeShell() {
 }
 
 describe("DesktopTitlebar (Tech Packs T5A, T6A)", () => {
-  it("holds the brand, five tabs and the language switch, without the channel status", async () => {
+  it("holds the brand, six tabs and the language switch, without the channel status", async () => {
     const { container } = renderTitlebar();
 
     const nav = screen.getByRole("navigation", { name: copy.primaryNavigation });
     const tabs = Array.from(nav.querySelectorAll("a")).map((link) => link.textContent);
-    expect(tabs).toEqual(["首页", "开始创作", "收集品", "菜单工坊", "设置"]);
+    expect(tabs).toEqual(["首页", "开始创作", "收集品", "菜单工坊", "钓鱼小憩", "设置"]);
     expect(screen.getByRole("link", { name: "开始创作" })).toHaveAttribute("aria-current", "page");
     expect(screen.getByRole("link", { name: copy.productName })).toBeVisible();
     expect(container.querySelector(".provider-dots, .provider-dot")).toBeNull();
     expect(screen.queryByText("通道")).toBeNull();
-    expect(screen.getAllByRole("link")).toHaveLength(6);
+    expect(screen.getAllByRole("link")).toHaveLength(7);
 
     // Only blank spacers drag the window; every control stays clickable.
     const dragRegions = container.querySelectorAll(".pywebview-drag-region");

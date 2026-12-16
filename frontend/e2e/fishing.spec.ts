@@ -273,3 +273,78 @@ test.describe("Ask Gus fishing corner", () => {
     await expect(page.getByText("我的料理徽章").locator("..")).toContainText("珠光糖珠点缀");
   });
 });
+
+test.describe("Fishing Break lounge (Tech Pack T6A2)", () => {
+  async function installLounge(page: Page, pond: Pond) {
+    await installRoutes(page, pond);
+    await page.route("/api/v1/fishing/shop", (route) =>
+      json(route, {
+        goldBalance: 410 + pond.catches.length * 30,
+        totalGoldEarned: 410,
+        goldSpent: 0,
+        totalFishCaught: 6 + pond.catches.length,
+        caughtSpeciesIds: ["sunfish", "largemouth-bass"],
+        speciesCatchCounts: { sunfish: 5, "largemouth-bass": 1 },
+        items: [],
+      }),
+    );
+  }
+
+  for (const [width, height] of [
+    [1360, 860],
+    [1024, 680],
+  ] as const) {
+    test(`fits one ${width}x${height} window with no horizontal overflow`, async ({ page }, testInfo) => {
+      await page.setViewportSize({ width, height });
+      await installLounge(page, { finished: false, catches: [] });
+      await page.goto("/fishing");
+
+      await expect(page.locator("h1")).toHaveCount(1);
+      await expect(page.locator("h1")).toHaveText("钓鱼小憩");
+      await expect(page.getByRole("link", { name: "钓鱼小憩" })).toHaveAttribute("aria-current", "page");
+      const stage = page.getByRole("button", { name: /像素河面/ });
+      await expect(stage).toHaveAttribute("data-phase", "IDLE");
+      await expect(page.getByTestId("fishing-wallet")).toHaveText("410G");
+      await expect(page.locator(".fishing-mini-codex__cell")).toHaveCount(8);
+
+      const layout = await page.evaluate(() => ({
+        scrollWidth: document.documentElement.scrollWidth,
+        clientWidth: document.documentElement.clientWidth,
+        dockBottom: document.querySelector(".fishing-lounge__dock")?.getBoundingClientRect().bottom ?? 0,
+        canvasWidth: document.querySelector(".fishing-stage--hero canvas")?.getBoundingClientRect().width ?? 0,
+      }));
+      expect(layout.scrollWidth).toBeLessThanOrEqual(layout.clientWidth);
+      // Whole-pixel scale of the 368px river.
+      expect(layout.canvasWidth % 368).toBe(0);
+      if (width === 1360) {
+        expect(layout.canvasWidth).toBe(1104);
+        expect(layout.dockBottom).toBeLessThanOrEqual(height);
+      }
+      await page.screenshot({ path: testInfo.outputPath(`fishing-break-${width}.png`) });
+    });
+  }
+
+  test("a catch on the jetty fills the basket and the shared ledger", async ({ page }, testInfo) => {
+    const pond: Pond = { finished: false, catches: [] };
+    await installLounge(page, pond);
+    await page.goto("/fishing");
+    const stage = page.getByRole("button", { name: /像素河面/ });
+    await expect(stage).toHaveAttribute("data-phase", "IDLE");
+
+    await pinRandom(page);
+    await page.getByRole("button", { name: "🎣 甩竿" }).click();
+    await expect(stage).toHaveAttribute("data-phase", "BITE_WINDOW", { timeout: 8_000 });
+    await stage.hover();
+    await page.mouse.down();
+    await expect(stage).toHaveAttribute("data-phase", "CAUGHT", { timeout: 12_000 });
+    await page.mouse.up();
+
+    await expect(page.getByTestId("fishing-result")).toContainText("太阳鱼");
+    await expect(page.getByTestId("fishing-basket")).toContainText("+30G");
+    await expect(page.getByTestId("fishing-basket-stat")).toHaveText("本轮 1 条 · +30G");
+    await expect(page.getByTestId("fishing-wallet")).toHaveText("440G");
+    expect(pond.catches).toEqual([{ speciesId: "sunfish", goldEarned: 30, perfect: false }]);
+    await expect(page.getByRole("button", { name: "🎣 再甩一竿" })).toBeVisible();
+    await page.screenshot({ path: testInfo.outputPath("fishing-break-caught.png") });
+  });
+});
