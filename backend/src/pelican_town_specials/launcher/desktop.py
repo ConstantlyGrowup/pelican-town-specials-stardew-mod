@@ -326,11 +326,11 @@ font-family:"PingFang SC","HarmonyOS Sans SC","Segoe UI Variable Text","Microsof
 -webkit-user-select:none;user-select:none}
 body{display:grid;place-items:center}
 .card{position:relative;display:grid;justify-items:center;gap:14px;padding:36px 48px;
-background:#FBF1DF;border:1px solid rgba(103,45,27,.16);border-radius:16px;
+background:#FBF1DF;border:1px solid rgba(103,45,27,.16);border-radius:24px;
 box-shadow:0 14px 36px rgba(53,24,16,.14)}
 .card::before{content:"";position:absolute;top:0;left:32px;right:32px;height:3px;
 background:#3D1C13;border-radius:0 0 3px 3px}
-.mark{width:64px;height:64px;image-rendering:pixelated;border-radius:12px}
+.mark{width:64px;height:64px;image-rendering:pixelated;border-radius:14px}
 .mark--fallback{background:#3D1C13}
 .name{font-size:20px;font-weight:600;letter-spacing:.04em}
 .sub{font-size:13px;color:#754E35}
@@ -352,7 +352,7 @@ animation:slide 1.2s ease-in-out infinite}
 _DWMWA_WINDOW_CORNER_PREFERENCE: Final = 33
 _DWMWCP_ROUND: Final = 2
 _DWMWA_BORDER_COLOR: Final = 34
-_WALNUT_BORDER_COLORREF: Final = 0x00101835  # #351810 as 0x00BBGGRR
+_WALNUT_BORDER_COLORREF: Final = 0x0018254A  # #4A2518 as 0x00BBGGRR
 _FORM_BACK_RGB: Final = (0xF2, 0xE2, 0xC9)  # WINDOW_BACKGROUND_COLOR
 _WM_NCLBUTTONDOWN: Final = 0x00A1
 _GWL_STYLE: Final = -16

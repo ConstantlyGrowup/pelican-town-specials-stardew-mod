@@ -117,7 +117,7 @@ button:disabled {
 .brand-mark {
   width: 28px;
   height: 28px;
-  border-radius: 7px;
+  border-radius: 9px;
   image-rendering: pixelated;
   box-shadow: 0 0 0 1px rgba(219, 179, 121, 0.45);
 }
@@ -5247,14 +5247,14 @@ input[type="radio"] {
   padding: 36px 48px;
   background: var(--pts-ivory);
   border: 1px solid var(--pts-line-strong);
-  border-radius: 16px;
+  border-radius: 24px;
   box-shadow: 0 12px 32px rgba(53, 24, 16, 0.12);
 }
 
 .app-loading-card__mark {
   width: 64px;
   height: 64px;
-  border-radius: 12px;
+  border-radius: 14px;
   image-rendering: pixelated;
 }
 
@@ -5421,7 +5421,7 @@ input[type="radio"] {
   pointer-events: none;
   background: linear-gradient(180deg, #fae2ae 0%, #ecc17a 100%);
   border: 2px solid #5b2e12;
-  border-radius: 4px;
+  border-radius: 10px;
   box-shadow: inset 0 0 0 1px #fff4d2, 0 4px 0 rgba(45, 22, 8, 0.28);
   -webkit-font-smoothing: none;
   font-smooth: never;
@@ -5790,7 +5790,7 @@ main > h1,
 .status-banner {
   border: 1px solid var(--pts-line);
   border-left-width: 3px;
-  border-radius: 10px;
+  border-radius: var(--pts-radius-card);
   box-shadow: none;
 }
 
@@ -5833,7 +5833,7 @@ main > h1,
 .hero {
   position: relative;
   border: 0;
-  border-radius: 14px;
+  border-radius: var(--pts-radius-panel);
   box-shadow: inset 0 0 0 1px rgba(219, 179, 121, 0.25), 0 12px 32px rgba(53, 24, 16, 0.16);
 }
 
@@ -6001,4 +6001,110 @@ main > h1,
   .app-titlebar {
     padding-block: 6px;
   }
+}
+
+/* ==========================================================================
+   T6A follow-up: rounder everywhere — no sharp corners left on the paper
+   surfaces. Pixel canvases, swatches and the menu poster keep crisp edges.
+   ========================================================================== */
+.hero-copy,
+.story-strip,
+.blueprint-page-header,
+.blueprint-canvas,
+.pack-bar,
+.picker-panel,
+.willy-shop__welcome,
+.fishing-lifetime,
+.empty-state,
+.menu-fieldset,
+.feature-link,
+.mode-card,
+.upload-slot,
+.gus-preview__main,
+.detail-preview {
+  border-radius: var(--pts-radius-panel);
+}
+
+.detail-description,
+.generation-timing,
+.generation-stage,
+.gus-comment,
+.selected-dish,
+.stat-row,
+.step-item,
+.ingredient-row,
+.settings-key-field,
+.dish-slot,
+.draft-card-thumb,
+.dish-visuals__details figure,
+.dish-visuals__thumb,
+.dish-visuals__icon-stage,
+.preview-option__photo,
+.preview-option__tooltip,
+.blueprint-buff,
+.fishing-cheer-banner,
+.menu-template,
+.menu-summary__thumb,
+.menu-canvas__empty,
+.willy-wallet,
+.pixel-placed li,
+.fishing-angler-portrait,
+.fishing-gus-portrait,
+.willy-portrait,
+.settings-mark {
+  border-radius: var(--pts-radius-card);
+}
+
+.dish-visuals__thumb,
+.dish-visuals__icon-stage,
+.menu-summary__thumb,
+.fishing-angler-portrait,
+.fishing-gus-portrait,
+.willy-portrait,
+.gus-preview__main,
+.detail-preview,
+.draft-card-thumb {
+  overflow: hidden;
+}
+
+.mode-icon,
+.mode-choice__icon,
+.draft-card-icon,
+.cookbook-heading__icon,
+.upload-placeholder__mark,
+.dish-slot__image-placeholder,
+.game-object-icon--missing,
+.pixel-placed__remove,
+.pixel-inventory-slot,
+.menu-item-list__name,
+.generation-stage__marker,
+.step-number,
+.slot-marker,
+.draft-status-line {
+  border-radius: var(--pts-radius-control);
+}
+
+.tag-chip,
+.detail-badge,
+.export-stamp,
+.sample-draft-badge,
+.sample-reveal__badge,
+.menu-summary__badge,
+.trial-usage-badge,
+.settings-key-status,
+.menu-page-bar,
+.cookbook-tab {
+  border-radius: var(--pts-radius-round);
+}
+
+.pixel-modal__footer {
+  border-radius: 0 0 var(--pts-radius-panel) var(--pts-radius-panel);
+}
+
+.pixel-studio {
+  border-radius: var(--pts-radius-panel);
+}
+
+.pixel-tab {
+  border-radius: var(--pts-radius-control);
 }

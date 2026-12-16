@@ -1,11 +1,11 @@
 /*
  * Tech Pack T6A design tokens: the "tavern" palette sampled from
- * home-hero-banner.webp — a dark roasted walnut title bar over warm malt-cream
- * paper — with soft rounded hierarchy (panels 16px, cards 12px, controls 8px,
- * badges 999px). Two type tracks: the bundled pixel font for the game display
- * layer (navigation, titles, buttons, tabs, badges, numbers, tooltips, menus)
- * and a light modern sans for long text and forms. Legacy token names stay so
- * existing rules pick up the palette.
+ * home-hero-banner.webp — a warm walnut title bar over malt-cream paper —
+ * with a generously rounded, soft hierarchy (panels 24px, cards 18px,
+ * controls 12px, badges 999px). Two type tracks: the bundled pixel font for
+ * the game display layer (navigation, titles, buttons, tabs, badges, numbers,
+ * tooltips, menus) and a light modern sans for long text and forms. Legacy
+ * token names stay so existing rules pick up the palette.
  */
 @font-face {
   font-family: "PTS Pixel";
@@ -36,8 +36,8 @@
   --pts-line-strong: rgba(103, 45, 27, 0.26);
 
   /* Walnut bar and cinnamon wood accents. */
-  --pts-oak-bar-top: #462217;
-  --pts-oak-bar-bottom: #351810;
+  --pts-oak-bar-top: #5c2f1f;
+  --pts-oak-bar-bottom: #4a2518;
   --pts-wood: #b85d32;
   --pts-oak: var(--pts-wood);
   --pts-wood-deep: #7a3920;
@@ -89,9 +89,10 @@
   --pts-space-10: 40px;
   --pts-space-12: 48px;
 
-  --pts-radius-panel: 16px;
-  --pts-radius-card: 12px;
-  --pts-radius-control: 8px;
+  --pts-radius-panel: 24px;
+  --pts-radius-card: 18px;
+  --pts-radius-control: 12px;
+  --pts-radius-small: 8px;
   --pts-radius-structural: var(--pts-radius-card);
   --pts-radius-round: 999px;
   --pts-border-thin: 1px;
