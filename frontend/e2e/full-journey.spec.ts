@@ -658,7 +658,11 @@ test.describe("full journey", () => {
 
     await expect(page.getByRole("note", { name: "纯像素图标模式（无实物图）" })).toBeVisible();
     await expect(page.getByRole("button", { name: /AI 辅助更新预览/ })).toHaveCount(0);
+    // T5A wizard: ① draw the icon, then ② confirm the dish.
+    await page.getByRole("button", { name: "① 绘制像素图标" }).click();
     await page.locator('.pixel-cell[data-x="5"][data-y="6"]').click();
+    await page.getByRole("button", { name: "下一步：确认菜品属性 →" }).click();
+    await expect(page.getByRole("img", { name: "你的 16×16 像素图标" })).toBeVisible();
     await page.getByRole("button", { name: /保存像素图标并就绪/ }).click();
     await expect(page.getByRole("button", { name: "接受并加入收集品" })).toBeVisible();
     await expect(page.getByRole("button", { name: /AI 生成星露谷属性预览图/ })).toHaveCount(0);
@@ -754,8 +758,10 @@ test.describe("full journey", () => {
     await expect(page).toHaveURL(/\/drafts\/blueprint/);
     await expect(page.getByRole("heading", { name: "鹈鹕镇料理制图台" })).toBeVisible();
     await expect(page.getByRole("button", { name: /AI 辅助更新预览/ })).toBeVisible();
-    // 0-token path: draw and save only the pixel icon.
+    // 0-token path: draw and save only the pixel icon (T5A: step 1, then step 2).
+    await page.getByRole("button", { name: "① 绘制像素图标" }).click();
     await page.locator('.pixel-cell[data-x="5"][data-y="6"]').click();
+    await page.getByRole("button", { name: "下一步：确认菜品属性 →" }).click();
     await page.getByRole("button", { name: /保存像素图标并就绪/ }).click();
     await expect(page.getByRole("button", { name: "接受并加入收集品" })).toBeVisible();
     await expect(page.getByRole("button", { name: /AI 生成星露谷属性预览图/ })).toBeVisible();

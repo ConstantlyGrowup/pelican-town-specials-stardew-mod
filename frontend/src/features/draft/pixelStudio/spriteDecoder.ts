@@ -5,7 +5,7 @@
  * pixel logic itself stays canvas-free.
  */
 
-import { GRID_SIZE, binarizeAlpha, type Pixels } from "./pixelGrid";
+import { GRID_SIZE, type Pixels } from "./pixelGrid";
 
 const cache = new Map<string, Promise<Pixels>>();
 
@@ -52,14 +52,3 @@ export function decodeSprite(url: string): Promise<Pixels> {
   return pending;
 }
 
-/** Scale a local picture down to a hard-edged 16x16 base layer. */
-export async function importPicture(file: File): Promise<Pixels> {
-  const url = URL.createObjectURL(file);
-  try {
-    const image = await loadImage(url);
-    const pixels = rasterize(image, image.naturalWidth, image.naturalHeight);
-    return binarizeAlpha(pixels);
-  } finally {
-    URL.revokeObjectURL(url);
-  }
-}

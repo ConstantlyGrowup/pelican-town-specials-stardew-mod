@@ -15,6 +15,7 @@ import {
   subscribeSelection,
   toggleSelection,
 } from "./selectionStore";
+import { ParchmentSkeleton } from "../../components/ui/ParchmentSkeleton";
 
 type CookbookDishSummary = components["schemas"]["CookbookDishSummary"];
 type CookbookDishDetail = components["schemas"]["CookbookDishDetail"];
@@ -213,7 +214,7 @@ export function CookbookPage() {
         <FishingCodexPanel />
       ) : (
       <>
-      {query.isLoading && <p className="status-banner status-info">{copy.loading}</p>}
+      {query.isLoading && <ParchmentSkeleton inline rows={4} />}
       {query.isError && (
         <div className="status-banner status-error">{copy.cookbookLoadFailed}</div>
       )}

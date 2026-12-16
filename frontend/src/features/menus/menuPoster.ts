@@ -45,12 +45,30 @@ function drawCover(context: CanvasRenderingContext2D, image: HTMLImageElement, b
   context.restore();
 }
 
+/**
+ * The poster is drawn on a canvas, which silently falls back to another font
+ * if the pixel font has not loaded yet: load it and wait for every face first.
+ */
+export async function ensureMenuFontLoaded(): Promise<void> {
+  const fonts = typeof document !== "undefined" ? document.fonts : undefined;
+  if (!fonts) {
+    return;
+  }
+  try {
+    await fonts.load('16px "PTS Pixel"');
+    await fonts.ready;
+  } catch {
+    // Drawing still works with the fallback font.
+  }
+}
+
 /** Render one page of the menu (Tech Pack T4B: menus may have up to six). */
 export async function renderMenuPoster(
   draft: MenuDraft,
   template: MenuTemplateView,
   pageIndex = 0,
 ): Promise<Blob> {
+  await ensureMenuFontLoaded();
   const pageItems = itemsOnPage(draft, pageIndex);
   const canvas = document.createElement("canvas");
   canvas.width = CANVAS_WIDTH;
@@ -75,12 +93,12 @@ export async function renderMenuPoster(
   const centerX = header.x + header.width / 2;
   const titleSize = Math.min(56, Math.round(header.height * (draft.subtitle ? 0.5 : 0.7)));
   context.fillStyle = template.primaryTextColor;
-  context.font = `700 ${titleSize}px ${MENU_FONT_STACK}`;
+  context.font = `400 ${titleSize}px ${MENU_FONT_STACK}`;
   const titleLine = wrapText(draft.title, header.width, (value) => context.measureText(value).width, 1)[0] ?? "";
   if (draft.subtitle) {
     context.fillText(titleLine, centerX, header.y + header.height * 0.34);
     context.fillStyle = template.secondaryTextColor;
-    context.font = `500 ${Math.round(titleSize * 0.5)}px ${MENU_FONT_STACK}`;
+    context.font = `400 ${Math.round(titleSize * 0.5)}px ${MENU_FONT_STACK}`;
     const subtitleLine =
       wrapText(draft.subtitle, header.width, (value) => context.measureText(value).width, 1)[0] ?? "";
     context.fillText(subtitleLine, centerX, header.y + header.height * 0.8);
@@ -108,7 +126,7 @@ export async function renderMenuPoster(
       context.textBaseline = "middle";
       context.textAlign = "left";
       context.fillStyle = template.primaryTextColor;
-      context.font = `700 ${row.fontSize}px ${MENU_FONT_STACK}`;
+      context.font = `400 ${row.fontSize}px ${MENU_FONT_STACK}`;
       const centerY = row.title.y + row.title.height / 2;
       context.fillText(wrapText(itemTitle(item), row.title.width, measureRow, 1)[0] ?? "", row.title.x, centerY);
       context.textAlign = "right";
@@ -146,11 +164,11 @@ export async function renderMenuPoster(
     context.textBaseline = "top";
     context.textAlign = "left";
     context.fillStyle = template.primaryTextColor;
-    context.font = `700 ${type.titleSize}px ${MENU_FONT_STACK}`;
+    context.font = `400 ${type.titleSize}px ${MENU_FONT_STACK}`;
     const title = wrapText(itemTitle(item), layout.title.width, measure, 1)[0] ?? "";
     context.fillText(title, layout.title.x, layout.title.y);
 
-    context.font = `700 ${type.priceSize}px ${MENU_FONT_STACK}`;
+    context.font = `400 ${type.priceSize}px ${MENU_FONT_STACK}`;
     if (layout.horizontal && withImage) {
       context.fillText(itemPrice(item), layout.price.x, layout.price.y);
     } else {

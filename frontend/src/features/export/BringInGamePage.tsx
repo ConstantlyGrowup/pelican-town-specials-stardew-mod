@@ -4,6 +4,7 @@ import { Link, useParams } from "react-router-dom";
 import { apiClient } from "../../api/client";
 import type { components } from "../../api/generated/schema";
 import { useCopy } from "../../i18n/locale";
+import { ParchmentSkeleton } from "../../components/ui/ParchmentSkeleton";
 
 type ExportRecordView = components["schemas"]["ExportRecordView"];
 
@@ -44,10 +45,7 @@ export function BringInGamePage() {
 
   if (query.isLoading) {
     return (
-      <main className="bring-page">
-        <h1>{copy.bringInGameTitle}</h1>
-        <p className="status-banner status-info">{copy.loading}</p>
-      </main>
+      <ParchmentSkeleton title={copy.bringInGameTitle} />
     );
   }
 

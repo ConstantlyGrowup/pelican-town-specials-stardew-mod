@@ -54,11 +54,11 @@ export async function bootstrapAndProbe(
 
 const rootElement = document.getElementById("root");
 if (rootElement) {
-  void bootstrapAndProbe().then(() => {
+  const boot = bootstrapAndProbe().then(() => {
     startHeartbeat();
   });
   createRoot(rootElement).render(
-    <AppProviders>
+    <AppProviders boot={boot}>
       <App />
     </AppProviders>,
   );

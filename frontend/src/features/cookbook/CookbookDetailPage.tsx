@@ -8,6 +8,7 @@ import { PixelModal } from "../../components/ui/PixelModal";
 import type { components } from "../../api/generated/schema";
 import { useCopy } from "../../i18n/locale";
 import { clearSelectionFor } from "./selectionStore";
+import { ParchmentSkeleton } from "../../components/ui/ParchmentSkeleton";
 
 type CookbookDishDetail = components["schemas"]["CookbookDishDetail"];
 
@@ -79,10 +80,7 @@ export function CookbookDetailPage() {
 
   if (query.isLoading) {
     return (
-      <main className="cookbook-detail-page">
-        <h1>{copy.cookbookTitle}</h1>
-        <p className="status-banner status-info">{copy.loading}</p>
-      </main>
+      <ParchmentSkeleton title={copy.cookbookTitle} />
     );
   }
 

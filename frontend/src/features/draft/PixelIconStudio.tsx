@@ -1,7 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
-import { type ChangeEvent, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { apiClient } from "../../api/client";
 import type { components } from "../../api/generated/schema";
+import { GamePixelTooltip } from "../../components/ui/GamePixelTooltip";
 import { useCopy, useLocale } from "../../i18n/locale";
 import {
   GRID_SIZE,
@@ -34,7 +35,8 @@ import {
   type SpriteKind,
   type StudioState,
 } from "./pixelStudio/pixelGrid";
-import { decodeSprite, importPicture } from "./pixelStudio/spriteDecoder";
+import { decodeSprite } from "./pixelStudio/spriteDecoder";
+import { ToolIcon, type ToolIconName } from "./pixelStudio/toolIcons";
 
 type PixelStudioManifestView = components["schemas"]["PixelStudioManifestView"];
 type PixelSpriteView = components["schemas"]["PixelSpriteView"];
@@ -104,7 +106,6 @@ export function PixelIconStudio({ initialIconUrl, resetKey, disabled = false, on
   const [limitKind, setLimitKind] = useState<SpriteKind | null>(null);
   const strokeActive = useRef(false);
   const drag = useRef<Drag | null>(null);
-  const fileInput = useRef<HTMLInputElement>(null);
 
   const manifest = useQuery({
     queryKey: ["pixel-studio-manifest"],
@@ -276,21 +277,6 @@ export function PixelIconStudio({ initialIconUrl, resetKey, disabled = false, on
     }
   }
 
-  async function onImport(event: ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
-    event.target.value = "";
-    if (!file) {
-      return;
-    }
-    setSpriteError(false);
-    try {
-      const base = await importPicture(file);
-      update({ ...state, base }, { newStep: true });
-    } catch {
-      setSpriteError(true);
-    }
-  }
-
   const tabLabels: Record<TabId, string> = {
     vessels: copy.pixelTabVessels,
     fillings: copy.pixelTabFillings,
@@ -304,8 +290,17 @@ export function PixelIconStudio({ initialIconUrl, resetKey, disabled = false, on
     fill: copy.pixelToolFill,
     eyedropper: copy.pixelToolEyedropper,
   };
+  const toolHints: Record<Tool, string> = {
+    select: copy.pixelToolSelectHint,
+    brush: copy.pixelToolBrushHint,
+    eraser: copy.pixelToolEraserHint,
+    fill: copy.pixelToolFillHint,
+    eyedropper: copy.pixelToolEyedropperHint,
+  };
   const label = (item: { labelZh: string; labelEn: string }) =>
     locale === "zh-CN" ? item.labelZh : item.labelEn;
+  const unlockHint = (item: { unlockHintZh?: string; unlockHintEn?: string }) =>
+    (locale === "zh-CN" ? item.unlockHintZh : item.unlockHintEn) ?? copy.pixelStickerLocked;
   const lockedLabel = (item: {
     labelZh: string;
     labelEn: string;
@@ -363,18 +358,29 @@ export function PixelIconStudio({ initialIconUrl, resetKey, disabled = false, on
               const locked = item.unlocked === false;
               const selected = state.items.some((placedItem) => placedItem.spriteUrl === item.spriteUrl);
               return (
-                <button
+                <GamePixelTooltip
                   key={item.id}
-                  type="button"
-                  className={`pixel-sticker${selected ? " is-selected" : ""}${locked ? " is-locked" : ""}`}
-                  aria-pressed={selected}
-                  aria-label={locked ? lockedLabel(item) : label(item)}
-                  title={locked ? lockedLabel(item) : label(item)}
-                  disabled={disabled || locked}
-                  onClick={() => void placeSprite(item)}
+                  title={label(item)}
+                  lines={[
+                    copy.pixelTooltipLayer.replace("{layer}", copy.pixelLayerNames[activeKind]),
+                    locked ? copy.pixelTooltipLocked.replace("{hint}", unlockHint(item)) : copy.pixelTooltipPlace,
+                  ]}
                 >
-                  <img src={item.spriteUrl} alt="" width={32} height={32} />
-                </button>
+                  <button
+                    type="button"
+                    className={`pixel-sticker${selected ? " is-selected" : ""}${locked ? " is-locked" : ""}`}
+                    aria-pressed={selected}
+                    aria-label={locked ? lockedLabel(item) : label(item)}
+                    // A locked badge stays hoverable/focusable so its unlock hint is reachable.
+                    aria-disabled={disabled || locked}
+                    disabled={disabled}
+                    onClick={() => {
+                      if (!locked) void placeSprite(item);
+                    }}
+                  >
+                    <img src={item.spriteUrl} alt="" width={32} height={32} />
+                  </button>
+                </GamePixelTooltip>
               );
             })}
           </div>
@@ -388,42 +394,54 @@ export function PixelIconStudio({ initialIconUrl, resetKey, disabled = false, on
         <div className="pixel-studio-canvas-column">
           <div className="pixel-toolbar" role="toolbar" aria-label={copy.pixelToolbarLabel}>
             {(Object.keys(toolLabels) as Tool[]).map((id) => (
-              <button
+              <ToolButton
                 key={id}
-                type="button"
-                className={`btn btn-small pixel-tool${tool === id ? " is-active" : ""}`}
-                aria-pressed={tool === id}
+                icon={id}
+                label={toolLabels[id]}
+                hint={toolHints[id]}
+                pressed={tool === id}
                 onClick={() => setTool(id)}
                 disabled={disabled}
-              >
-                {toolLabels[id]}
-              </button>
-            ))}
-            <label className="pixel-mirror">
-              <input
-                type="checkbox"
-                checked={mirror}
-                onChange={(event) => setMirror(event.target.checked)}
-                disabled={disabled}
               />
-              {copy.pixelMirror}
-            </label>
-            <button
-              type="button"
-              className="btn btn-small"
+            ))}
+            <span className="pixel-toolbar__divider" aria-hidden="true" />
+            <ToolButton
+              icon="mirror"
+              label={copy.pixelMirror}
+              hint={copy.pixelMirrorHint}
+              pressed={mirror}
+              onClick={() => setMirror((current) => !current)}
+              disabled={disabled}
+            />
+            <ToolButton
+              icon="undo"
+              label={copy.pixelUndo}
+              hint={copy.pixelUndoHint}
               onClick={() => setHistory((current) => undo(current))}
               disabled={disabled || history.past.length === 0}
-            >
-              {copy.pixelUndo}
-            </button>
-            <button
-              type="button"
-              className="btn btn-small"
+            />
+            <ToolButton
+              icon="redo"
+              label={copy.pixelRedo}
+              hint={copy.pixelRedoHint}
               onClick={() => setHistory((current) => redo(current))}
               disabled={disabled || history.future.length === 0}
-            >
-              {copy.pixelRedo}
-            </button>
+            />
+            <span className="pixel-toolbar__divider" aria-hidden="true" />
+            <ToolButton
+              icon="clearPaint"
+              label={copy.pixelClearPaint}
+              hint={copy.pixelClearPaintHint}
+              onClick={() => update({ ...state, paint: emptyStudio().paint }, { newStep: true })}
+              disabled={disabled || state.paint.every((cell) => cell === undefined)}
+            />
+            <ToolButton
+              icon="clearAll"
+              label={copy.pixelClearAll}
+              hint={copy.pixelClearAllHint}
+              onClick={() => update(emptyStudio(), { newStep: true })}
+              disabled={disabled || !visible}
+            />
           </div>
 
           <div
@@ -536,40 +554,6 @@ export function PixelIconStudio({ initialIconUrl, resetKey, disabled = false, on
             </label>
           </div>
 
-          <div className="pixel-canvas-actions">
-            <button
-              type="button"
-              className="btn btn-small"
-              onClick={() => fileInput.current?.click()}
-              disabled={disabled}
-            >
-              {copy.pixelImportPicture}
-            </button>
-            <input
-              ref={fileInput}
-              type="file"
-              accept="image/png,image/jpeg,image/webp,image/gif"
-              hidden
-              aria-label={copy.pixelImportPicture}
-              onChange={(event) => void onImport(event)}
-            />
-            <button
-              type="button"
-              className="btn btn-small"
-              onClick={() => update({ ...state, paint: emptyStudio().paint }, { newStep: true })}
-              disabled={disabled || state.paint.every((cell) => cell === undefined)}
-            >
-              {copy.pixelClearPaint}
-            </button>
-            <button
-              type="button"
-              className="btn btn-small"
-              onClick={() => update(emptyStudio(), { newStep: true })}
-              disabled={disabled || !visible}
-            >
-              {copy.pixelClearAll}
-            </button>
-          </div>
           {spriteError && (
             <p className="error" role="alert">
               {copy.pixelImageFailed}
@@ -602,5 +586,32 @@ export function PixelIconStudio({ initialIconUrl, resetKey, disabled = false, on
         )}
       </p>
     </section>
+  );
+}
+
+type ToolButtonProps = {
+  icon: ToolIconName;
+  label: string;
+  hint: string;
+  pressed?: boolean;
+  disabled?: boolean;
+  onClick: () => void;
+};
+
+/** One square SVG tool with a game-style tooltip; `pressed` marks toggles and the active tool. */
+function ToolButton({ icon, label, hint, pressed, disabled, onClick }: ToolButtonProps) {
+  return (
+    <GamePixelTooltip title={label} lines={[hint]}>
+      <button
+        type="button"
+        className={`pixel-tool${pressed ? " is-active" : ""}`}
+        aria-label={label}
+        aria-pressed={pressed}
+        onClick={onClick}
+        disabled={disabled}
+      >
+        <ToolIcon name={icon} />
+      </button>
+    </GamePixelTooltip>
   );
 }

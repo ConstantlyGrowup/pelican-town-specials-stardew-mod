@@ -2,11 +2,13 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { apiClient, assetUrl, getCsrfToken } from "../../api/client";
+import homeHeroBannerUrl from "../../assets/brand/home-hero-banner.webp";
 import { GameUiIcon, SpecificIcon } from "../../components/ui/GameAssetIcon";
 import { PixelModal } from "../../components/ui/PixelModal";
 import type { components } from "../../api/generated/schema";
 import { useCopy, useLocale } from "../../i18n/locale";
 import type { Language } from "../../i18n/copy";
+import { ParchmentSkeleton } from "../../components/ui/ParchmentSkeleton";
 
 type DraftSortBy = "updatedAt" | "createdAt";
 type DraftSortOrder = "desc" | "asc";
@@ -207,10 +209,8 @@ export function HomePage({ pollIntervalMs = 2000 }: { pollIntervalMs?: number })
     <main className="home-page" aria-labelledby="home-title">
       <section className="hero" aria-label={copy.heroAlt}>
         <div className="hero-media">
-          <img
-            src="/assets/ui/banner.jpg"
-            alt={copy.heroAlt}
-          />
+          {/* T5A: the de-yellowed tavern banner, shown whole (no crop, no overlaid text). */}
+          <img src={homeHeroBannerUrl} alt={copy.heroAlt} width={1600} height={686} />
         </div>
       </section>
 
@@ -360,9 +360,7 @@ export function HomePage({ pollIntervalMs = 2000 }: { pollIntervalMs?: number })
             <Link className="btn btn-ghost" to="/create">{copy.newDraft}</Link>
           </div>
         </div>
-        {isPending && (
-          <p className="status-banner status-info">{copy.loading}</p>
-        )}
+        {isPending && <ParchmentSkeleton inline rows={3} />}
         {query.isError && query.data && (
           <div className="status-banner status-warning">{copy.draftsLoadFailed}</div>
         )}

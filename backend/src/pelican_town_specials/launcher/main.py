@@ -9,7 +9,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
-from threading import Thread
+from threading import Lock, Thread
 from typing import Literal, Protocol, cast
 
 import uvicorn
@@ -181,60 +181,80 @@ def run_launcher(
                 return 0
 
         _require_static_assets(dependencies.static_dir)
-        reservation = dependencies.reserve_port(
-            (args.port,) if args.port is not None else _PREFERRED_PORTS
-        )
-        port = reservation.port
-        url = f"http://{_HOST}:{port}/"
-        security_state = SecurityState(
-            config=SecurityConfig(expected_port=port),
-        )
-        launch_token = security_state.issue_launch_token()
-        launcher_token = secrets.token_urlsafe(32)
         desktop_runner = (
-            dependencies.desktop_runner_factory() if mode == "desktop" else None
+            dependencies.desktop_runner_factory()
+            if mode == "desktop" and not args.exit_after_health_check
+            else None
         )
         server_holder: list[ServerControl | None] = [None]
-        activity_tracker = ActivityTracker(
-            shutdown_callback=lambda: _request_exit(server_holder[0], desktop_runner),
-            activate_callback=(
-                desktop_runner.activate if desktop_runner is not None else None
-            ),
-            launcher_token=launcher_token,
-        )
-        application = create_app(
-            AppConfig(workspace_path=workspace.root),
-            workspace_paths=workspace,
-            security_state=security_state,
-            static_dir=dependencies.static_dir,
-            activity_tracker=activity_tracker,
-            enable_docs=False,
-            enforce_local_host=True,
-            seed_onboarding=True,
-        )
-        server = dependencies.server_runner(application, _HOST, port, reservation)
-        server_holder[0] = server
-        server.start()
-        dependencies.wait_for_health(url, _HEALTH_TIMEOUT_SECONDS)
-        owned_record = RuntimeRecord(
-            pid=dependencies.process_id(),
-            port=port,
-            url=url,
-            started_at=dependencies.utcnow(),
-            launcher_token=launcher_token,
-        )
-        record_store.write(owned_record)
+        security_holder: list[SecurityState] = []
+        boot_lock = Lock()
 
-        if args.exit_after_health_check:
-            return 0
+        def boot() -> str:
+            """Start the local service once and return its base URL when healthy.
+
+            Desktop mode calls this behind the splash screen (Tech Pack T5A), so
+            the window appears at once; every other mode calls it directly.
+            """
+            nonlocal server, reservation, owned_record
+            with boot_lock:
+                if owned_record is not None:
+                    return owned_record.url
+                reservation = dependencies.reserve_port(
+                    (args.port,) if args.port is not None else _PREFERRED_PORTS
+                )
+                port = reservation.port
+                url = f"http://{_HOST}:{port}/"
+                security_state = SecurityState(
+                    config=SecurityConfig(expected_port=port),
+                )
+                security_holder.append(security_state)
+                launcher_token = secrets.token_urlsafe(32)
+                activity_tracker = ActivityTracker(
+                    shutdown_callback=lambda: _request_exit(server_holder[0], desktop_runner),
+                    activate_callback=(
+                        desktop_runner.activate if desktop_runner is not None else None
+                    ),
+                    launcher_token=launcher_token,
+                )
+                application = create_app(
+                    AppConfig(workspace_path=workspace.root),
+                    workspace_paths=workspace,
+                    security_state=security_state,
+                    static_dir=dependencies.static_dir,
+                    activity_tracker=activity_tracker,
+                    enable_docs=False,
+                    enforce_local_host=True,
+                    seed_onboarding=True,
+                )
+                server = dependencies.server_runner(application, _HOST, port, reservation)
+                server_holder[0] = server
+                server.start()
+                dependencies.wait_for_health(url, _HEALTH_TIMEOUT_SECONDS)
+                owned_record = RuntimeRecord(
+                    pid=dependencies.process_id(),
+                    port=port,
+                    url=url,
+                    started_at=dependencies.utcnow(),
+                    launcher_token=launcher_token,
+                )
+                record_store.write(owned_record)
+                return url
+
+        def launch_url() -> str:
+            url = boot()
+            return f"{url}#launch={security_holder[0].issue_launch_token()}"
+
         if desktop_runner is not None:
             try:
-                # Blocks on the main thread until the user closes the window;
-                # the finally block below then stops the server and releases
-                # the instance lock and runtime record.
+                # Blocks on the main thread until the user closes the window. The
+                # window opens on the splash right away and boots the service in
+                # the background; the finally block below then stops the server
+                # and releases the instance lock and runtime record.
                 desktop_runner.run(
                     DesktopWindowSpec(
-                        url=f"{url}#launch={launch_token}",
+                        url=None,
+                        prepare=launch_url,
                         storage_path=workspace.app_state_dir / _WEBVIEW_STORAGE_DIR,
                     )
                 )
@@ -245,11 +265,15 @@ def run_launcher(
                     file=sys.stderr,
                 )
                 # A fresh token: the window may have consumed the first one.
-                launch_token = security_state.issue_launch_token()
-                dependencies.open_browser(f"{url}#launch={launch_token}")
-        elif mode == "browser":
-            dependencies.open_browser(f"{url}#launch={launch_token}")
-        server.wait()
+                dependencies.open_browser(launch_url())
+        else:
+            boot()
+            if args.exit_after_health_check:
+                return 0
+            if mode == "browser":
+                dependencies.open_browser(launch_url())
+        if server is not None:
+            server.wait()
         return 0
     except _MissingStaticAssets:
         _report_launcher_failure(

@@ -334,20 +334,6 @@ export function floodFill(
   return next;
 }
 
-/** Hard-edged alpha (alpha >= 128 ? 255 : 0) for imported pictures. */
-export function binarizeAlpha(pixels: Pixels): Pixels {
-  const out = new Uint8ClampedArray(pixels);
-  for (let i = 3; i < out.length; i += 4) {
-    out[i] = out[i] >= 128 ? 255 : 0;
-    if (out[i] === 0) {
-      out[i - 3] = 0;
-      out[i - 2] = 0;
-      out[i - 1] = 0;
-    }
-  }
-  return out;
-}
-
 /** Undo/redo history holding at most MAX_HISTORY past snapshots. */
 export type History = { past: StudioState[]; present: StudioState; future: StudioState[] };
 

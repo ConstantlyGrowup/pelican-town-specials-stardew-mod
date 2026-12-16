@@ -151,20 +151,29 @@ class FakeDesktopRunner:
         self,
         *,
         unavailable: bool = False,
+        prepare_before_failing: bool = False,
         on_run: Callable[[FakeDesktopRunner], None] | None = None,
     ) -> None:
         self.unavailable = unavailable
+        self.prepare_before_failing = prepare_before_failing
         self.on_run = on_run
         self.specs: list[DesktopWindowSpec] = []
+        self.loaded_urls: list[str] = []
         self.activations = 0
         self.closed = False
 
     def run(self, spec: DesktopWindowSpec) -> None:
         self.specs.append(spec)
+        if self.unavailable and not self.prepare_before_failing:
+            raise DesktopWindowUnavailable("WebView2 runtime missing")
+        # Like the real runner: the splash shows while prepare() boots the
+        # service; its errors propagate out of run().
+        if spec.prepare is not None:
+            self.loaded_urls.append(spec.prepare())
+        if self.unavailable:
+            raise DesktopWindowUnavailable("window failed after the service booted")
         if self.on_run is not None:
             self.on_run(self)
-        if self.unavailable:
-            raise DesktopWindowUnavailable("WebView2 runtime missing")
 
     def activate(self) -> bool:
         self.activations += 1
@@ -556,8 +565,12 @@ def test_default_launch_opens_desktop_window_and_exits_when_window_closes(
     assert opened_urls == []
     assert desktop.calls == 1
     [spec] = desktop.runner.specs
-    assert spec.url.startswith("http://127.0.0.1:43127/#launch=")
-    assert len(spec.url) > len("http://127.0.0.1:43127/#launch=")
+    # T5A: the window opens on the splash first, then loads the app URL.
+    assert spec.url is None
+    assert spec.prepare is not None
+    [loaded] = desktop.runner.loaded_urls
+    assert loaded.startswith("http://127.0.0.1:43127/#launch=")
+    assert len(loaded) > len("http://127.0.0.1:43127/#launch=")
     assert spec.title == "鹈鹕镇新菜单 · Pelican Town Specials"
     assert (spec.width, spec.height) == (1360, 860)
     assert spec.min_size == (1024, 680)
@@ -600,12 +613,45 @@ def test_desktop_unavailable_falls_back_to_browser_with_fresh_launch_token(
     )
 
     assert result == 0
-    [spec] = desktop.runner.specs
+    assert len(desktop.runner.specs) == 1
+    assert desktop.runner.loaded_urls == []
     assert len(opened_urls) == 1
     assert opened_urls[0].startswith("http://127.0.0.1:43127/#launch=")
-    assert opened_urls[0] != spec.url
+    assert len(server_runner.servers) == 1
     assert server_runner.servers[0].waited is True
     assert lock.released is True
+
+
+def test_window_failing_after_boot_reuses_the_server_with_a_fresh_token(
+    tmp_path: Path,
+) -> None:
+    server_runner = FakeServerRunner()
+    opened_urls: list[str] = []
+    desktop = FakeDesktopFactory(
+        FakeDesktopRunner(unavailable=True, prepare_before_failing=True)
+    )
+
+    result = run_launcher(
+        ["--workspace", str(tmp_path / "workspace"), "--port", "43127"],
+        dependencies=_dependencies(
+            static_dir=_static_dir(tmp_path),
+            lock=FakeLock(acquired=True),
+            records=FakeRecordStore(),
+            health=FakeHealthProbe(),
+            server_runner=server_runner,
+            open_browser=opened_urls.append,
+            desktop_factory=desktop,
+        ),
+    )
+
+    assert result == 0
+    [loaded] = desktop.runner.loaded_urls
+    [opened] = opened_urls
+    assert opened.startswith("http://127.0.0.1:43127/#launch=")
+    assert opened != loaded
+    # The service booted once behind the splash and is not started again.
+    assert len(server_runner.servers) == 1
+    assert server_runner.servers[0].waited is True
 
 
 def test_no_browser_alone_skips_window_and_browser_and_waits_for_server(

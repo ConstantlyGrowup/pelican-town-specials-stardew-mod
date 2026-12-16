@@ -225,6 +225,16 @@ async function installRoutes(page: Page, state: MemoryRouteState): Promise<void>
       return;
     }
 
+    // T5A: the title bar shows whether the two provider channels are set up.
+    if (pathname === "/api/v1/settings/provider" && method === "GET") {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ chatApiKeyConfigured: false, imageApiKeyConfigured: false }),
+      });
+      return;
+    }
+
     const requestLabel = `${method} ${pathname}`;
     state.unhandledApiRequests.push(requestLabel);
     await route.fulfill({

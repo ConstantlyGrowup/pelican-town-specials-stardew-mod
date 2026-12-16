@@ -1,38 +1,66 @@
+/*
+ * Tech Pack T5A design tokens: warm, low-fatigue parchment surfaces with soft
+ * rounded hierarchy (panels 16px, cards 12px, controls 8px, badges 999px) and
+ * a bundled pixel font for game-flavoured surfaces only (menus, tooltips,
+ * badges). The legacy token names stay so existing rules pick up the palette.
+ */
+@font-face {
+  font-family: "PTS Pixel";
+  src: url("../assets/fonts/fusion-pixel-12px-proportional-zh_hans.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+
 :root {
   color-scheme: light;
 
-  --pts-page: #6f2c18;
-  --pts-page-deep: #4c1e12;
-  --pts-ink: #3b160d;
-  --pts-ink-soft: #6b3b29;
-  --pts-wood-deep: #6b2d18;
-  --pts-wood: #934821;
-  --pts-wood-mid: #c56a2d;
-  --pts-gold: #e89a3a;
-  --pts-cream: #f6c76a;
-  --pts-highlight: #fad98b;
-  --pts-paper: #fff8f6;
-  --pts-paper-pink: #fbebe4;
-  --pts-paper-muted: #efdfd9;
+  /* Parchment ladder: canvas, raised panel, ivory card, inset. */
+  --pts-canvas: #f6eedb;
+  --pts-surface: #fbf5e7;
+  --pts-ivory: #fffdf7;
+  --pts-inset: #f3e8cf;
+  --pts-line: #e8d8b6;
+  --pts-line-strong: #d4ba8a;
+  --pts-oak: #ae7b4e;
+  --pts-oak-deep: #8a5a33;
+  --pts-sage: #56883b;
+  --pts-sage-deep: #467230;
+  --pts-honey: #e8c56b;
 
-  --pts-blue-ink: #0a1428;
-  --pts-blue: #2152a3;
-  --pts-blue-cyan: #a4d3ee;
-  --pts-blue-paper: #e1ebf4;
+  --pts-page: var(--pts-canvas);
+  --pts-page-deep: #efe3c7;
+  --pts-ink: #3b2414;
+  --pts-ink-soft: #7a5a3c;
+  --pts-wood-deep: #8a5a33;
+  --pts-wood: #ae7b4e;
+  --pts-wood-mid: #c99a6a;
+  --pts-gold: #c9962f;
+  --pts-cream: var(--pts-surface);
+  --pts-highlight: #fff1cc;
+  --pts-paper: var(--pts-ivory);
+  --pts-paper-pink: #f8efdd;
+  --pts-paper-muted: var(--pts-inset);
+
+  --pts-blue-ink: #1d3557;
+  --pts-blue: #2f6aa8;
+  --pts-blue-cyan: #d6e8f5;
+  --pts-blue-paper: #eef4f9;
   --pts-blue-white: #ffffff;
 
-  --pts-success: #1b6b36;
-  --pts-success-bright: #2e8b48;
-  --pts-warning: #92501a;
-  --pts-warning-bg: #fff0c6;
-  --pts-danger: #8a241d;
-  --pts-danger-bg: #f9d9d1;
-  --pts-info: #15517d;
-  --pts-info-bg: #d9efff;
+  --pts-success: var(--pts-sage);
+  --pts-success-bright: var(--pts-sage-deep);
+  --pts-warning: #9a6417;
+  --pts-warning-bg: #fff4d6;
+  --pts-danger: #a3392c;
+  --pts-danger-bg: #fbe3dc;
+  --pts-info: #2b6282;
+  --pts-info-bg: #e3f0f8;
 
-  --pts-font-body: "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", sans-serif;
-  --pts-font-display: "Trebuchet MS", "Microsoft YaHei", sans-serif;
+  --pts-font-body: "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", sans-serif;
+  --pts-font-display: "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", sans-serif;
   --pts-font-mono: Consolas, "Microsoft YaHei", monospace;
+  --pts-font-pixel: "PTS Pixel", "Fusion Pixel 12px Proportional zh_hans", monospace;
 
   --pts-unit: 4px;
   --pts-space-1: 4px;
@@ -45,18 +73,26 @@
   --pts-space-10: 40px;
   --pts-space-12: 48px;
 
-  --pts-radius-structural: 2px;
+  --pts-radius-panel: 16px;
+  --pts-radius-card: 12px;
+  --pts-radius-control: 8px;
+  --pts-radius-structural: var(--pts-radius-card);
   --pts-radius-round: 999px;
-  --pts-border-thin: 2px;
-  --pts-border-strong: 4px;
-  --pts-shadow-pixel: 4px 4px 0 var(--pts-ink);
-  --pts-shadow-pixel-small: 2px 2px 0 var(--pts-ink);
-  --pts-shadow-blueprint: 3px 3px 0 var(--pts-blue-ink);
+  --pts-border-thin: 1px;
+  --pts-border-strong: 1px;
+  --pts-shadow-soft: 0 1px 2px rgba(110, 72, 34, 0.06), 0 6px 20px rgba(110, 72, 34, 0.08);
+  --pts-shadow-raised: 0 2px 4px rgba(110, 72, 34, 0.08), 0 14px 36px rgba(110, 72, 34, 0.12);
+  --pts-shadow-pixel: var(--pts-shadow-soft);
+  --pts-shadow-pixel-small: 0 1px 3px rgba(110, 72, 34, 0.12);
+  --pts-shadow-blueprint: 0 1px 2px rgba(29, 53, 87, 0.08), 0 6px 18px rgba(29, 53, 87, 0.08);
+  --pts-focus-ring: 0 0 0 3px rgba(86, 136, 59, 0.28);
+
+  --pts-titlebar-height: 56px;
 
   --pts-motion-fast: 140ms;
   --pts-motion-game: 240ms;
   --pts-motion-moment: 520ms;
-  --pts-ease-step: steps(2, end);
+  --pts-ease-step: ease-out;
 }
 
 [data-theme="blueprint"] {

@@ -10,6 +10,10 @@ import { catalogs } from "../i18n/copy";
 const copy = catalogs["zh-CN"];
 
 const server = setupServer(
+  // T5A: the title bar shows the two provider channel dots.
+  http.get("/api/v1/settings/provider", () =>
+    HttpResponse.json({ chatApiKeyConfigured: true, imageApiKeyConfigured: false }),
+  ),
   http.get("/api/v1/drafts", () =>
     HttpResponse.json({
       items: [],

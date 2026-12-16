@@ -50,3 +50,6 @@ export function metaDisplayLabel(value: string, locale: Language): string {
   }
   return DISH_CATEGORY_LABELS[value] ?? DISH_TAG_LABELS[value] ?? value;
 }
+
+/** Tech Pack T5A: a fresh blueprint starts in the home-style category. */
+export const DEFAULT_BLUEPRINT_CATEGORY = "家常";

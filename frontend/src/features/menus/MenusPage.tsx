@@ -6,6 +6,7 @@ import type { components } from "../../api/generated/schema";
 import { PixelModal } from "../../components/ui/PixelModal";
 import { useCopy, useLocale } from "../../i18n/locale";
 import type { MenuTemplatesView } from "./menuDraft";
+import { ParchmentSkeleton } from "../../components/ui/ParchmentSkeleton";
 
 type MenuSummaryView = components["schemas"]["MenuSummaryView"];
 
@@ -146,7 +147,7 @@ export function MenusPage() {
       )}
       {busy && <p className="hint" role="status">{copy.menuWorking}</p>}
 
-      {menus.isLoading && <p>{copy.loading}</p>}
+      {menus.isLoading && <ParchmentSkeleton inline rows={3} />}
       {menus.isError && <p className="status-banner status-error">{copy.menuListFailed}</p>}
       {menus.data && menus.data.length === 0 && (
         <div className="paper-panel menus-empty">

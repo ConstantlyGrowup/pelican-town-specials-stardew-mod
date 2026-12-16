@@ -298,7 +298,12 @@ export function cardTypography(layout: CardLayout): CardTypography {
   };
 }
 
-export const MENU_FONT_STACK = '"Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", sans-serif';
+/**
+ * Tech Pack T5A: menus speak in the bundled offline pixel font (Fusion Pixel
+ * 12px, SIL OFL 1.1). It ships one weight, so menu text is drawn at 400 to
+ * avoid smeared faux-bold.
+ */
+export const MENU_FONT_STACK = '"PTS Pixel", "Fusion Pixel 12px Proportional zh_hans", monospace';
 
 export type ClassicRowLayout = { title: Rect; leader: Rect; price: Rect; fontSize: number };
 

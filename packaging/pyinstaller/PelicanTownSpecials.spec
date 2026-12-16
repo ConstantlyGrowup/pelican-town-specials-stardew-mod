@@ -67,6 +67,8 @@ datas = [
     (os.path.join(repo_root, "frontend", "dist"), "frontend/dist"),
     (os.path.join(repo_root, "resources"), "resources"),
     (ingredient_rag_resources, "resources/ingredient-rag"),
+    # Tech Pack T5A: the desktop window loads its taskbar/title icon at runtime.
+    (os.path.join(repo_root, "packaging", "assets", "pelican-town-specials.ico"), "assets"),
 ] + webview_datas
 
 a = Analysis(

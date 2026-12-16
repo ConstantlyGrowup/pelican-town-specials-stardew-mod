@@ -9,6 +9,7 @@ import { useCopy, useLocale } from "../../i18n/locale";
 import { FISHING_SHOP_QUERY_KEY } from "../fishing/FishingWaitingSection";
 import { FISH_SPECIES } from "../fishing/fishingCatalog";
 import { WillyShopModal } from "./WillyShopModal";
+import { ParchmentSkeleton } from "../../components/ui/ParchmentSkeleton";
 
 type WillyShopView = components["schemas"]["WillyShopView"];
 
@@ -28,7 +29,7 @@ export function FishingCodexPanel() {
   });
 
   if (shop.isLoading) {
-    return <p className="status-banner status-info">{copy.loading}</p>;
+    return <ParchmentSkeleton inline rows={4} />;
   }
   if (shop.isError || !shop.data) {
     return <p className="status-banner status-error">{copy.codexLoadFailed}</p>;

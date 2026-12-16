@@ -1,5 +1,6 @@
-import { Link, NavLink, Outlet } from "react-router-dom";
+import { Outlet } from "react-router-dom";
 import { useCopy } from "../../i18n/locale";
+import { DesktopTitlebar } from "./DesktopTitlebar";
 
 export function AppShell() {
   const copy = useCopy();
@@ -9,21 +10,7 @@ export function AppShell() {
       <a className="skip-link" href="#main-content">
         {copy.skipToMainContent}
       </a>
-      <header className="app-nav">
-        <Link className="app-brand" to="/" aria-label={copy.productName}>
-          <span className="brand-mark" aria-hidden="true">⚒</span>
-          <span>{copy.productName}</span>
-        </Link>
-        <nav className="app-nav-links" aria-label={copy.primaryNavigation}>
-          <NavLink to="/" end>
-            {copy.home}
-          </NavLink>
-          <NavLink to="/create">{copy.create}</NavLink>
-          <NavLink to="/cookbook">{copy.cookbook}</NavLink>
-          <NavLink to="/menus">{copy.menuStudioNav}</NavLink>
-          <NavLink to="/settings">{copy.settings}</NavLink>
-        </nav>
-      </header>
+      <DesktopTitlebar />
       <div id="main-content" className="app-main" tabIndex={-1}>
         <Outlet />
       </div>

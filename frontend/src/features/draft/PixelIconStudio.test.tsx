@@ -11,7 +11,6 @@ import { emptyPixels, indexOf } from "./pixelStudio/pixelGrid";
 
 const decoder = vi.hoisted(() => ({
   decodeSprite: vi.fn<(url: string) => Promise<Uint8ClampedArray>>(),
-  importPicture: vi.fn<(file: File) => Promise<Uint8ClampedArray>>(),
 }));
 
 vi.mock("./pixelStudio/spriteDecoder", () => decoder);
@@ -73,7 +72,6 @@ beforeEach(() => {
   window.localStorage.removeItem(LOCALE_STORAGE_KEY);
   server.use(http.get("/api/v1/pixel-studio/manifest", () => HttpResponse.json(manifest)));
   decoder.decodeSprite.mockReset();
-  decoder.importPicture.mockReset();
 });
 afterEach(() => server.resetHandlers());
 afterAll(() => server.close());
@@ -282,8 +280,18 @@ describe("PixelIconStudio", () => {
     fireEvent.click(await screen.findByRole("tab", { name: copy.pixelTabStickers }));
 
     const locked = screen.getByRole("button", { name: "传说主厨金冠（未解锁：首次钓到鹈鹕镇传说鱼王解锁）" });
-    expect(locked).toBeDisabled();
-    expect(locked).toHaveAttribute("title", "传说主厨金冠（未解锁：首次钓到鹈鹕镇传说鱼王解锁）");
+    expect(locked).toHaveAttribute("aria-disabled", "true");
+    // T5A: no native grey `title` box; a game-style tooltip explains the lock instead.
+    expect(locked).not.toHaveAttribute("title");
+    fireEvent.pointerEnter(locked.parentElement as HTMLElement);
+    const tooltip = await screen.findByRole("tooltip");
+    expect(tooltip).toHaveTextContent("传说主厨金冠");
+    expect(tooltip).toHaveTextContent("首次钓到鹈鹕镇传说鱼王解锁");
+    expect(locked).toHaveAttribute("aria-describedby", tooltip.id);
+    fireEvent.click(locked);
+    expect(decoder.decodeSprite).not.toHaveBeenCalledWith(expect.stringContaining("reward-legend-crown"));
+    fireEvent.pointerLeave(locked.parentElement as HTMLElement);
+    expect(screen.queryByRole("tooltip")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "垂钓金星奖章" }));
     await waitFor(() => expect(cell(12, 2)).toHaveAttribute("data-color", "#F4C852"));
     expect(screen.getByRole("tab", { name: copy.pixelTabStickers })).toHaveAttribute("aria-selected", "true");
@@ -311,14 +319,11 @@ describe("PixelIconStudio", () => {
     expect(studio.last().pngBase64).toBeTruthy();
   });
 
-  it("imports a local picture as the base layer", async () => {
-    decoder.importPicture.mockResolvedValue(pixelAt(0, 15, [201, 59, 43, 255]));
+  it("no longer offers importing a local picture (T5A)", () => {
     renderStudio();
 
-    const input = screen.getByLabelText(copy.pixelImportPicture, { selector: "input" });
-    fireEvent.change(input, { target: { files: [new File(["x"], "dish.png", { type: "image/png" })] } });
-
-    await waitFor(() => expect(cell(0, 15)).toHaveAttribute("data-color", "#C93B2B"));
+    expect(screen.queryByText("导入本地小图")).toBeNull();
+    expect(document.querySelector('input[type="file"]')).toBeNull();
   });
 
   it("keeps drawing available when the sticker library fails to load", async () => {

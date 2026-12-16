@@ -6,6 +6,7 @@ import type { components } from "../../api/generated/schema";
 import { useCopy } from "../../i18n/locale";
 import { getSelectedDishIds } from "../cookbook/selectionStore";
 import { ValidationIssues } from "./ValidationIssues";
+import { ParchmentSkeleton } from "../../components/ui/ParchmentSkeleton";
 
 type CookbookDishDetail = components["schemas"]["CookbookDishDetail"];
 type ExportSpec = components["schemas"]["ExportSpec"];
@@ -146,7 +147,7 @@ export function PackMenuPage() {
               {copy.itemsCountLabel.replace("{count}", String(selectedIds.length))}
             </span>
           </div>
-          {dishesQuery.isLoading && <p className="status-banner status-info">{copy.loading}</p>}
+          {dishesQuery.isLoading && <ParchmentSkeleton inline rows={3} />}
           {dishesQuery.isError && (
             <div className="status-banner status-error">{copy.cookbookLoadFailed}</div>
           )}

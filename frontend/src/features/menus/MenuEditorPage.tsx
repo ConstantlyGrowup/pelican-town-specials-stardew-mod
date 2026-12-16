@@ -34,6 +34,7 @@ import {
   type LayoutPreset,
 } from "./menuLayout";
 import { downloadBlob, renderMenuPoster } from "./menuPoster";
+import { ParchmentSkeleton } from "../../components/ui/ParchmentSkeleton";
 
 type CookbookDishSummary = components["schemas"]["CookbookDishSummary"];
 
@@ -339,10 +340,7 @@ export function MenuEditorPage() {
 
   if (menu.isLoading || templates.isLoading) {
     return (
-      <main className="menu-editor-page">
-        <h1>{copy.menuStudioTitle}</h1>
-        <p>{copy.loading}</p>
-      </main>
+      <ParchmentSkeleton title={copy.menuStudioTitle} rows={5} />
     );
   }
   if (menu.isError || templates.isError || !draft || !templates.data) {

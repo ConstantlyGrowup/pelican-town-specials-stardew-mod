@@ -15,6 +15,7 @@ import { MenusPage } from "../features/menus/MenusPage";
 import { SettingsPage } from "../features/settings/SettingsPage";
 import { useCopy } from "../i18n/locale";
 import { AppShell } from "./layout/AppShell";
+import { ParchmentSkeleton } from "../components/ui/ParchmentSkeleton";
 
 type DraftView = components["schemas"]["DraftView"];
 
@@ -42,10 +43,7 @@ function DraftRoute() {
 
   if (query.isLoading) {
     return (
-      <main>
-        <h1>{copy.draftTitle}</h1>
-        <p>{copy.loading}</p>
-      </main>
+      <ParchmentSkeleton title={copy.draftTitle} />
     );
   }
 

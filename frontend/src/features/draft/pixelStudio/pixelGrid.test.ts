@@ -13,7 +13,6 @@ import {
   orderedItems,
   removeInstance,
   applyDab,
-  binarizeAlpha,
   commit,
   composite,
   dabIndices,
@@ -182,17 +181,6 @@ describe("part stack (T4B)", () => {
     expect(hexAt(filled, 3, 15)).toBe("#56883B");
     expect(hexAt(filled, 4, 7)).toBe("#3B2313");
     expect(hexAt(filled, 5, 0)).toBeNull();
-  });
-
-  it("binarizes imported alpha to hard edges", () => {
-    const pixels = emptyPixels();
-    pixels.set([10, 20, 30, 127], 0);
-    pixels.set([10, 20, 30, 128], 4);
-
-    const out = binarizeAlpha(pixels);
-
-    expect(Array.from(out.subarray(0, 4))).toEqual([0, 0, 0, 0]);
-    expect(Array.from(out.subarray(4, 8))).toEqual([10, 20, 30, 255]);
   });
 });
 

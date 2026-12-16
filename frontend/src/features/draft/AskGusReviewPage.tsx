@@ -14,6 +14,7 @@ import { GenerationProgress } from "../generation/GenerationProgress";
 import { GenerationTimingBadge } from "../generation/GenerationTimingBadge";
 import { TrialUsageBadge } from "../generation/TrialUsageBadge";
 import { useGeneration } from "../generation/useGeneration";
+import { ParchmentSkeleton } from "../../components/ui/ParchmentSkeleton";
 
 type DraftView = components["schemas"]["DraftView"];
 
@@ -244,10 +245,7 @@ export function AskGusReviewPage() {
 
   if (query.isLoading) {
     return (
-      <main>
-        <h1>{copy.askGusReviewTitle}</h1>
-        <p>{copy.loading}</p>
-      </main>
+      <ParchmentSkeleton title={copy.askGusReviewTitle} />
     );
   }
 
