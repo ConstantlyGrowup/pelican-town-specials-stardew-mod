@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resetInputModality } from "../../components/ui/inputModality";
 import { catalogs } from "../../i18n/copy";
 import { LocaleProvider } from "../../i18n/locale";
-import { HomeHeroCarousel } from "./HomeHeroCarousel";
+import { HERO_CAROUSEL_AUTOPLAY_MS, HomeHeroCarousel } from "./HomeHeroCarousel";
 
 const zh = catalogs["zh-CN"];
 const en = catalogs["en-US"];
@@ -200,25 +200,68 @@ describe("HomeHeroCarousel", () => {
     expect(activeCta()).toHaveAccessibleName(en.heroSlideMenuCta);
   });
 
-  it("auto-advances on a timer and pauses on hover and keyboard focus", () => {
+  it("rotates every 4.5 seconds by default", () => {
     vi.useFakeTimers();
-    renderCarousel(1000);
-    const region = carousel();
+    renderCarousel();
 
+    expect(HERO_CAROUSEL_AUTOPLAY_MS).toBe(4500);
+    act(() => vi.advanceTimersByTime(4499));
+    expect(activeSlide()).toHaveAttribute("data-slide", "gus");
+    act(() => vi.advanceTimersByTime(1));
+    expect(activeSlide()).toHaveAttribute("data-slide", "menu");
+  });
+
+  it("keeps rotating with the pointer over the picture and pauses only over the button or dock", () => {
+    vi.useFakeTimers();
+    const { container } = renderCarousel(1000);
+    const region = carousel();
+    const viewport = container.querySelector(".home-kv-viewport") as HTMLElement;
+    const dock = container.querySelector(".home-kv-controls") as HTMLElement;
+
+    // A pointer resting on the picture (where it often sits on launch) must
+    // not freeze the showcase.
+    fireEvent.pointerEnter(region);
+    fireEvent.pointerEnter(viewport);
     act(() => vi.advanceTimersByTime(999));
     expect(activeSlide()).toHaveAttribute("data-slide", "gus");
     act(() => vi.advanceTimersByTime(1));
     expect(activeSlide()).toHaveAttribute("data-slide", "menu");
 
-    // Hover holds the current slide; leaving restarts the countdown.
-    fireEvent.pointerEnter(region);
+    // Over the control dock: hold; leaving restarts the countdown.
+    fireEvent.pointerEnter(dock);
     act(() => vi.advanceTimersByTime(5000));
     expect(activeSlide()).toHaveAttribute("data-slide", "menu");
-    fireEvent.pointerLeave(region);
+    fireEvent.pointerLeave(dock);
     act(() => vi.advanceTimersByTime(1000));
     expect(activeSlide()).toHaveAttribute("data-slide", "fishing");
 
-    // Keyboard focus inside the carousel holds it too, until focus leaves.
+    // Over the slide's button: hold; a cancelled pointer releases it too.
+    fireEvent.pointerEnter(activeCta());
+    act(() => vi.advanceTimersByTime(5000));
+    expect(activeSlide()).toHaveAttribute("data-slide", "fishing");
+    fireEvent.pointerCancel(activeCta());
+    act(() => vi.advanceTimersByTime(1000));
+    expect(activeSlide()).toHaveAttribute("data-slide", "gus");
+    fireEvent.pointerEnter(activeCta());
+    act(() => vi.advanceTimersByTime(5000));
+    expect(activeSlide()).toHaveAttribute("data-slide", "gus");
+    fireEvent.pointerLeave(activeCta());
+    act(() => vi.advanceTimersByTime(1000));
+    expect(activeSlide()).toHaveAttribute("data-slide", "menu");
+  });
+
+  it("auto-advances on a timer and pauses while keyboard focus is inside", () => {
+    vi.useFakeTimers();
+    renderCarousel(1000);
+
+    act(() => vi.advanceTimersByTime(999));
+    expect(activeSlide()).toHaveAttribute("data-slide", "gus");
+    act(() => vi.advanceTimersByTime(1));
+    expect(activeSlide()).toHaveAttribute("data-slide", "menu");
+    act(() => vi.advanceTimersByTime(1000));
+    expect(activeSlide()).toHaveAttribute("data-slide", "fishing");
+
+    // Keyboard focus inside the carousel holds it, until focus leaves.
     const outside = document.createElement("button");
     document.body.append(outside);
     fireEvent.keyDown(document.body, { key: "Tab" });
@@ -249,17 +292,48 @@ describe("HomeHeroCarousel", () => {
     expect(activeSlide()).toHaveAttribute("data-slide", "menu");
   });
 
-  it("never auto-advances when the system asks for reduced motion", () => {
+  it.each(["focus", "pageshow"])(
+    "re-reads page visibility on window %s when visibilitychange never comes",
+    (eventName) => {
+      vi.useFakeTimers();
+      // The desktop shell can start with a stale hidden page.
+      const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+      renderCarousel(1000);
+      act(() => vi.advanceTimersByTime(5000));
+      expect(activeSlide()).toHaveAttribute("data-slide", "gus");
+
+      // The window shows up without a visibilitychange event.
+      hidden.mockReturnValue(false);
+      act(() => {
+        window.dispatchEvent(new Event(eventName));
+      });
+      act(() => vi.advanceTimersByTime(1000));
+      expect(activeSlide()).toHaveAttribute("data-slide", "menu");
+    },
+  );
+
+  it("keeps rotating when the system asks for reduced motion (only the fade is dropped)", () => {
     mockReducedMotion(true);
     vi.useFakeTimers();
     renderCarousel(1000);
 
-    act(() => vi.advanceTimersByTime(10000));
-    expect(activeSlide()).toHaveAttribute("data-slide", "gus");
-    expect(window.matchMedia).toHaveBeenCalledWith("(prefers-reduced-motion: reduce)");
+    act(() => vi.advanceTimersByTime(1000));
+    expect(activeSlide()).toHaveAttribute("data-slide", "menu");
+    act(() => vi.advanceTimersByTime(1000));
+    expect(activeSlide()).toHaveAttribute("data-slide", "fishing");
 
     // Manual browsing still works.
     fireEvent.click(screen.getByRole("button", { name: zh.heroCarouselNext }));
-    expect(activeSlide()).toHaveAttribute("data-slide", "menu");
+    expect(activeSlide()).toHaveAttribute("data-slide", "gus");
+  });
+
+  it("draws the scene smoothly at its 1920x800 size", () => {
+    renderCarousel();
+    const scene = activeSlide().querySelector(".home-kv-scene");
+    expect(scene).toHaveAttribute("width", "1920");
+    expect(scene).toHaveAttribute("height", "800");
+    const title = activeSlide().querySelector(".home-kv-title");
+    expect(title).toHaveAttribute("width", "550");
+    expect(title).toHaveAttribute("height", "500");
   });
 });

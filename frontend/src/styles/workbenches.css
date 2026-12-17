@@ -1400,18 +1400,24 @@
   max-width: none;
   height: 100%;
   user-select: none;
-  image-rendering: crisp-edges;
-  image-rendering: pixelated;
 }
 
+/*
+ * The 1920x800 scenes are high-resolution paintings: smooth scaling keeps
+ * them clean at any window width, where nearest-neighbour at a fractional
+ * scale skipped rows. The title art and the oak frame stay pixelated.
+ */
 .home-kv-scene {
   width: 100%;
+  image-rendering: auto;
 }
 
-/* 550 / 1200 = 45.8333%: the title art shares the scene's 240x100 grid. */
+/* 550 / 1200 = 45.8333% of the 2.4:1 window: the title art's own grid. */
 .home-kv-title {
   width: 45.8333%;
   pointer-events: none;
+  image-rendering: crisp-edges;
+  image-rendering: pixelated;
   opacity: 0;
   transform: translateY(4px);
   transition: opacity 240ms ease-out 60ms, transform 240ms ease-out 60ms;
@@ -1613,6 +1619,7 @@
   }
 }
 
+/* Reduced motion: slides still rotate on schedule, they just cut. */
 @media (prefers-reduced-motion: reduce) {
   .home-kv-slide,
   .home-kv-slide.is-active,

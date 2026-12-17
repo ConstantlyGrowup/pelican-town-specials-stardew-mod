@@ -24,7 +24,7 @@ import { useCopy, useLocale } from "../../i18n/locale";
 
 installInputModalityTracker();
 
-export const HERO_CAROUSEL_AUTOPLAY_MS = 6500;
+export const HERO_CAROUSEL_AUTOPLAY_MS = 4500;
 
 type HeroSlideId = "gus" | "menu" | "fishing";
 
@@ -77,35 +77,20 @@ const SLIDES: readonly HeroSlide[] = [
   },
 ];
 
-const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
-
-function reducedMotionList(): MediaQueryList | null {
-  if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
-    return null;
-  }
-  return window.matchMedia(REDUCED_MOTION_QUERY);
-}
-
-function subscribeReducedMotion(onChange: () => void): () => void {
-  const list = reducedMotionList();
-  if (!list || typeof list.addEventListener !== "function") {
-    return () => {};
-  }
-  list.addEventListener("change", onChange);
-  return () => list.removeEventListener("change", onChange);
-}
-
-function usePrefersReducedMotion(): boolean {
-  return useSyncExternalStore(
-    subscribeReducedMotion,
-    () => reducedMotionList()?.matches ?? false,
-    () => false,
-  );
-}
-
+/*
+ * The desktop shell can start with a stale `document.hidden` and never send
+ * a visibilitychange once the window shows, so the window's focus and
+ * pageshow events re-read it as well.
+ */
 function subscribeVisibility(onChange: () => void): () => void {
   document.addEventListener("visibilitychange", onChange);
-  return () => document.removeEventListener("visibilitychange", onChange);
+  window.addEventListener("focus", onChange);
+  window.addEventListener("pageshow", onChange);
+  return () => {
+    document.removeEventListener("visibilitychange", onChange);
+    window.removeEventListener("focus", onChange);
+    window.removeEventListener("pageshow", onChange);
+  };
 }
 
 function usePageHidden(): boolean {
@@ -125,8 +110,10 @@ function wrap(index: number): number {
  * a nine-slice oak frame, a locale-aware title layer, a bottom-left button
  * that opens the slide's game, and a control dock under the frame so nothing
  * covers the picture. It rotates every `autoPlayMs` unless the pointer is
- * over it, keyboard focus is inside it, the page is hidden, or the system
- * asks for reduced motion. Switching slides never moves focus.
+ * on the slide's button or the control dock, keyboard focus is inside it, or
+ * the page is hidden. A pointer resting on the picture never freezes it, and
+ * reduced motion only drops the fade (in CSS), not the rotation. Switching
+ * slides never moves focus.
  */
 export function HomeHeroCarousel({
   autoPlayMs = HERO_CAROUSEL_AUTOPLAY_MS,
@@ -137,13 +124,19 @@ export function HomeHeroCarousel({
   const locale = useLocale();
   const navigate = useNavigate();
   const [activeIndex, setActiveIndex] = useState(0);
-  const [hovered, setHovered] = useState(false);
+  const [controlsHovered, setControlsHovered] = useState(false);
   const [keyboardFocusInside, setKeyboardFocusInside] = useState(false);
   const pageHidden = usePageHidden();
-  const reducedMotion = usePrefersReducedMotion();
 
-  const rotates = autoPlayMs > 0 && !reducedMotion;
-  const rotating = rotates && !hovered && !keyboardFocusInside && !pageHidden;
+  const rotates = autoPlayMs > 0;
+  const rotating = rotates && !controlsHovered && !keyboardFocusInside && !pageHidden;
+
+  // Only the parts you aim at to click hold the slide still.
+  const holdWhileAiming = {
+    onPointerEnter: () => setControlsHovered(true),
+    onPointerLeave: () => setControlsHovered(false),
+    onPointerCancel: () => setControlsHovered(false),
+  };
 
   // One timeout per shown slide: any manual switch restarts the countdown,
   // and a pause simply drops the pending tick until the carousel is free.
@@ -197,8 +190,6 @@ export function HomeHeroCarousel({
       onKeyDown={onKeyDown}
       onFocus={onFocus}
       onBlur={onBlur}
-      onPointerEnter={() => setHovered(true)}
-      onPointerLeave={() => setHovered(false)}
     >
       <div className="home-kv-frame">
         <div className="home-kv-viewport" aria-live={rotating ? "off" : "polite"}>
@@ -219,8 +210,8 @@ export function HomeHeroCarousel({
                   className="home-kv-scene"
                   src={slide.scene}
                   alt={text.alt}
-                  width={1200}
-                  height={500}
+                  width={1920}
+                  height={800}
                   draggable={false}
                 />
                 <img
@@ -236,6 +227,7 @@ export function HomeHeroCarousel({
                   type="button"
                   tabIndex={active ? 0 : -1}
                   onClick={() => navigate(slide.route)}
+                  {...holdWhileAiming}
                 >
                   {text.cta}
                 </button>
@@ -245,7 +237,7 @@ export function HomeHeroCarousel({
         </div>
       </div>
 
-      <div className="home-kv-controls">
+      <div className="home-kv-controls" {...holdWhileAiming}>
         <button
           className="home-kv-arrow"
           type="button"
