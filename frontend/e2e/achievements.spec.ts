@@ -206,6 +206,15 @@ test.describe("Achievements and menu unboxing (Tech Pack T7C)", () => {
     await expect(toast).toContainText("🏆 成就解锁");
     await expect(toast).toContainText("✨ 解锁蓝图贴纸：远方来信火漆印");
     await expect(toasts.getByRole("button", { name: /栈桥初甩竿/ })).toHaveCount(0);
+    // The toast slides in with an overshoot; measure where it settles, not
+    // a frame from the middle of the bounce.
+    await toast.evaluate((element) =>
+      Promise.all(
+        (element.closest(".achievement-toast") ?? element)
+          .getAnimations({ subtree: true })
+          .map((animation) => animation.finished),
+      ),
+    );
     const box = await toast.boundingBox();
     expect(box && box.x + box.width).toBeGreaterThan(1360 - 60);
     expect(box && box.y + box.height).toBeGreaterThan(860 - 120);
