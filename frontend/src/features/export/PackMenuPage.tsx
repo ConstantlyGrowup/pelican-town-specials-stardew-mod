@@ -7,6 +7,7 @@ import { useCopy } from "../../i18n/locale";
 import { getSelectedDishIds } from "../cookbook/selectionStore";
 import { ValidationIssues } from "./ValidationIssues";
 import { ParchmentSkeleton } from "../../components/ui/ParchmentSkeleton";
+import { useCheckAchievements } from "../achievements/useAchievementWatcher";
 
 type CookbookDishDetail = components["schemas"]["CookbookDishDetail"];
 type ExportSpec = components["schemas"]["ExportSpec"];
@@ -22,6 +23,7 @@ function newIdempotencyKey(): string {
 export function PackMenuPage() {
   const copy = useCopy();
   const navigate = useNavigate();
+  const checkAchievements = useCheckAchievements();
   const [selectedIds] = useState<string[]>(() => [...getSelectedDishIds()]);
 
   const [packDisplayName, setPackDisplayName] = useState(copy.defaultPackDisplayName);
@@ -105,6 +107,7 @@ export function PackMenuPage() {
       setFormError("packFailed");
       return;
     }
+    void checkAchievements();
     navigate(`/bring-in-game/${data.exportId}`);
   }
 

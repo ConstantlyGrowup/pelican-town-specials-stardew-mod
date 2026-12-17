@@ -192,6 +192,7 @@ describe("PixelIconStudio", () => {
   it("shows the custom colour name on keyboard focus and paints with the chosen colour", () => {
     renderStudio();
     const picker = screen.getByLabelText(copy.pixelCustomColor);
+    fireEvent.keyDown(document.body, { key: "Tab" });
     fireEvent.focus(picker);
     expect(screen.getByRole("tooltip")).toHaveTextContent(copy.pixelCustomColor);
     fireEvent.change(picker, { target: { value: "#aedf50" } });

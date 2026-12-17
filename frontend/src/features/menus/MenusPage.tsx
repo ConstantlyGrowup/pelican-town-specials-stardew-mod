@@ -8,8 +8,11 @@ import { PixelModal } from "../../components/ui/PixelModal";
 import { useCopy, useLocale } from "../../i18n/locale";
 import type { MenuTemplatesView } from "./menuDraft";
 import { ParchmentSkeleton } from "../../components/ui/ParchmentSkeleton";
+import { useCheckAchievements } from "../achievements/useAchievementWatcher";
+import { MenuImportCelebrationModal } from "./MenuImportCelebrationModal";
 
 type MenuSummaryView = components["schemas"]["MenuSummaryView"];
+type MenuDetailView = components["schemas"]["MenuDetailView"];
 
 type ImportErrorKey =
   | "menuImportFailed"
@@ -35,6 +38,8 @@ export function MenusPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ImportErrorKey | "menuCreateFailed" | "menuDeleteFailed" | null>(null);
   const [deleting, setDeleting] = useState<MenuSummaryView | null>(null);
+  const [unboxed, setUnboxed] = useState<MenuDetailView | null>(null);
+  const checkAchievements = useCheckAchievements();
 
   const menus = useQuery({
     queryKey: ["menus"],
@@ -88,7 +93,9 @@ export function MenusPage() {
     }
     void queryClient.invalidateQueries({ queryKey: ["menus"] });
     void queryClient.invalidateQueries({ queryKey: ["cookbook"] });
-    navigate(`/menus/${data.menuId}`);
+    // Tech Pack T7C: unbox the menu first; the "first import" toast joins in.
+    setUnboxed(data);
+    void checkAchievements();
   }
 
   async function onConfirmDelete() {
@@ -197,6 +204,15 @@ export function MenusPage() {
           );
         })}
       </ul>
+
+      {unboxed && (
+        <MenuImportCelebrationModal
+          menu={unboxed}
+          onOpenMenu={() => navigate(`/menus/${unboxed.menuId}`)}
+          onOpenCookbook={() => navigate("/cookbook")}
+          onClose={() => setUnboxed(null)}
+        />
+      )}
 
       {deleting && (
         <PixelModal

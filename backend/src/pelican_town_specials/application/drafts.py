@@ -18,6 +18,12 @@ from pelican_town_specials.catalog.gameplay_rules import (
     validate_gameplay,
 )
 from pelican_town_specials.catalog.repository import VanillaCatalog
+from pelican_town_specials.domain.achievements import (
+    FIRST_BLUEPRINT_DISH,
+    FIRST_GUS_DISH,
+    AchievementRecorder,
+    NoopAchievementRecorder,
+)
 from pelican_town_specials.domain.archive import ArchivedDish, ArchiveSource
 from pelican_town_specials.domain.assets import AssetKind, MediaType, SourceInput
 from pelican_town_specials.domain.common import (
@@ -527,6 +533,7 @@ class DraftService:
         attempt_registry: AttemptRegistry | None = None,
         canonical_registration_service: CanonicalRegistrationService | None = None,
         telemetry: TelemetryRecorder | None = None,
+        achievements: AchievementRecorder | None = None,
     ) -> None:
         self._drafts = draft_repository
         self._archives = archive_repository
@@ -537,6 +544,9 @@ class DraftService:
         self._canonical_registration = canonical_registration_service
         self._telemetry = (
             telemetry if telemetry is not None else NoopTelemetryRecorder()
+        )
+        self._achievements = (
+            achievements if achievements is not None else NoopAchievementRecorder()
         )
 
     def create_draft(self, request: DraftCreateRequest) -> DraftRecord:
@@ -857,6 +867,11 @@ class DraftService:
         self._record_telemetry(
             TelemetryEvent.dish_archived(mode=_telemetry_mode(draft.mode))
         )
+        # Tech Pack T7C: fire-and-forget, never fails the archive.
+        self._achievements.record(
+            FIRST_GUS_DISH if draft.mode is DraftMode.ASK_GUS else FIRST_BLUEPRINT_DISH
+        )
+        self._achievements.check_collection()
         return archive
 
     def apply_local_visuals(

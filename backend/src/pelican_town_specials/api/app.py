@@ -19,6 +19,7 @@ from pelican_town_specials.api.error_handlers import (
     register_error_handlers,
 )
 from pelican_town_specials.api.routes import (
+    achievements,
     app_control,
     assets,
     catalog,
@@ -43,6 +44,11 @@ from pelican_town_specials.api.security import (
     is_safe_method,
     require_mutation_security,
     require_session,
+)
+from pelican_town_specials.application.achievements import (
+    AchievementService,
+    cookbook_counts,
+    existing_state_probe,
 )
 from pelican_town_specials.application.assets import AssetService
 from pelican_town_specials.application.canonical_memory import (
@@ -93,6 +99,10 @@ from pelican_town_specials.observability.diagnostics import DiagnosticsBuilder
 from pelican_town_specials.observability.logging import configure_logging, log_event
 from pelican_town_specials.observability.posthog_telemetry import (
     build_telemetry_recorder,
+)
+from pelican_town_specials.persistence.achievements import (
+    ACHIEVEMENTS_FILE,
+    AchievementsStore,
 )
 from pelican_town_specials.persistence.asset_store import FileAssetStore
 from pelican_town_specials.persistence.canonical_registry import (
@@ -160,6 +170,7 @@ def create_app(
     telemetry_clock: Callable[[], object] | None = None,
     pixel_studio_service: PixelStudioService | None = None,
     fishing_service: FishingService | None = None,
+    achievement_service: AchievementService | None = None,
     menu_service: MenuService | None = None,
     menu_templates_dir: Path | None = None,
     onboarding_service: OnboardingService | None = None,
@@ -253,6 +264,24 @@ def create_app(
     resolved_attempt_repository = attempt_repository or GenerationAttemptRepository(
         resolved_workspace
     )
+    resolved_export_repository = ExportRepository(resolved_workspace)
+    menu_repository = MenuRepository(resolved_workspace)
+    fishing_store = (
+        fishing_service.store
+        if fishing_service is not None
+        else FishingStatsStore(resolved_workspace.app_state_dir / FISHING_STATS_FILE)
+    )
+    # Tech Pack T7C: exploration achievements, fail-open and fire-and-forget.
+    resolved_achievement_service = achievement_service or AchievementService(
+        AchievementsStore(resolved_workspace.app_state_dir / ACHIEVEMENTS_FILE),
+        collection_counts=cookbook_counts(resolved_archive_repository),
+        existing_state=existing_state_probe(
+            archives=resolved_archive_repository,
+            menus=menu_repository,
+            exports=resolved_export_repository,
+            fishing=fishing_store,
+        ),
+    )
     attempt_registry = attempt_registry or AttemptRegistry(
         attempt_status_resolver=_attempt_status_resolver(resolved_attempt_repository)
     )
@@ -265,12 +294,12 @@ def create_app(
         attempt_registry=attempt_registry,
         canonical_registration_service=resolved_canonical_registration,
         telemetry=business_telemetry,
+        achievements=resolved_achievement_service,
     )
     resolved_cookbook_service = cookbook_service or CookbookService(
         resolved_archive_repository,
         draft_service=resolved_draft_service,
     )
-    resolved_export_repository = ExportRepository(resolved_workspace)
     resolved_compiler = ContentPatcherCompiler(
         asset_store=resolved_asset_store,
         author_name=resolved_workspace.author_name,
@@ -284,6 +313,7 @@ def create_app(
         workspace=resolved_workspace,
         open_folder=_default_open_folder(),
         telemetry=business_telemetry,
+        achievements=resolved_achievement_service,
     )
     resolved_catalog_service = CatalogService(resolved_catalog)
     resolved_meta_service = MetaService()
@@ -422,12 +452,21 @@ def create_app(
     app.state.draft_service = resolved_draft_service
     app.state.cookbook_service = resolved_cookbook_service
     resolved_fishing_service = fishing_service or FishingService(
-        FishingStatsStore(resolved_workspace.app_state_dir / FISHING_STATS_FILE)
+        fishing_store, achievements=resolved_achievement_service
     )
     app.state.fishing_service = resolved_fishing_service
+    app.state.achievement_service = resolved_achievement_service
+
+    def owned_sticker_ids() -> frozenset[str]:
+        # Willy's badges plus the stickers of unlocked achievements (T7C).
+        return (
+            resolved_fishing_service.unlocked_sticker_ids()
+            | resolved_achievement_service.unlocked_sticker_ids()
+        )
+
     app.state.pixel_studio_service = pixel_studio_service or PixelStudioService(
         library_dir=_resolve_repo_root() / PIXEL_STUDIO_DIR,
-        unlocked_sticker_ids=resolved_fishing_service.unlocked_sticker_ids,
+        unlocked_sticker_ids=owned_sticker_ids,
     )
     app.state.catalog_service = resolved_catalog_service
     app.state.meta_service = resolved_meta_service
@@ -439,7 +478,6 @@ def create_app(
     menu_templates = MenuTemplateCatalog(
         menu_templates_dir or _resolve_repo_root() / MENU_TEMPLATES_DIR
     )
-    menu_repository = MenuRepository(resolved_workspace)
     app.state.menu_service = menu_service or MenuService(
         menus=menu_repository,
         archives=resolved_archive_repository,
@@ -448,6 +486,7 @@ def create_app(
         templates=menu_templates,
         exports=resolved_export_service,
         workspace=resolved_workspace,
+        achievements=resolved_achievement_service,
     )
     resolved_onboarding = onboarding_service or OnboardingService(
         workspace=resolved_workspace,
@@ -481,6 +520,7 @@ def create_app(
     app.include_router(fishing.router, prefix="/api/v1")
     app.include_router(menus.router, prefix="/api/v1")
     app.include_router(onboarding.router, prefix="/api/v1")
+    app.include_router(achievements.router, prefix="/api/v1")
 
     @app.middleware("http")
     async def enforce_local_session(

@@ -30,6 +30,12 @@ from pydantic import Field, ValidationError, field_validator
 
 from pelican_town_specials.catalog.gameplay_rules import validate_gameplay
 from pelican_town_specials.catalog.repository import VanillaCatalog
+from pelican_town_specials.domain.achievements import (
+    FIRST_IMPORT_MENU,
+    FIRST_MENU_CREATED,
+    AchievementRecorder,
+    NoopAchievementRecorder,
+)
 from pelican_town_specials.domain.archive import (
     ArchivedDish,
     ArchiveSource,
@@ -393,6 +399,7 @@ class MenuService:
         templates: MenuTemplateCatalog,
         exports: ExportService,
         workspace: WorkspacePaths,
+        achievements: AchievementRecorder | None = None,
     ) -> None:
         self._menus = menus
         self._archives = archives
@@ -401,6 +408,9 @@ class MenuService:
         self._templates = templates
         self._exports = exports
         self._workspace = workspace
+        self._achievements = (
+            achievements if achievements is not None else NoopAchievementRecorder()
+        )
 
     # templates
     def templates(self) -> MenuTemplatesView:
@@ -505,6 +515,9 @@ class MenuService:
             updated_at=utc_now(),
         )
         self._menus.save(record)
+        if current.origin != "SEEDED":
+            # Tech Pack T7C: the first save of a menu of the player's own.
+            self._achievements.record(FIRST_MENU_CREATED)
         return self._detail(record, dishes)
 
     def delete_menu(self, menu_id: UUID) -> None:
@@ -673,6 +686,9 @@ class MenuService:
             updated_at=now,
         )
         self._menus.save(record)
+        # Tech Pack T7C: fire-and-forget, never fails the import.
+        self._achievements.record(FIRST_IMPORT_MENU)
+        self._achievements.check_collection()
         return self._detail(record, self._active_dishes())
 
     # helpers

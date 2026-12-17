@@ -17,6 +17,7 @@ import {
   PIXEL_STUDIO_MANIFEST_QUERY_KEY,
 } from "./fishingQueries";
 import { createFishingRenderer } from "./fishingRenderer";
+import { useCheckAchievements } from "../achievements/useAchievementWatcher";
 
 /** One landed fish in this session's basket, newest first. */
 export type BasketCatch = {
@@ -85,6 +86,7 @@ export function useFishingSession({
   onCastSettled,
 }: FishingSessionOptions) {
   const queryClient = useQueryClient();
+  const checkAchievements = useCheckAchievements();
   const [game, setGame] = useState<FishingState>(initialFishingState);
   const [haul, setHaulState] = useState<SessionHaul>(EMPTY_HAUL);
   const [saveFailed, setSaveFailed] = useState(false);
@@ -137,6 +139,7 @@ export function useFishingSession({
       // The codex, Willy's wallet and the blueprint stickers all read this tally.
       void queryClient.invalidateQueries({ queryKey: FISHING_SHOP_QUERY_KEY });
       void queryClient.invalidateQueries({ queryKey: PIXEL_STUDIO_MANIFEST_QUERY_KEY });
+      void checkAchievements();
       const counts = (data.stats as { speciesCatchCounts?: Record<string, number> }).speciesCatchCounts;
       const newlyLit = counts?.[outcome.speciesId] === 1;
       const unlocked = data.newlyUnlockedStickerIds;
@@ -153,7 +156,7 @@ export function useFishingSession({
         }));
       }
     },
-    [queryClient, setHaul],
+    [checkAchievements, queryClient, setHaul],
   );
 
   // A cast just ended: bank the fish, then let the owner react.

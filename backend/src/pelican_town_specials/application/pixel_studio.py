@@ -4,8 +4,9 @@ Sprites are served strictly by table lookup: the request path never reaches the
 filesystem, so a crafted ``category`` or ``item_id`` cannot escape the library.
 
 Reward stickers (Tech Pack T3B / Art Pack A5) are plate-friendly decorations
-unlocked by the Ask Gus fishing minigame. A sticker whose PNG is not on disk yet
-is simply left out of the manifest; the T3 ``fish-*.png`` files are never exposed.
+bought in Willy's shop; achievement stickers (Tech Pack T7C / Art Pack A6) come
+with exploration achievements. A sticker whose PNG is not on disk yet is simply
+left out of the manifest; the T3 ``fish-*.png`` files are never exposed.
 """
 
 from __future__ import annotations
@@ -20,6 +21,11 @@ from typing import Any
 
 from pydantic import Field
 
+from pelican_town_specials.domain.achievements import (
+    ACHIEVEMENT_STICKERS,
+    sticker_unlock_hint_en,
+    sticker_unlock_hint_zh,
+)
 from pelican_town_specials.domain.common import StrictModel
 from pelican_town_specials.domain.errors import AppError
 from pelican_town_specials.domain.fishing import (
@@ -97,6 +103,22 @@ REWARD_STICKERS = (
         f"{REWARD_IRIDIUM_SPARKLE}.png",
     ),
 )
+
+# Tech Pack T7C: one plate sticker for six of the exploration achievements.
+ACHIEVEMENT_REWARD_STICKERS = tuple(
+    _StickerSpec(
+        sticker.sticker_id,
+        sticker.label_zh,
+        sticker.label_en,
+        sticker_unlock_hint_zh(sticker),
+        sticker_unlock_hint_en(sticker),
+        f"{sticker.sticker_id}.png",
+    )
+    for sticker in ACHIEVEMENT_STICKERS
+)
+
+# Shelf order in Blueprint Studio: Willy's badges first, then achievement stickers.
+ALL_STICKERS = REWARD_STICKERS + ACHIEVEMENT_REWARD_STICKERS
 
 
 class PixelSpriteView(StrictModel):
@@ -248,10 +270,10 @@ def _parse_library(root: Path, payload: Any) -> _Library:
 
 
 def _available_stickers(root: Path) -> tuple[_StickerSpec, ...]:
-    """Reward stickers whose PNG exists; Art Pack A5 may not have landed yet."""
+    """Stickers whose PNG exists; an art pack may not have landed yet."""
     overrides = _sticker_overrides(root / STICKER_CATEGORY / STICKER_MANIFEST)
     available: list[_StickerSpec] = []
-    for spec in REWARD_STICKERS:
+    for spec in ALL_STICKERS:
         sticker = _apply_override(spec, overrides.get(spec.sticker_id))
         try:
             path = _contained_file(root, f"{STICKER_CATEGORY}/{sticker.file}")
@@ -272,7 +294,7 @@ def _sticker_overrides(path: Path) -> dict[str, dict[str, Any]]:
     entries = payload.get("stickers") if isinstance(payload, dict) else payload
     if not isinstance(entries, list):
         return {}
-    known = {spec.sticker_id for spec in REWARD_STICKERS}
+    known = {spec.sticker_id for spec in ALL_STICKERS}
     return {
         entry["id"]: entry
         for entry in entries

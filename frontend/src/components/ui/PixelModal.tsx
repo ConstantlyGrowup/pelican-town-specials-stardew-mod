@@ -8,6 +8,8 @@ type PixelModalProps = {
   onClose: () => void;
   children: ReactNode;
   footer?: ReactNode;
+  /** Extra class on the dialog, e.g. a wider stage. */
+  className?: string;
 };
 
 const FOCUSABLE_SELECTOR =
@@ -20,6 +22,7 @@ export function PixelModal({
   onClose,
   children,
   footer,
+  className,
 }: PixelModalProps) {
   const copy = useCopy();
   const titleId = useId();
@@ -30,7 +33,11 @@ export function PixelModal({
   useEffect(() => {
     previousActiveElement.current = document.activeElement as HTMLElement | null;
     const modal = modalRef.current;
-    const focusable = modal?.querySelector<HTMLElement>(FOCUSABLE_SELECTOR);
+    // Tech Pack T7C: start in the body (e.g. a search box) or on the dialog
+    // itself, never on the header's close button, so its "close" hover card
+    // does not pop up as soon as the modal opens. Tab still reaches it.
+    const body = modal?.querySelector<HTMLElement>(".pixel-modal__body");
+    const focusable = body?.querySelector<HTMLElement>(FOCUSABLE_SELECTOR);
     (focusable ?? modal)?.focus();
 
     function onKeyDown(event: KeyboardEvent) {
@@ -78,7 +85,7 @@ export function PixelModal({
     >
       <div
         ref={modalRef}
-        className="pixel-modal"
+        className={`pixel-modal${className ? ` ${className}` : ""}`}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}

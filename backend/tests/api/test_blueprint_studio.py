@@ -544,13 +544,20 @@ def test_pixel_studio_manifest_and_sprites(studio: Studio) -> None:
         "toppings",
     ]
     assert sum(len(category["items"]) for category in body["categories"]) == 38
-    # Reward stickers (Art Pack A5) are listed only once their PNGs exist;
-    # the T3 rare-fish stickers are never exposed again (Tech Pack T3B).
+    # Reward stickers (Art Pack A5) and achievement stickers (Art Pack A6 /
+    # Tech Pack T7C) are listed only once their PNGs exist; the T3 rare-fish
+    # stickers are never exposed again (Tech Pack T3B).
     reward_ids = {
         "reward-golden-star",
         "reward-pearl-glaze",
         "reward-legend-crown",
         "reward-iridium-sparkle",
+        "ach-wax-seal",
+        "ach-chef-hat",
+        "ach-heart-garnish",
+        "ach-stardrop-gem",
+        "ach-forest-leaf",
+        "ach-kitchen-spark",
     }
     assert {sticker["id"] for sticker in body["unlockedStickers"]} <= reward_ids
     assert not any(sticker["unlocked"] for sticker in body["unlockedStickers"])

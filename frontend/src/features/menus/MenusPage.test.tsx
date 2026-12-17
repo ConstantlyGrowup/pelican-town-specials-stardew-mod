@@ -7,6 +7,8 @@ import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { catalogs, LOCALE_STORAGE_KEY } from "../../i18n/copy";
 import { LocaleProvider } from "../../i18n/locale";
+import { AchievementToastHost } from "../achievements/AchievementToastHost";
+import { resetAchievementWatcher } from "../achievements/achievementStore";
 import { MenusPage } from "./MenusPage";
 
 const copy = catalogs["zh-CN"];
@@ -31,6 +33,7 @@ beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
 beforeEach(() => {
   window.localStorage.removeItem(LOCALE_STORAGE_KEY);
   menus = menus.slice(0, 1);
+  resetAchievementWatcher();
   server.use(
     http.get("/api/v1/menus", () => HttpResponse.json({ items: menus })),
     http.get("/api/v1/menu-templates", () =>
@@ -63,7 +66,7 @@ function LocationProbe() {
   return <output data-testid="location">{useLocation().pathname}</output>;
 }
 
-function renderPage() {
+function renderPage({ withToasts = false } = {}) {
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <LocaleProvider>
@@ -72,11 +75,81 @@ function renderPage() {
             <Route path="/menus" element={<MenusPage />} />
             <Route path="*" element={<LocationProbe />} />
           </Routes>
+          {withToasts && <AchievementToastHost />}
         </MemoryRouter>
       </LocaleProvider>
     </QueryClientProvider>,
   );
 }
+
+function achievement(id: string, unlocked: boolean, extra: Record<string, unknown> = {}) {
+  return {
+    id,
+    titleZh: id === "first_import_menu" ? "第一次导入菜单" : id,
+    titleEn: id,
+    hintZh: "hint",
+    hintEn: "hint",
+    unlocked,
+    unlockedAt: unlocked ? "2026-12-17T08:30:00Z" : null,
+    rewardStickerId: null,
+    rewardStickerLabelZh: null,
+    rewardStickerLabelEn: null,
+    rewardStickerSpriteUrl: null,
+    ...extra,
+  };
+}
+
+function importedDish(dishId: string, displayName: string, icon16AssetId: string) {
+  return {
+    dishId,
+    displayName,
+    categoryLabel: "饮品",
+    description: "香浓。",
+    sellPrice: 120,
+    isDrink: true,
+    originalImageAssetId: null,
+    previewAssetId: null,
+    icon16AssetId,
+  };
+}
+
+const importedMenu = {
+  menuId: "imported-menu",
+  menuSlug: "spring-tea",
+  title: "好友的春日茶点",
+  subtitle: null,
+  templateId: "kutea-scroll",
+  layoutPreset: "FOUR_GRID",
+  pageCount: 1,
+  origin: "IMPORTED",
+  importedFromAuthor: "D20261201",
+  createdAt: "2026-12-17T00:00:00Z",
+  updatedAt: "2026-12-17T00:00:00Z",
+  items: [
+    { blockId: "b-1", dish: importedDish("d-1", "榛果拿铁", "icon-1") },
+    { blockId: "b-2", dish: importedDish("d-2", "桃桃乌龙", "icon-2") },
+    { blockId: "b-3", dish: importedDish("d-1", "榛果拿铁", "icon-1") },
+  ].map((block, index) => ({
+    ...block,
+    dishId: block.dish.dishId,
+    displayMode: "PIXEL_ICON",
+    titleOverride: null,
+    blurbOverride: null,
+    priceLabelOverride: null,
+    sellPriceOverride: null,
+    hideBlurb: false,
+    pageIndex: 0,
+    orderIndex: index,
+    x: null,
+    y: null,
+    w: null,
+    h: null,
+    title: block.dish.displayName,
+    blurb: block.dish.description,
+    priceLabel: "120G",
+    effectiveSellPrice: 120,
+  })),
+};
 
 function upload() {
   const input = screen.getByLabelText(copy.menuImportPackage, { selector: "input" });
@@ -100,19 +173,82 @@ describe("MenusPage", () => {
     expect(await screen.findByTestId("location")).toHaveTextContent("/menus/new-menu");
   });
 
-  it("imports a shared package and opens the copy", async () => {
+  it("unboxes an imported package before opening it and unlocks the first-import achievement", async () => {
     let uploaded = false;
+    let imported = false;
+    let achievementReads = 0;
     server.use(
       http.post("/api/v1/menus/import-package", async ({ request }) => {
         uploaded = (request.headers.get("content-type") ?? "").startsWith("multipart/form-data");
-        return HttpResponse.json({ menuId: "imported-menu" }, { status: 201 });
+        imported = true;
+        return HttpResponse.json(importedMenu, { status: 201 });
       }),
+      http.get("/api/v1/achievements", () => {
+        achievementReads += 1;
+        const unlocked = imported;
+        return HttpResponse.json({
+          unlockedCount: unlocked ? 1 : 0,
+          totalCount: 8,
+          achievements: [
+            achievement("first_import_menu", unlocked, {
+              rewardStickerId: "ach-wax-seal",
+              rewardStickerLabelZh: "远方来信火漆印",
+              rewardStickerLabelEn: "Wax Seal",
+              rewardStickerSpriteUrl: "/api/v1/pixel-studio/sprites/stickers/ach-wax-seal",
+            }),
+          ],
+        });
+      }),
+    );
+    renderPage({ withToasts: true });
+    await screen.findByText("春日茶点");
+    await waitFor(() => expect(achievementReads).toBe(1)); // the cold-start baseline
+    upload();
+
+    const dialog = await screen.findByRole("dialog", { name: "好友的春日茶点" });
+    expect(uploaded).toBe(true);
+    // Still on Menu Studio: the import no longer jumps straight into the editor.
+    expect(screen.queryByTestId("location")).toBeNull();
+    expect(within(dialog).getByRole("img", { name: copy.menuUnboxSceneAlt })).toHaveAttribute(
+      "src",
+      expect.stringContaining("menu-import-celebration"),
+    );
+    expect(dialog).toHaveTextContent(
+      copy.menuUnboxFrom.replace("{author}", "D20261201").replace("{count}", "2"),
+    );
+    const shelf = within(dialog).getByRole("region", { name: copy.menuUnboxShelf });
+    const dishes = within(shelf).getAllByRole("listitem");
+    expect(dishes.map((dish) => dish.textContent)).toEqual(["榛果拿铁", "桃桃乌龙"]);
+    expect(dishes[0].querySelector("img")).toHaveAttribute("src", "/api/v1/assets/icon-1");
+    expect(dishes[1]).toHaveStyle({ "--unbox-delay": "90ms" });
+    expect(shelf).toHaveTextContent(copy.menuUnboxCount.replace("{count}", "2"));
+
+    // The "first menu import" toast joins the unboxing.
+    const toast = await screen.findByRole("button", {
+      name: copy.achievementToastOpen.replace("{name}", "第一次导入菜单"),
+    });
+    expect(toast).toHaveTextContent(copy.achievementToastKicker);
+    expect(toast).toHaveTextContent(copy.achievementToastSticker.replace("{name}", "远方来信火漆印"));
+
+    fireEvent.click(within(dialog).getByRole("button", { name: copy.menuUnboxOpen }));
+    expect(await screen.findByTestId("location")).toHaveTextContent("/menus/imported-menu");
+  });
+
+  it("goes to the Cookbook from the unboxing, or simply closes it", async () => {
+    server.use(
+      http.post("/api/v1/menus/import-package", () => HttpResponse.json(importedMenu, { status: 201 })),
     );
     renderPage();
     await screen.findByText("春日茶点");
     upload();
-    expect(await screen.findByTestId("location")).toHaveTextContent("/menus/imported-menu");
-    expect(uploaded).toBe(true);
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: copy.pickClose }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.queryByTestId("location")).toBeNull();
+
+    upload();
+    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: copy.menuUnboxCookbook }));
+    expect(await screen.findByTestId("location")).toHaveTextContent("/cookbook");
   });
 
   it.each([

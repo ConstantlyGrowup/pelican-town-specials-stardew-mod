@@ -10,6 +10,10 @@ import { catalogs } from "../i18n/copy";
 const copy = catalogs["zh-CN"];
 
 const server = setupServer(
+  // Tech Pack T7C: the app shell's achievement watcher takes its baseline.
+  http.get("/api/v1/achievements", () =>
+    HttpResponse.json({ unlockedCount: 0, totalCount: 8, achievements: [] }),
+  ),
   // T5A: the title bar shows the two provider channel dots.
   http.get("/api/v1/settings/provider", () =>
     HttpResponse.json({ chatApiKeyConfigured: true, imageApiKeyConfigured: false }),

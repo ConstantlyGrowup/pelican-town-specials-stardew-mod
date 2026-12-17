@@ -11,6 +11,10 @@ import { AppRouter } from "./router";
 const copy = catalogs["zh-CN"];
 
 const server = setupServer(
+  // Tech Pack T7C: the app shell's achievement watcher takes its baseline.
+  http.get("/api/v1/achievements", () =>
+    HttpResponse.json({ unlockedCount: 0, totalCount: 8, achievements: [] }),
+  ),
   http.get("/api/v1/settings/provider", () =>
     HttpResponse.json({
       providerKind: "OPENAI_COMPATIBLE",

@@ -46,7 +46,13 @@ test.describe("Task21 keyboard and semantic smoke", () => {
     await page.getByRole("button", { name: "放弃草稿" }).first().click();
     const dialog = page.getByRole("dialog", { name: "放弃这份草稿？" });
     await expect(dialog).toBeVisible();
+    // Tech Pack T7C: focus starts on the dialog, never on the header's close
+    // button, so its "close" hover card does not pop up on its own.
+    await expect(dialog).toBeFocused();
+    await expect(page.getByRole("tooltip")).toHaveCount(0);
+    await page.keyboard.press("Tab");
     await expect(dialog.locator("button").first()).toBeFocused();
+    await expect(page.getByRole("tooltip")).toContainText("关闭");
     await page.keyboard.press("Escape");
     await expect(dialog).toBeHidden();
   });

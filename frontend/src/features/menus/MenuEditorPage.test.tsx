@@ -219,6 +219,70 @@ async function save() {
   return puts[puts.length - 1] as { pageCount: number; items: Array<Record<string, unknown>>; layoutPreset: string };
 }
 
+describe("MenuEditorPage back to Menu Studio (Tech Pack T7C)", () => {
+  it("goes straight back to Menu Studio when everything is saved", async () => {
+    renderEditor();
+    const back = await screen.findByRole("link", { name: `← ${copy.menuBackToList}` });
+    expect(back).toHaveAttribute("href", "/menus");
+    // The "saved" label is readable warm-brown text (see workbenches.css).
+    expect(screen.getByText(copy.menuAllSaved)).toHaveClass("menu-save-state");
+
+    fireEvent.click(back);
+
+    expect(await screen.findByTestId("location")).toHaveTextContent("/menus");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(puts).toHaveLength(0);
+  });
+
+  it("asks before leaving with unsaved changes and can keep editing", async () => {
+    renderEditor();
+    fireEvent.change(await screen.findByLabelText(copy.menuTitleField), { target: { value: "山谷小食" } });
+    fireEvent.click(screen.getByRole("link", { name: `← ${copy.menuBackToList}` }));
+
+    const dialog = screen.getByRole("dialog", { name: copy.menuLeaveTitle });
+    expect(dialog).toHaveTextContent(copy.menuLeaveMessage);
+    expect(within(dialog).getByRole("button", { name: copy.menuLeaveSave })).toHaveClass("btn-primary");
+    fireEvent.click(within(dialog).getByRole("button", { name: copy.menuLeaveStay }));
+
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.queryByTestId("location")).toBeNull();
+    expect(screen.getByLabelText(copy.menuTitleField)).toHaveValue("山谷小食");
+  });
+
+  it("saves and goes back", async () => {
+    renderEditor();
+    fireEvent.change(await screen.findByLabelText(copy.menuTitleField), { target: { value: "山谷小食" } });
+    fireEvent.click(screen.getByRole("link", { name: `← ${copy.menuBackToList}` }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: copy.menuLeaveSave }));
+
+    expect(await screen.findByTestId("location")).toHaveTextContent("/menus");
+    expect(puts).toHaveLength(1);
+    expect(puts[0]).toMatchObject({ title: "山谷小食" });
+  });
+
+  it("leaves without saving", async () => {
+    renderEditor();
+    fireEvent.change(await screen.findByLabelText(copy.menuTitleField), { target: { value: "山谷小食" } });
+    fireEvent.click(screen.getByRole("link", { name: `← ${copy.menuBackToList}` }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: copy.menuLeaveDiscard }));
+
+    expect(await screen.findByTestId("location")).toHaveTextContent("/menus");
+    expect(puts).toHaveLength(0);
+  });
+
+  it("stays when saving on the way out fails", async () => {
+    server.use(http.put(`/api/v1/menus/${MENU_ID}`, () => HttpResponse.json({ error: { code: "X" } }, { status: 500 })));
+    renderEditor();
+    fireEvent.change(await screen.findByLabelText(copy.menuTitleField), { target: { value: "山谷小食" } });
+    fireEvent.click(screen.getByRole("link", { name: `← ${copy.menuBackToList}` }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: copy.menuLeaveSave }));
+
+    expect(await screen.findByText(copy.menuSaveFailed)).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.queryByTestId("location")).toBeNull();
+  });
+});
+
 describe("MenuEditorPage", () => {
   it("shows the paper page without the old side lists", async () => {
     renderEditor();

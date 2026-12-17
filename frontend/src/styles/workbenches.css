@@ -842,3 +842,477 @@
   height: 64px;
   image-rendering: pixelated;
 }
+
+/* ------------------------------------------------------------------------- *
+ * Tech Pack T7C: achievement toasts, menu unboxing, achievement wall,
+ * Menu Studio back link and a readable "saved" state.
+ * ------------------------------------------------------------------------- */
+
+/* Steam x Stardew unlock toast (bottom-right of the window). */
+.achievement-toast-region {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 1200;
+  display: grid;
+  justify-items: end;
+  pointer-events: none;
+}
+
+.achievement-toast {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  width: min(360px, calc(100vw - 40px));
+  color: #fff7ea;
+  background: #3a1b12;
+  border: 2px solid #dba858;
+  border-radius: 14px;
+  box-shadow:
+    inset 0 0 0 3px #3a1b12,
+    inset 0 0 0 4px rgba(219, 168, 88, 0.55),
+    0 12px 28px rgba(31, 10, 4, 0.28),
+    0 4px 0 #24100a;
+  pointer-events: auto;
+  animation: pts-toast-in 380ms cubic-bezier(0.2, 0.9, 0.3, 1.15) both;
+}
+
+.achievement-toast.is-leaving {
+  animation: pts-toast-out 260ms ease-in both;
+}
+
+.achievement-toast__card {
+  display: grid;
+  flex: 1;
+  grid-template-columns: 56px minmax(0, 1fr);
+  gap: 12px;
+  align-items: center;
+  min-width: 0;
+  padding: 12px 4px 12px 14px;
+  color: inherit;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  border-radius: 12px;
+}
+
+.achievement-toast__card:focus-visible {
+  outline: 2px solid #dba858;
+  outline-offset: -4px;
+}
+
+.achievement-toast__badge {
+  width: 48px;
+  height: 48px;
+  image-rendering: pixelated;
+  background: #5c2f1f;
+  border-radius: 10px;
+  box-shadow: 0 0 0 2px #dba858;
+  animation: pts-badge-bounce 640ms 180ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+.achievement-toast__text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.achievement-toast__kicker {
+  color: #dba858;
+  font: 13px/1.3 var(--pts-font-pixel);
+  letter-spacing: 0.04em;
+}
+
+.achievement-toast__title {
+  color: #fff7ea;
+  font: 19px/1.25 var(--pts-font-pixel);
+  overflow-wrap: anywhere;
+}
+
+.achievement-toast__reward {
+  color: #f4c870;
+  font-size: 13px;
+  line-height: 1.35;
+}
+
+.achievement-toast__close {
+  display: grid;
+  place-items: center;
+  align-self: start;
+  width: 26px;
+  height: 26px;
+  margin: 8px 8px 0 0;
+  padding: 0;
+  color: #dba858;
+  background: transparent;
+  border: 1px solid rgba(219, 168, 88, 0.5);
+  border-radius: 8px;
+  font: 18px/1 var(--pts-font-pixel);
+}
+
+.achievement-toast__close:hover,
+.achievement-toast__close:focus-visible {
+  background: rgba(219, 168, 88, 0.18);
+}
+
+@keyframes pts-toast-in {
+  from { opacity: 0; transform: translateX(calc(100% + 28px)); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes pts-toast-out {
+  to { opacity: 0; transform: translateX(calc(100% + 28px)); }
+}
+
+@keyframes pts-badge-bounce {
+  0% { transform: scale(0.4); }
+  60% { transform: scale(1.16); }
+  100% { transform: scale(1); }
+}
+
+/* Kairosoft-style menu unboxing. */
+.pixel-modal.import-unboxing {
+  width: min(680px, 100%);
+}
+
+/* Centred actions stay clear of the achievement toast in the corner. */
+.import-unboxing .pixel-modal__footer {
+  justify-content: center;
+}
+
+.import-unboxing__stage {
+  position: relative;
+  width: fit-content;
+  max-width: 100%;
+  margin: 0 auto 14px;
+  padding: 8px;
+  overflow: hidden;
+  background: #3a1b12;
+  border-radius: 18px;
+  box-shadow: inset 0 0 0 2px #dba858, 0 4px 0 #24100a;
+}
+
+/* Bunting across the top of the frame. */
+.import-unboxing__stage::before {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  top: 8px;
+  right: 24px;
+  left: 24px;
+  height: 10px;
+  background:
+    linear-gradient(135deg, transparent 50%, #3a1b12 50%) 0 0 / 16px 10px repeat-x,
+    linear-gradient(225deg, transparent 50%, #3a1b12 50%) 0 0 / 16px 10px repeat-x,
+    repeating-linear-gradient(90deg, #dba858 0 16px, #e9846b 16px 32px, #8cc265 32px 48px);
+  opacity: 0.92;
+}
+
+/* A soft glint that sweeps across the picture once. */
+.import-unboxing__stage::after {
+  content: "";
+  position: absolute;
+  inset: 8px;
+  border-radius: 12px;
+  background: linear-gradient(105deg, transparent 35%, rgba(255, 247, 234, 0.32) 50%, transparent 65%);
+  transform: translateX(-120%);
+  animation: pts-unbox-glint 1400ms 240ms ease-out both;
+  pointer-events: none;
+}
+
+.import-unboxing__scene {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  height: min(340px, 36vh);
+  margin: 0 auto;
+  aspect-ratio: 16 / 9;
+  object-fit: contain;
+  image-rendering: pixelated;
+  border-radius: 12px;
+}
+
+.import-unboxing__tray {
+  padding: 14px 12px 12px;
+  background: #ecd2a6;
+  border-radius: 14px;
+  box-shadow: inset 0 -6px 0 #c9a47c, inset 0 0 0 2px #b78c63;
+}
+
+.import-unboxing__dishes {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.import-unboxing__dish {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  width: 84px;
+  animation: pts-dish-pop-in 540ms var(--unbox-delay, 0ms) cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+.import-unboxing__plate {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  background: #fbf1df;
+  border: 2px solid #b78c63;
+  border-radius: 50%;
+  box-shadow: inset 0 2px 0 #fff, 0 3px 0 #c9a47c;
+}
+
+.import-unboxing__plate img {
+  width: 32px;
+  height: 32px;
+  image-rendering: pixelated;
+}
+
+.import-unboxing__name {
+  max-width: 84px;
+  color: var(--pts-ink);
+  font-size: 12px;
+  line-height: 1.25;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.import-unboxing__count {
+  margin: 12px 0 0;
+  color: var(--pts-wood-deep);
+  font: 17px/1.3 var(--pts-font-pixel);
+  text-align: center;
+  animation: pts-count-bump 460ms calc(var(--unbox-delay, 0ms) + 220ms) cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+@keyframes pts-dish-pop-in {
+  0% { opacity: 0; transform: translateY(-48px) scale(0.6); }
+  60% { opacity: 1; transform: translateY(6px) scale(1.08); }
+  80% { transform: translateY(-3px) scale(0.98); }
+  100% { opacity: 1; transform: none; }
+}
+
+@keyframes pts-count-bump {
+  0% { opacity: 0; transform: scale(0.7); }
+  70% { opacity: 1; transform: scale(1.12); }
+  100% { opacity: 1; transform: none; }
+}
+
+@keyframes pts-unbox-glint {
+  to { transform: translateX(120%); }
+}
+
+/* Cookbook tab 3: achievement wall and sticker cabinet. */
+.achievements-panel {
+  display: grid;
+  gap: 16px;
+}
+
+.achievements-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 0;
+}
+
+.achievements-stat {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 14px;
+  color: var(--pts-ink-soft);
+  background: var(--pts-paper);
+  border: 1.5px solid #b78c63;
+  border-radius: 999px;
+  box-shadow: 0 3px 0 #c9a47c;
+}
+
+.achievements-stat strong {
+  color: var(--pts-ink);
+  font: 18px/1 var(--pts-font-pixel);
+}
+
+.achievement-wall h2,
+.sticker-cabinet h2 {
+  margin: 0 0 12px;
+  font-family: var(--pts-font-display);
+}
+
+.achievement-wall__grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.achievement-card {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr);
+  gap: 10px;
+  align-items: start;
+  padding: 12px;
+  background: var(--pts-paper);
+  border: 1.5px solid #b78c63;
+  border-radius: 14px;
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.6), 0 3px 0 #c9a47c;
+}
+
+.achievement-card.is-unlocked {
+  background: #fff6e2;
+  border-color: #dba858;
+  box-shadow: inset 0 0 0 2px rgba(219, 168, 88, 0.35), 0 3px 0 #c08a3e;
+}
+
+.achievement-card.is-locked {
+  background: #efe6d4;
+}
+
+.achievement-card__badge {
+  width: 48px;
+  height: 48px;
+  image-rendering: pixelated;
+}
+
+.achievement-card.is-locked .achievement-card__badge {
+  filter: grayscale(1) brightness(0.35) opacity(0.55);
+}
+
+.achievement-card__body {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.achievement-card__title {
+  color: var(--pts-ink);
+  font: 16px/1.3 var(--pts-font-pixel);
+}
+
+.achievement-card.is-locked .achievement-card__title {
+  color: var(--pts-ink-soft);
+}
+
+.achievement-card__done {
+  justify-self: start;
+  padding: 1px 8px;
+  color: #6b4210;
+  background: #f6dd9c;
+  border-radius: 999px;
+  font-size: 12px;
+}
+
+.achievement-card__hint {
+  color: var(--pts-ink-soft);
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+
+.achievement-card__reward {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  color: var(--pts-ink-soft);
+  font-size: 12.5px;
+}
+
+.achievement-card__reward img {
+  width: 16px;
+  height: 16px;
+  image-rendering: pixelated;
+}
+
+.achievement-card__reward a {
+  color: var(--pts-sage-deep);
+  font-weight: 600;
+}
+
+.sticker-cabinet__grid {
+  display: grid;
+  grid-template-columns: repeat(10, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sticker-cabinet__item .game-tooltip-anchor {
+  display: block;
+}
+
+.sticker-cabinet__slot {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  aspect-ratio: 1;
+  background: var(--pts-paper);
+  border: 1.5px solid #b78c63;
+  border-radius: 12px;
+  box-shadow: 0 3px 0 #c9a47c;
+}
+
+.sticker-cabinet__item.is-owned .sticker-cabinet__slot {
+  background: #fff6e2;
+  border-color: #dba858;
+}
+
+.sticker-cabinet__item.is-owned .sticker-cabinet__slot:hover {
+  transform: translateY(-2px);
+}
+
+.sticker-cabinet__slot img {
+  width: 32px;
+  height: 32px;
+  image-rendering: pixelated;
+}
+
+.sticker-cabinet__item.is-locked .sticker-cabinet__slot img {
+  filter: brightness(0) opacity(0.4);
+}
+
+@media (max-width: 1100px) {
+  .achievement-wall__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .sticker-cabinet__grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+}
+
+/* Menu Studio: a clear way back, and a "saved" label you can read. */
+.back-link.menu-back-link {
+  margin-bottom: 4px;
+  color: var(--pts-wood-deep);
+}
+
+.back-link.menu-back-link:hover {
+  text-decoration: underline;
+}
+
+.menu-save-state,
+.menu-origin-note {
+  color: var(--pts-ink-soft);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .achievement-toast,
+  .achievement-toast.is-leaving,
+  .achievement-toast__badge,
+  .import-unboxing__dish,
+  .import-unboxing__count,
+  .import-unboxing__stage::after {
+    animation: none !important;
+  }
+
+  .import-unboxing__stage::after {
+    display: none;
+  }
+
+  .sticker-cabinet__item.is-owned .sticker-cabinet__slot:hover {
+    transform: none;
+  }
+}

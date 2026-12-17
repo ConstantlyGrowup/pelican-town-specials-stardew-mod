@@ -15,6 +15,11 @@ from typing import BinaryIO
 from uuid import UUID, uuid4
 
 from pelican_town_specials.catalog.repository import VanillaCatalog
+from pelican_town_specials.domain.achievements import (
+    FIRST_MOD_EXPORT,
+    AchievementRecorder,
+    NoopAchievementRecorder,
+)
 from pelican_town_specials.domain.archive import ArchivedDish
 from pelican_town_specials.domain.assets import AssetKind, MediaType
 from pelican_town_specials.domain.common import utc_now
@@ -84,6 +89,7 @@ class ExportService:
         workspace: WorkspacePaths,
         open_folder: Callable[[Path], None] | None = None,
         telemetry: TelemetryRecorder | None = None,
+        achievements: AchievementRecorder | None = None,
     ) -> None:
         self._exports = export_repository
         self._archives = archive_repository
@@ -94,6 +100,9 @@ class ExportService:
         self._open_folder = open_folder
         self._telemetry = (
             telemetry if telemetry is not None else NoopTelemetryRecorder()
+        )
+        self._achievements = (
+            achievements if achievements is not None else NoopAchievementRecorder()
         )
 
     def validate(self, spec: ExportSpec) -> ValidationReport:
@@ -194,6 +203,8 @@ class ExportService:
                 dish_count_bucket=_dish_count_bucket(len(succeeded.spec.dish_ids)),
             )
         )
+        # Tech Pack T7C: covers both cookbook and menu ("export-mod") exports.
+        self._achievements.record(FIRST_MOD_EXPORT)
         return succeeded
 
     def get_export(self, export_id: UUID) -> ExportRecordView:

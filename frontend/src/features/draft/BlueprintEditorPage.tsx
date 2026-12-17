@@ -38,6 +38,7 @@ import { GenerationTimingBadge } from "../generation/GenerationTimingBadge";
 import { TrialUsageBadge } from "../generation/TrialUsageBadge";
 import { useGeneration } from "../generation/useGeneration";
 import { ParchmentSkeleton } from "../../components/ui/ParchmentSkeleton";
+import { useCheckAchievements } from "../achievements/useAchievementWatcher";
 
 type DraftView = components["schemas"]["DraftView"];
 type IngredientCatalogItemView = components["schemas"]["IngredientCatalogItemView"];
@@ -48,6 +49,7 @@ export function BlueprintEditorPage() {
   const locale = useLocale();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const checkAchievements = useCheckAchievements();
   const [ingredients, setIngredients] = useState<BlueprintIngredientRow[]>([]);
   const [categoryPickerOpen, setCategoryPickerOpen] = useState(false);
   const [tagPickerOpen, setTagPickerOpen] = useState(false);
@@ -443,6 +445,7 @@ export function BlueprintEditorPage() {
       setActionError("archiveFailed");
       return;
     }
+    void checkAchievements();
     navigate(`/cookbook/${data.dishId}`);
   }
 

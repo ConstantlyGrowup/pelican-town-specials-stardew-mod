@@ -66,6 +66,9 @@ def _make_library(tmp_path: Path, sticker_ids: tuple[str, ...]) -> Path:
     stickers = library / "stickers"
     for stale in stickers.glob("reward-*.png"):
         stale.unlink()
+    # Achievement stickers (Tech Pack T7C) are covered by test_achievements.py.
+    for stale in stickers.glob("ach-*.png"):
+        stale.unlink()
     (stickers / "manifest.json").unlink(missing_ok=True)
     # The T3 rare-fish files may still be on disk; they must never be exposed.
     (stickers / "fish-pufferfish.png").write_bytes(_sticker_png())

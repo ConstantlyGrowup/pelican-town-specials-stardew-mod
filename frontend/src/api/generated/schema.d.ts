@@ -893,10 +893,61 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/achievements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Achievements */
+        get: operations["get_achievements_api_v1_achievements_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AchievementView */
+        AchievementView: {
+            /** Id */
+            id: string;
+            /** Titlezh */
+            titleZh: string;
+            /** Titleen */
+            titleEn: string;
+            /** Hintzh */
+            hintZh: string;
+            /** Hinten */
+            hintEn: string;
+            /** Unlocked */
+            unlocked: boolean;
+            /** Unlockedat */
+            unlockedAt: string | null;
+            /** Rewardstickerid */
+            rewardStickerId: string | null;
+            /** Rewardstickerlabelzh */
+            rewardStickerLabelZh: string | null;
+            /** Rewardstickerlabelen */
+            rewardStickerLabelEn: string | null;
+            /** Rewardstickerspriteurl */
+            rewardStickerSpriteUrl: string | null;
+        };
+        /** AchievementsView */
+        AchievementsView: {
+            /** Unlockedcount */
+            unlockedCount: number;
+            /** Totalcount */
+            totalCount: number;
+            /** Achievements */
+            achievements: components["schemas"]["AchievementView"][];
+        };
         /**
          * ApiKeySource
          * @enum {string}
@@ -4183,6 +4234,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_achievements_api_v1_achievements_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AchievementsView"];
                 };
             };
         };

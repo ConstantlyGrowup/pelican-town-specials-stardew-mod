@@ -15,6 +15,7 @@ import { GenerationTimingBadge } from "../generation/GenerationTimingBadge";
 import { TrialUsageBadge } from "../generation/TrialUsageBadge";
 import { useGeneration } from "../generation/useGeneration";
 import { ParchmentSkeleton } from "../../components/ui/ParchmentSkeleton";
+import { useCheckAchievements } from "../achievements/useAchievementWatcher";
 
 type DraftView = components["schemas"]["DraftView"];
 
@@ -43,6 +44,7 @@ export function AskGusReviewPage() {
   const autoStartedDraftRef = useRef<string | null>(null);
   const [startPreview, setStartPreview] = useState(initialPreview);
   const queryClient = useQueryClient();
+  const checkAchievements = useCheckAchievements();
   const [busy, setBusy] = useState(false);
   const [preferenceBusy, setPreferenceBusy] = useState(false);
   const [actionError, setActionError] = useState<ReviewMessageKey | null>(null);
@@ -219,6 +221,7 @@ export function AskGusReviewPage() {
       setActionError("archiveFailed");
       return;
     }
+    void checkAchievements();
     navigate(`/cookbook/${data.dishId}`);
   }
 

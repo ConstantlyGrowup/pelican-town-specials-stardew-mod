@@ -38,6 +38,8 @@ import { downloadBlob, renderMenuPoster } from "./menuPoster";
 import { GamePixelTooltip } from "../../components/ui/GamePixelTooltip";
 import { DiegeticCoachmark } from "../../components/ui/DiegeticCoachmark";
 import { ParchmentSkeleton } from "../../components/ui/ParchmentSkeleton";
+import { PixelModal } from "../../components/ui/PixelModal";
+import { useCheckAchievements } from "../achievements/useAchievementWatcher";
 
 type CookbookDishSummary = components["schemas"]["CookbookDishSummary"];
 
@@ -93,6 +95,8 @@ export function MenuEditorPage() {
   const [busy, setBusy] = useState<null | "save" | "poster" | "package" | "game">(null);
   const [message, setMessage] = useState<{ key: MessageKey; tone: "ok" | "error" } | null>(null);
   const [origin, setOrigin] = useState<{ origin: string; author: string | null } | null>(null);
+  const [leaving, setLeaving] = useState(false);
+  const checkAchievements = useCheckAchievements();
 
   const templates = useQuery({
     queryKey: ["menu-templates"],
@@ -184,7 +188,24 @@ export function MenuEditorPage() {
     adopt(data);
     queryClient.setQueryData(["menu", menuId], data);
     void queryClient.invalidateQueries({ queryKey: ["menus"] });
+    void checkAchievements();
     return data;
+  }
+
+  // Tech Pack T7C: "back to Menu Studio" never silently drops a layout.
+  function onBack(event: { preventDefault: () => void }) {
+    if (!dirty) return;
+    event.preventDefault();
+    setLeaving(true);
+  }
+
+  async function onSaveAndLeave() {
+    if (!draft) return;
+    setBusy("save");
+    const result = await persist(draft);
+    setBusy(null);
+    setLeaving(false);
+    if (result) navigate("/menus");
   }
 
   async function onSave() {
@@ -338,6 +359,7 @@ export function MenuEditorPage() {
         setMessage({ key: "menuExportModFailed", tone: "error" });
         return;
       }
+      void checkAchievements();
       navigate(`/bring-in-game/${data.exportId}`);
     } finally {
       setBusy(null);
@@ -409,6 +431,9 @@ export function MenuEditorPage() {
     <main className="menu-editor-page">
       <div className="page-header menu-editor-header">
         <div>
+          <Link className="back-link menu-back-link" to="/menus" onClick={onBack}>
+            ← {copy.menuBackToList}
+          </Link>
           <h1>{draft.title || copy.menuStudioTitle}</h1>
           {origin?.origin === "IMPORTED" && (
             <p className="menu-origin-note">
@@ -708,6 +733,28 @@ export function MenuEditorPage() {
           onAdd={(dish) => void onAddDish(dish)}
           onClose={() => setPicking(false)}
         />
+      )}
+
+      {leaving && (
+        <PixelModal
+          title={copy.menuLeaveTitle}
+          onClose={() => setLeaving(false)}
+          footer={
+            <>
+              <button className="btn btn-primary" type="button" onClick={() => void onSaveAndLeave()} disabled={working}>
+                {busy === "save" ? copy.menuSaving : copy.menuLeaveSave}
+              </button>
+              <button className="btn" type="button" onClick={() => navigate("/menus")} disabled={working}>
+                {copy.menuLeaveDiscard}
+              </button>
+              <button className="btn btn-ghost" type="button" onClick={() => setLeaving(false)}>
+                {copy.menuLeaveStay}
+              </button>
+            </>
+          }
+        >
+          <p>{copy.menuLeaveMessage}</p>
+        </PixelModal>
       )}
     </main>
   );

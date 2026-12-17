@@ -9,6 +9,10 @@ import {
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
+import { focusCameFromKeyboard, installInputModalityTracker } from "./inputModality";
+
+// Listen from the start, so the first Tab of the session is already known.
+installInputModalityTracker();
 
 type GamePixelTooltipProps = {
   /** Headline in the pixel font (the part's name). */
@@ -24,9 +28,10 @@ type Position = { left: number; top: number; below: boolean };
 
 /**
  * Stardew-style wooden parchment hover card (Tech Pack T5A). It replaces the
- * browser's grey `title` box: it opens with no delay on hover or keyboard
- * focus, is linked to the trigger with `aria-describedby`, and renders in a
- * portal so scrolling panels never clip it.
+ * browser's grey `title` box: it opens with no delay on a real pointer hover
+ * or a keyboard focus, is linked to the trigger with `aria-describedby`, and
+ * renders in a portal so scrolling panels never clip it. A focus moved by a
+ * script or a mouse click (e.g. a modal opening) never pops it (Tech Pack T7C).
  */
 export function GamePixelTooltip({ title, lines = [], children, className }: GamePixelTooltipProps) {
   const id = useId();
@@ -72,7 +77,9 @@ export function GamePixelTooltip({ title, lines = [], children, className }: Gam
       className="game-tooltip-anchor"
       onPointerEnter={() => setOpen(true)}
       onPointerLeave={() => setOpen(false)}
-      onFocus={() => setOpen(true)}
+      onFocus={() => {
+        if (focusCameFromKeyboard()) setOpen(true);
+      }}
       onBlur={() => setOpen(false)}
       onKeyDown={(event) => {
         if (event.key === "Escape") setOpen(false);

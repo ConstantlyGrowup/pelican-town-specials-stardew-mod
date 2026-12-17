@@ -2193,10 +2193,157 @@
           }
         }
       }
+    },
+    "/api/v1/achievements": {
+      "get": {
+        "summary": "Get Achievements",
+        "operationId": "get_achievements_api_v1_achievements_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AchievementsView"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
     "schemas": {
+      "AchievementView": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "titleZh": {
+            "type": "string",
+            "title": "Titlezh"
+          },
+          "titleEn": {
+            "type": "string",
+            "title": "Titleen"
+          },
+          "hintZh": {
+            "type": "string",
+            "title": "Hintzh"
+          },
+          "hintEn": {
+            "type": "string",
+            "title": "Hinten"
+          },
+          "unlocked": {
+            "type": "boolean",
+            "title": "Unlocked"
+          },
+          "unlockedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unlockedat"
+          },
+          "rewardStickerId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rewardstickerid"
+          },
+          "rewardStickerLabelZh": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rewardstickerlabelzh"
+          },
+          "rewardStickerLabelEn": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rewardstickerlabelen"
+          },
+          "rewardStickerSpriteUrl": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rewardstickerspriteurl"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "titleZh",
+          "titleEn",
+          "hintZh",
+          "hintEn",
+          "unlocked",
+          "unlockedAt",
+          "rewardStickerId",
+          "rewardStickerLabelZh",
+          "rewardStickerLabelEn",
+          "rewardStickerSpriteUrl"
+        ],
+        "title": "AchievementView"
+      },
+      "AchievementsView": {
+        "properties": {
+          "unlockedCount": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Unlockedcount"
+          },
+          "totalCount": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Totalcount"
+          },
+          "achievements": {
+            "items": {
+              "$ref": "#/components/schemas/AchievementView"
+            },
+            "type": "array",
+            "title": "Achievements"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "unlockedCount",
+          "totalCount",
+          "achievements"
+        ],
+        "title": "AchievementsView"
+      },
       "ApiKeySource": {
         "type": "string",
         "enum": [

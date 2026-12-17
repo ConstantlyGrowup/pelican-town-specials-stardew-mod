@@ -20,3 +20,12 @@ export async function fetchWillyShop(): Promise<WillyShopView> {
   if (error || !data) throw new Error("shop unavailable");
   return data;
 }
+
+export type PixelStudioManifestView = components["schemas"]["PixelStudioManifestView"];
+
+/** Blueprint Studio sprites and every sticker with its unlocked state. */
+export async function fetchPixelStudioManifest(): Promise<PixelStudioManifestView> {
+  const { data, error } = await apiClient.GET("/api/v1/pixel-studio/manifest");
+  if (error || !data) throw new Error("manifest unavailable");
+  return data;
+}

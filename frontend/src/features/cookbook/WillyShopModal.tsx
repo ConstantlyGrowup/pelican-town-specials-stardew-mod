@@ -7,6 +7,7 @@ import willyPortraitUrl from "../../assets/fishing/willy-portrait.png";
 import { PixelModal } from "../../components/ui/PixelModal";
 import { useCopy, useLocale } from "../../i18n/locale";
 import { FISHING_SHOP_QUERY_KEY, FISHING_STATS_QUERY_KEY } from "../fishing/FishingWaitingSection";
+import { useCheckAchievements } from "../achievements/useAchievementWatcher";
 
 type WillyShopView = components["schemas"]["WillyShopView"];
 type WillyShopItemView = components["schemas"]["WillyShopItemView"];
@@ -30,6 +31,7 @@ export function WillyShopModal({ shop, onClose }: WillyShopModalProps) {
   const copy = useCopy();
   const locale = useLocale();
   const queryClient = useQueryClient();
+  const checkAchievements = useCheckAchievements();
   const [current, setCurrent] = useState(shop);
   const [buying, setBuying] = useState<string | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
@@ -62,6 +64,7 @@ export function WillyShopModal({ shop, onClose }: WillyShopModalProps) {
     queryClient.setQueryData(FISHING_STATS_QUERY_KEY, data.stats);
     // The new badge is a blueprint sticker right away.
     void queryClient.invalidateQueries({ queryKey: ["pixel-studio-manifest"] });
+    void checkAchievements();
   }
 
   const bought = notice?.tone === "ok" ? current.items.find((item) => item.stickerId === notice.stickerId) : null;

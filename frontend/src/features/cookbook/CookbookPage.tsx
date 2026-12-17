@@ -13,6 +13,9 @@ import { fetchWillyShop, FISHING_SHOP_QUERY_KEY } from "../fishing/fishingQuerie
 import willyPortraitUrl from "../../assets/fishing/willy-portrait.png";
 import { WillyShopModal } from "./WillyShopModal";
 import { FishingCodexPanel } from "./FishingCodexPanel";
+import { AchievementsPanel } from "./AchievementsPanel";
+import trophyUrl from "../../assets/ui/t7/icon-achievement-trophy.png";
+import { ACHIEVEMENTS_QUERY_KEY, fetchAchievements } from "../achievements/achievementStore";
 import {
   clearSelection,
   clearSelectionFor,
@@ -26,6 +29,8 @@ type CookbookDishSummary = components["schemas"]["CookbookDishSummary"];
 type CookbookDishDetail = components["schemas"]["CookbookDishDetail"];
 
 const COOKBOOK_PAGE_SIZE = 8;
+
+type CookbookTab = "dishes" | "fishing" | "achievements";
 
 function parsePage(value: string | null): number {
   if (value === null || !/^\d+$/.test(value)) {
@@ -60,6 +65,12 @@ export function CookbookPage() {
   const queryClient = useQueryClient();
   const [shopOpen, setShopOpen] = useState(false);
   const shop = useQuery({ queryKey: FISHING_SHOP_QUERY_KEY, queryFn: fetchWillyShop });
+  const achievements = useQuery({
+    queryKey: ACHIEVEMENTS_QUERY_KEY,
+    queryFn: fetchAchievements,
+    staleTime: 30_000,
+    refetchOnWindowFocus: false,
+  });
   const [activeDishId, setActiveDishId] = useState<string | null>(null);
   const [batchConfirmOpen, setBatchConfirmOpen] = useState(false);
   const [batchBusy, setBatchBusy] = useState(false);
@@ -74,15 +85,17 @@ export function CookbookPage() {
   const allDishes = query.data ?? [];
   const totalPages = Math.ceil(allDishes.length / COOKBOOK_PAGE_SIZE);
   const requestedPage = parsePage(searchParams.get("page"));
-  // Tech Pack T4C: the fish codex & badges live in a second tab (?tab=fishing).
-  const tab = searchParams.get("tab") === "fishing" ? "fishing" : "dishes";
+  // Tech Pack T4C: the fish codex & badges live in a second tab (?tab=fishing);
+  // Tech Pack T7C adds achievements & stickers (?tab=achievements).
+  const rawTab = searchParams.get("tab");
+  const tab: CookbookTab = rawTab === "fishing" || rawTab === "achievements" ? rawTab : "dishes";
 
-  function setTab(next: "dishes" | "fishing") {
+  function setTab(next: CookbookTab) {
     const params = new URLSearchParams(searchParams);
-    if (next === "fishing") {
-      params.set("tab", "fishing");
-    } else {
+    if (next === "dishes") {
       params.delete("tab");
+    } else {
+      params.set("tab", next);
     }
     setSearchParams(params);
   }
@@ -200,6 +213,11 @@ export function CookbookPage() {
             <img src={FISH_SPECIES[0].sprite} alt="" width={28} height={28} />
             {copy.cookbookTabFishing} ({shop.data?.caughtSpeciesIds.length ?? "—"}/{FISH_SPECIES.length})
           </button>
+          <button type="button" role="tab" aria-selected={tab === "achievements"}
+            className="cookbook-tab" onClick={() => setTab("achievements")}>
+            <img className="cookbook-tab__trophy" src={trophyUrl} alt="" width={28} height={28} />
+            {copy.cookbookTabAchievements} ({achievements.data?.unlockedCount ?? "—"}/{achievements.data?.totalCount ?? 8})
+          </button>
         </div>
         {tab === "fishing" && shop.data && (
           <button type="button" className="btn willy-entry" onClick={() => setShopOpen(true)}>
@@ -209,7 +227,11 @@ export function CookbookPage() {
         )}
       </header>
 
-      {tab === "fishing" ? (
+      {tab === "achievements" ? (
+        achievements.isLoading ? <ParchmentSkeleton inline rows={4} /> : achievements.data ? (
+          <AchievementsPanel data={achievements.data} />
+        ) : <p className="status-banner status-error">{copy.achievementsLoadFailed}</p>
+      ) : tab === "fishing" ? (
         <>
           {shop.isLoading ? <ParchmentSkeleton inline rows={4} /> : shop.data ? (
             <FishingCodexPanel data={shop.data} />

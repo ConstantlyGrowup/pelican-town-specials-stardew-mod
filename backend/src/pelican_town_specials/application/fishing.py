@@ -12,6 +12,12 @@ from dataclasses import replace
 
 from pydantic import Field
 
+from pelican_town_specials.domain.achievements import (
+    FIRST_FISH_CAUGHT,
+    FIRST_SHOP_BADGE,
+    AchievementRecorder,
+    NoopAchievementRecorder,
+)
 from pelican_town_specials.domain.common import StrictModel
 from pelican_town_specials.domain.errors import AppError
 from pelican_town_specials.domain.fishing import (
@@ -111,8 +117,17 @@ class WillyShopPurchaseView(StrictModel):
 
 
 class FishingService:
-    def __init__(self, store: FishingStatsStore) -> None:
+    def __init__(
+        self, store: FishingStatsStore, *, achievements: AchievementRecorder | None = None
+    ) -> None:
         self._store = store
+        self._achievements = (
+            achievements if achievements is not None else NoopAchievementRecorder()
+        )
+
+    @property
+    def store(self) -> FishingStatsStore:
+        return self._store
 
     def stats(self) -> FishingStatsView:
         return FishingStatsView.from_record(self._store.read())
@@ -123,6 +138,7 @@ class FishingService:
 
     def record_catch(self, catch: FishCatchRequest) -> FishCatchResultView:
         _before, after = self._store.update(lambda record: _with_catch(record, catch))
+        self._achievements.record(FIRST_FISH_CAUGHT)
         return FishCatchResultView(stats=FishingStatsView.from_record(after), newlyUnlockedStickerIds=[])
 
     def shop(self) -> WillyShopView:
@@ -147,6 +163,7 @@ class FishingService:
             )
 
         _before, after = self._store.update(buy)
+        self._achievements.record(FIRST_SHOP_BADGE)
         return WillyShopPurchaseView(
             purchasedStickerId=badge.sticker_id,
             shop=_shop_view(after),

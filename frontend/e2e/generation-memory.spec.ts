@@ -235,6 +235,16 @@ async function installRoutes(page: Page, state: MemoryRouteState): Promise<void>
       return;
     }
 
+    // T7C: the app shell's achievement watcher takes its baseline.
+    if (pathname === "/api/v1/achievements" && method === "GET") {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ unlockedCount: 0, totalCount: 8, achievements: [] }),
+      });
+      return;
+    }
+
     const requestLabel = `${method} ${pathname}`;
     state.unhandledApiRequests.push(requestLabel);
     await route.fulfill({
