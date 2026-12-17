@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState, type ChangeEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { apiClient, assetUrl } from "../../api/client";
+import menuScrollUrl from "../../assets/ui/t7/icon-menu-scroll-gift.png";
 import type { components } from "../../api/generated/schema";
 import { PixelModal } from "../../components/ui/PixelModal";
 import { useCopy, useLocale } from "../../i18n/locale";
@@ -125,6 +126,7 @@ export function MenusPage() {
             {copy.menuCreateBlank}
           </button>
           <button className="btn" type="button" onClick={() => fileRef.current?.click()} disabled={busy}>
+            <img className="menus-import__icon" src={menuScrollUrl} alt="" width={32} height={32} />
             {copy.menuImportPackage}
           </button>
           <input
@@ -149,6 +151,7 @@ export function MenusPage() {
       {menus.isError && <p className="status-banner status-error">{copy.menuListFailed}</p>}
       {menus.data && menus.data.length === 0 && (
         <div className="paper-panel menus-empty">
+          <img className="menus-empty__icon" src={menuScrollUrl} alt="" width={64} height={64} />
           <p>{copy.menuListEmpty}</p>
           <Link className="btn" to="/cookbook">
             {copy.menuGoToCookbook}

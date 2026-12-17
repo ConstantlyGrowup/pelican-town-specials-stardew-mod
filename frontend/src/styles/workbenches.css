@@ -25,10 +25,11 @@
   color: var(--pts-ink);
   font-family: var(--pts-font-pixel);
   text-decoration: none;
-  background: linear-gradient(#ffedc9, #f4d59c);
-  border: 2px solid #bb7a44;
+  /* T7A: solid malt paper with a fine wood edge instead of a glossy gradient. */
+  background: #fbf1df;
+  border: 1.5px solid rgba(103, 45, 27, 0.24);
   border-radius: var(--pts-radius-card);
-  box-shadow: inset 0 0 0 3px #fff4d5, 0 4px 0 #95542d, var(--pts-shadow-soft);
+  box-shadow: inset 0 1px 0 rgba(255, 252, 245, 0.7), 0 3px 0 #c9a47c, var(--pts-shadow-soft);
   transition: transform var(--pts-motion-fast), border-color var(--pts-motion-fast), box-shadow var(--pts-motion-fast);
 }
 
@@ -53,11 +54,19 @@
   line-height: 1.25;
 }
 
-.home-portal-grid a:is(:hover, :focus-visible),
+.home-portal-grid a:is(:hover, :focus-visible) {
+  transform: translateY(-2px);
+  background: #fdecc8;
+  border-color: #9a5524;
+  box-shadow: inset 0 1px 0 rgba(255, 252, 245, 0.7), 0 3px 0 #8a4a1e, 0 6px 16px rgba(53, 24, 16, 0.12);
+}
+
+/* T7A: the chosen scene is a warm gold wooden sign. */
 .scene-switch button[aria-pressed="true"] {
-  transform: translateY(-3px);
-  border-color: #dc9635;
-  box-shadow: inset 0 0 0 3px #fff4d5, 0 4px 0 #95542d, 0 6px 20px #e7ae5466;
+  transform: translateY(-2px);
+  background: #f9e4b2;
+  border: 2px solid #9a5524;
+  box-shadow: inset 0 1px 0 rgba(255, 252, 245, 0.7), 0 3px 0 #8a4a1e;
 }
 
 .draft-card-main > span:last-child {
@@ -108,9 +117,9 @@
   font-size: 21px;
 }
 .scene-switch button[aria-pressed="false"] {
-  background: var(--pts-surface);
-  border-color: var(--pts-line-strong);
-  box-shadow: var(--pts-shadow-pixel-small);
+  background: #fbf1df;
+  border-color: rgba(103, 45, 27, 0.24);
+  box-shadow: inset 0 1px 0 rgba(255, 252, 245, 0.7), 0 2px 0 #d8bd98;
 }
 .scene-switch button:hover { border-color: var(--pts-honey); }
 .gus-tray,
@@ -127,17 +136,23 @@
   padding: 14px;
   text-align: center;
 }
-.blueprint-start__draw .tool-icon {
-  width: 80px;
-  height: 80px;
-  color: var(--pts-wood-deep);
-  fill: var(--pts-honey);
+/* T7A: A6 16-bit icons at a whole 2x scale (32px art -> 64px). */
+.blueprint-start__icon,
+.photo-tray__icon {
+  width: 64px;
+  height: 64px;
+  image-rendering: pixelated;
+  transition: transform var(--pts-motion-fast) ease-out;
+}
+.blueprint-start__draw:hover .blueprint-start__icon,
+.photo-tray:is(:hover, :focus-within) .photo-tray__icon {
+  transform: translateY(-3px);
 }
 .photo-tray {
   position: relative;
   border: 2px dashed var(--pts-wood-mid);
   border-radius: var(--pts-radius-card);
-  background: radial-gradient(ellipse at center, var(--pts-paper), var(--pts-inset));
+  background: var(--pts-paper);
   cursor: pointer;
   transition: box-shadow var(--pts-motion-fast);
 }
@@ -538,4 +553,292 @@
 @media (prefers-reduced-motion: reduce) {
   .selection-bar, .gus-note { animation: none; }
   .coachmark, .home-portal-grid a, .sample-card img { transition: none; }
+}
+
+/* ==========================================================================
+   Tech Pack T7A: tactile pixel wood-sign buttons and notices.
+   Every .btn has a 2px top light, a 3px solid base and sinks 2px on press.
+   Loaded after global.css, so these settle the button family.
+   ========================================================================== */
+.btn {
+  border: 1.5px solid #b78c63;
+  border-radius: 8px;
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.72), 0 3px 0 #b78c63, 0 5px 12px rgba(53, 24, 16, 0.08);
+  transition:
+    background var(--pts-motion-fast) ease-out,
+    box-shadow 90ms ease-out,
+    transform 90ms ease-out;
+}
+
+.btn:hover:not(:disabled),
+.btn:focus-visible:not(:disabled) {
+  background: #fdecc8;
+  transform: translateY(-1px);
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.72), 0 4px 0 #b78c63, 0 7px 14px rgba(53, 24, 16, 0.12);
+}
+
+.btn:focus-visible {
+  outline: 2px solid var(--pts-honey);
+  outline-offset: 3px;
+}
+
+.btn-primary {
+  color: #ffffff;
+  background: #4e8a37;
+  border: 1.5px solid #2f5a1f;
+  box-shadow: inset 0 2px 0 rgba(196, 242, 168, 0.36), 0 3px 0 #2f5a1f, 0 5px 14px rgba(47, 90, 31, 0.22);
+}
+
+.btn-primary:hover:not(:disabled),
+.btn-primary:focus-visible:not(:disabled) {
+  background: #599a40;
+  box-shadow: inset 0 2px 0 rgba(196, 242, 168, 0.36), 0 4px 0 #2f5a1f, 0 7px 16px rgba(47, 90, 31, 0.26);
+}
+
+.btn-secondary {
+  color: #ffffff;
+  background: #b85d32;
+  border: 1.5px solid #783516;
+  box-shadow: inset 0 2px 0 rgba(255, 214, 178, 0.32), 0 3px 0 #783516;
+}
+
+.btn-secondary:hover:not(:disabled),
+.btn-secondary:focus-visible:not(:disabled) {
+  color: #ffffff;
+  background: #c4693c;
+  box-shadow: inset 0 2px 0 rgba(255, 214, 178, 0.32), 0 4px 0 #783516;
+}
+
+.btn-danger {
+  color: #ffffff;
+  background: #b53d32;
+  border: 1.5px solid #752019;
+  box-shadow: inset 0 2px 0 rgba(255, 200, 194, 0.3), 0 3px 0 #752019;
+}
+
+.btn-danger:hover:not(:disabled),
+.btn-danger:focus-visible:not(:disabled) {
+  color: #ffffff;
+  background: #c2473b;
+  box-shadow: inset 0 2px 0 rgba(255, 200, 194, 0.3), 0 4px 0 #752019;
+}
+
+.btn-ai-assist {
+  color: var(--pts-ink);
+  background: #f6c76a;
+  border: 1.5px solid #9a5524;
+  box-shadow: inset 0 2px 0 rgba(255, 246, 214, 0.6), 0 3px 0 #9a5524;
+}
+
+.btn-ai-assist:hover:not(:disabled),
+.btn-ai-assist:focus-visible:not(:disabled) {
+  background: #f2b644;
+  box-shadow: inset 0 2px 0 rgba(255, 246, 214, 0.6), 0 4px 0 #9a5524;
+}
+
+/* Ghost buttons stay light: a soft hover wash, no solid base. */
+.btn-ghost,
+.btn-ghost:hover:not(:disabled),
+.btn-ghost:focus-visible:not(:disabled) {
+  border-color: transparent;
+  box-shadow: none;
+  transform: none;
+}
+
+.btn-ghost {
+  background: transparent;
+}
+
+.btn-ghost:hover:not(:disabled),
+.btn-ghost:focus-visible:not(:disabled) {
+  background: rgba(253, 236, 200, 0.7);
+}
+
+/* The click: sink 2px and squash the 3px base to 1px. */
+.btn:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.5), 0 1px 0 #b78c63;
+}
+
+.btn-primary:active:not(:disabled) {
+  box-shadow: inset 0 2px 0 rgba(196, 242, 168, 0.3), 0 1px 0 #2f5a1f;
+}
+
+.btn-secondary:active:not(:disabled) {
+  box-shadow: inset 0 2px 0 rgba(255, 214, 178, 0.28), 0 1px 0 #783516;
+}
+
+.btn-danger:active:not(:disabled) {
+  box-shadow: inset 0 2px 0 rgba(255, 200, 194, 0.26), 0 1px 0 #752019;
+}
+
+.btn-ai-assist:active:not(:disabled) {
+  box-shadow: inset 0 2px 0 rgba(255, 246, 214, 0.5), 0 1px 0 #9a5524;
+}
+
+.btn-ghost:active:not(:disabled) {
+  transform: none;
+  box-shadow: none;
+}
+
+.btn:disabled {
+  transform: none;
+  box-shadow: 0 1px 0 rgba(103, 45, 27, 0.18);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btn,
+  .btn:hover:not(:disabled),
+  .btn:focus-visible:not(:disabled),
+  .btn:active:not(:disabled),
+  .scene-switch button,
+  .home-portal-grid a {
+    transform: none;
+    transition: none;
+  }
+}
+
+/*
+ * Notices: copy first, actions on their own row, never squeezed into columns.
+ * A 4px inner colour bar replaces the thick left border that bent around
+ * the rounded corner.
+ */
+.status-banner {
+  --status-color: var(--pts-wood);
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  padding: 12px 16px 12px 20px;
+  overflow: hidden;
+  border: 1.5px solid rgba(103, 45, 27, 0.2);
+  border-radius: var(--pts-radius-card);
+  box-shadow: none;
+}
+
+.status-banner::before {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 4px;
+  content: "";
+  background: var(--status-color);
+}
+
+.status-banner > p,
+.status-banner > .generation-error__body {
+  flex: 1 1 260px;
+  min-width: 0;
+  margin: 0;
+}
+
+.status-banner__actions,
+.generation-error__actions {
+  display: flex;
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.status-warning {
+  --status-color: var(--pts-warning);
+  border-color: rgba(154, 100, 23, 0.32);
+}
+
+.status-error {
+  --status-color: var(--pts-danger);
+  border-color: rgba(163, 57, 44, 0.3);
+}
+
+.status-success {
+  --status-color: var(--pts-success);
+  border-color: rgba(77, 133, 56, 0.3);
+}
+
+.status-info {
+  --status-color: var(--pts-info);
+  border-color: rgba(58, 110, 140, 0.3);
+}
+
+.generation-error__body {
+  display: grid;
+  gap: 6px;
+}
+
+.generation-error__message {
+  margin: 0;
+  color: var(--pts-ink);
+  font-weight: 600;
+}
+
+.generation-error__saved {
+  justify-self: start;
+  margin: 0;
+  padding: 2px 10px;
+  color: var(--pts-success);
+  font-size: 13px;
+  background: var(--pts-success-bg);
+  border: 1px solid rgba(77, 133, 56, 0.3);
+  border-radius: var(--pts-radius-round);
+}
+
+/* Gus's kitchen notice: the failure card inside the result panel. */
+.generation-error--card {
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+  width: min(100%, 460px);
+  margin: 8px auto;
+  padding: 22px 22px 20px;
+  text-align: center;
+  background: var(--pts-paper);
+  border: 1.5px solid rgba(103, 45, 27, 0.24);
+  border-radius: var(--pts-radius-card);
+  box-shadow: inset 0 1px 0 rgba(255, 252, 245, 0.7), 0 3px 0 #e2c9a4;
+}
+
+.generation-error--card .generation-error__portrait {
+  width: 64px;
+  height: 64px;
+  image-rendering: pixelated;
+}
+
+.generation-error--card .generation-error__title {
+  margin: 0;
+  font-size: 18px;
+}
+
+.generation-error--card .generation-error__body {
+  justify-items: center;
+}
+
+.generation-error--card .generation-error__saved {
+  justify-self: center;
+}
+
+.generation-error--card .generation-error__actions {
+  justify-content: center;
+}
+
+.gus-result-panel.has-error {
+  display: grid;
+  align-content: center;
+  align-self: stretch;
+  min-height: clamp(280px, 40vh, 420px);
+}
+
+.menus-import__icon {
+  width: 32px;
+  height: 32px;
+  margin: -6px 0;
+  image-rendering: pixelated;
+}
+
+.menus-empty__icon {
+  width: 64px;
+  height: 64px;
+  image-rendering: pixelated;
 }

@@ -299,6 +299,19 @@ export function AskGusReviewPage() {
           ? "cancelled"
           : "idle";
 
+  // Tech Pack T7A: a failure with no earlier dish becomes Gus's kitchen notice
+  // inside the result panel; a failed regeneration keeps the old dish in view
+  // and shows a slim banner above it.
+  const failure = generation.phase === "error" ? generation.error : null;
+  const errorInPanel = Boolean(failure) && !draft.presentation;
+  const errorActions = {
+    onRetry: canRetry ? onRetry : undefined,
+    onTakeover: canRetry ? onTakeoverPersonal : undefined,
+    onConfigure: canRetry ? onConfigurePersonal : undefined,
+    onDiscard: () => setConfirmingDiscard(true),
+    actionPending: busy || preferenceBusy,
+  };
+
   function onStart() {
     if (generation.phase === "cancelled") {
       retryCurrentRound();
@@ -334,16 +347,9 @@ export function AskGusReviewPage() {
           onCancel={generation.cancel}
         />
       )}
-      {generation.phase === "error" && generation.error && (
+      {failure && !errorInPanel && (
         <div ref={errorRef}>
-          <GenerationError
-            error={generation.error}
-            onRetry={canRetry ? onRetry : undefined}
-            onTakeover={canRetry ? onTakeoverPersonal : undefined}
-            onConfigure={canRetry ? onConfigurePersonal : undefined}
-            onDiscard={() => setConfirmingDiscard(true)}
-            actionPending={busy || preferenceBusy}
-          />
+          <GenerationError error={failure} variant="banner" {...errorActions} />
         </div>
       )}
       {generation.phase === "cancelled" && (
@@ -352,18 +358,20 @@ export function AskGusReviewPage() {
       {running && generation.phase !== "streaming" && (
         <div className="status-banner status-warning">
           <p>{copy.generationInProgress}</p>
-          <button
-            className="btn"
-            type="button"
-            onClick={() =>
-              void queryClient.invalidateQueries({ queryKey: ["draft", draftId] })
-            }
-          >
-            {copy.refreshDraft}
-          </button>
-          <button className="btn" type="button" onClick={() => void generation.cancel()}>
-            {copy.cancelGeneration}
-          </button>
+          <div className="status-banner__actions">
+            <button
+              className="btn"
+              type="button"
+              onClick={() =>
+                void queryClient.invalidateQueries({ queryKey: ["draft", draftId] })
+              }
+            >
+              {copy.refreshDraft}
+            </button>
+            <button className="btn" type="button" onClick={() => void generation.cancel()}>
+              {copy.cancelGeneration}
+            </button>
+          </div>
         </div>
       )}
 
@@ -390,11 +398,17 @@ export function AskGusReviewPage() {
         </section>
 
       <section
-        className={`paper-panel gus-result-panel${waitingForResult ? " is-waiting" : ""}${idleUnstarted ? " is-unstarted" : ""}`}
+        className={`paper-panel gus-result-panel${waitingForResult ? " is-waiting" : ""}${idleUnstarted ? " is-unstarted" : ""}${errorInPanel ? " has-error" : ""}`}
       >
-        <div className="gus-result-heading">
-          <img src="/assets/ui/gus-portrait-1.png" alt={copy.gusPortraitAlt} />
-        </div>
+        {failure && errorInPanel ? (
+          <div ref={errorRef}>
+            <GenerationError error={failure} variant="card" {...errorActions} />
+          </div>
+        ) : (
+          <div className="gus-result-heading">
+            <img src="/assets/ui/gus-portrait-1.png" alt={copy.gusPortraitAlt} />
+          </div>
+        )}
         {draft.presentation && (
           <>
             <h2 className="result-title">{draft.presentation.displayName}</h2>

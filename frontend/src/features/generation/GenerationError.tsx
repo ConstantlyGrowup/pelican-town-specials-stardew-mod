@@ -9,6 +9,12 @@ type GenerationErrorProps = {
   onConfigure?: () => void | Promise<void>;
   onDiscard?: () => void | Promise<void>;
   actionPending?: boolean;
+  /**
+   * Tech Pack T7A: "banner" (default) is the slim notice above a page;
+   * "card" is Gus's kitchen notice, centred inside the Ask Gus result panel
+   * when there is no earlier result to keep in view.
+   */
+  variant?: "banner" | "card";
 };
 
 /** Backend code rejecting a generate request when all 3 slots are busy
@@ -86,6 +92,7 @@ export function GenerationError({
   onConfigure,
   onDiscard,
   actionPending = false,
+  variant = "banner",
 }: GenerationErrorProps) {
   const copy = useCopy();
   const locale = useLocale();
@@ -109,55 +116,86 @@ export function GenerationError({
       message = copy.errProviderChannelModel.replace("{channel}", channelTitle);
     }
   }
+  const card = variant === "card";
+  const showTakeover = trialServiceUnavailable && personalProviderConfigured && onTakeover;
+  const showConfigure =
+    ((trialServiceUnavailable && !personalProviderConfigured) || trialLimitReached) && onConfigure;
+  const showDiscard = trialServiceUnavailable && onDiscard;
+  const hasActions = Boolean(onRetry || showTakeover || showConfigure || showDiscard);
+
   return (
-    <div className="status-banner status-error" role="alert">
-      <p>{message}</p>
-      {progressSaved && <p>{copy.generationProgressSaved}</p>}
-      {trialServiceUnavailable && personalProviderConfigured && onTakeover && (
-        <button
-          className="btn"
-          type="button"
-          onClick={() => void onTakeover()}
-          disabled={actionPending}
-        >
-          {copy.usePersonalProvider}
-        </button>
+    <div
+      className={
+        card
+          ? "generation-error generation-error--card status-error"
+          : "generation-error generation-error--banner status-banner status-error"
+      }
+      role="alert"
+    >
+      {card && (
+        <>
+          <img
+            className="generation-error__portrait"
+            src="/assets/ui/gus-portrait-1.png"
+            alt={copy.gusPortraitAlt}
+            width={64}
+            height={64}
+          />
+          <h2 className="generation-error__title">{copy.gusKitchenNoticeTitle}</h2>
+        </>
       )}
-      {((trialServiceUnavailable && !personalProviderConfigured) ||
-        trialLimitReached) &&
-        onConfigure && (
-          <button
-            className="btn"
-            type="button"
-            onClick={() => void onConfigure()}
-            disabled={actionPending}
-          >
-            {copy.configurePersonalProvider}
-          </button>
-        )}
-      {trialServiceUnavailable && onDiscard && (
-        <button
-          className="btn"
-          type="button"
-          onClick={() => void onDiscard()}
-          disabled={actionPending}
-        >
-          {copy.discardDraftAndReturnHome}
-        </button>
-      )}
-      {onRetry && (
-        <button
-          className="btn"
-          type="button"
-          onClick={() => void onRetry()}
-          disabled={actionPending}
-        >
-          {progressSaved
-            ? copy.continueGeneration
-            : trialServiceUnavailable
-              ? copy.retryNow
-              : copy.retryGeneration}
-        </button>
+      <div className="generation-error__body">
+        <p className="generation-error__message">{message}</p>
+        {progressSaved && <p className="generation-error__saved">{copy.generationProgressSaved}</p>}
+      </div>
+      {hasActions && (
+        <div className="generation-error__actions">
+          {/* The way forward comes first and reads as the main action. */}
+          {onRetry && (
+            <button
+              className="btn btn-primary"
+              type="button"
+              onClick={() => void onRetry()}
+              disabled={actionPending}
+            >
+              {progressSaved
+                ? copy.continueGeneration
+                : trialServiceUnavailable
+                  ? copy.retryNow
+                  : copy.retryGeneration}
+            </button>
+          )}
+          {showTakeover && (
+            <button
+              className="btn"
+              type="button"
+              onClick={() => void onTakeover()}
+              disabled={actionPending}
+            >
+              {copy.usePersonalProvider}
+            </button>
+          )}
+          {showConfigure && (
+            <button
+              className="btn"
+              type="button"
+              onClick={() => void onConfigure()}
+              disabled={actionPending}
+            >
+              {copy.configurePersonalProvider}
+            </button>
+          )}
+          {showDiscard && (
+            <button
+              className="btn btn-ghost"
+              type="button"
+              onClick={() => void onDiscard()}
+              disabled={actionPending}
+            >
+              {copy.discardDraftAndReturnHome}
+            </button>
+          )}
+        </div>
       )}
     </div>
   );

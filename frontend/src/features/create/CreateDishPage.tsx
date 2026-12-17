@@ -5,7 +5,8 @@ import { apiClient, assetUrl } from "../../api/client";
 import { uploadImage } from "../../api/uploadImage";
 import type { components } from "../../api/generated/schema";
 import { PreviewOptionToggle } from "../../components/PreviewOptionToggle";
-import { ToolIcon } from "../draft/pixelStudio/toolIcons";
+import blueprintEaselUrl from "../../assets/ui/t7/icon-blueprint-easel.png";
+import photoDishUrl from "../../assets/ui/t7/icon-photo-dish.png";
 import { SpecificIcon } from "../../components/ui/GameAssetIcon";
 import { useCopy, useLocale } from "../../i18n/locale";
 
@@ -150,7 +151,7 @@ export function CreateDishPage() {
       <section className={needsPhoto ? "paper-panel gus-tray" : "blueprint-start"}>
         {!needsPhoto && (
           <div className="paper-panel blueprint-start__draw">
-            <ToolIcon name="brush" />
+            <img className="blueprint-start__icon" src={blueprintEaselUrl} alt="" width={64} height={64} />
             {submit}
           </div>
         )}
@@ -182,16 +183,7 @@ export function CreateDishPage() {
           {assetId ? (
             <img src={assetUrl(assetId) ?? undefined} alt={copy.uploadedImageAlt} />
           ) : (
-            <svg aria-hidden="true" width="72" height="56" viewBox="0 0 18 14" shapeRendering="crispEdges">
-              <path fill="#623621" d="M1 3h4V2h1V1h6v1h1v1h4v1h1v8h-1v1H1v-1H0V4h1Z" />
-              <path fill="#f3b551" d="M1 4h5V3h1V2h4v1h1v1h5v8H1Z" />
-              <path fill="#bc6237" d="M1 7h16v4H1Z" />
-              <path fill="#ffecad" d="M2 4h3v1H2Zm11 0h3v1h-3Z" />
-              <path fill="#623621" d="M7 4h4v1h1v1h1v4h-1v1h-1v1H7v-1H6v-1H5V6h1V5h1Z" />
-              <path fill="#73a7ac" d="M7 6h1V5h2v1h1v1h1v2h-1v1h-1v1H8v-1H7V9H6V7h1Z" />
-              <path fill="#305477" d="M8 7h3v2h-1v1H8Z" />
-              <path fill="#fffbe1" d="M7 7h1V6h1v2H7Z" />
-            </svg>
+            <img className="photo-tray__icon" src={photoDishUrl} alt="" width={64} height={64} />
           )}
           <strong>{busy ? copy.uploading : assetId ? copy.replacePhoto : photoLabel}</strong>
         </label>

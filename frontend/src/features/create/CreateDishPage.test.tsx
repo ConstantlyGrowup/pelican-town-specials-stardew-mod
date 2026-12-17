@@ -129,6 +129,22 @@ describe("create dish page", () => {
     expect(screen.queryByText(/只能从原图/)).toBeNull();
   });
 
+  it("draws the blueprint start and photo tray with the A6 pixel icons, not placeholder SVGs", () => {
+    const { container } = renderPage("/create?mode=blueprint");
+
+    const easel = container.querySelector<HTMLImageElement>(".blueprint-start__draw img.blueprint-start__icon");
+    expect(easel).not.toBeNull();
+    expect(easel?.getAttribute("src")).toMatch(/icon-blueprint-easel/);
+    expect(easel).toHaveAttribute("width", "64");
+    expect(easel).toHaveAttribute("height", "64");
+    expect(container.querySelector(".blueprint-start__draw svg")).toBeNull();
+
+    const dish = container.querySelector<HTMLImageElement>(".photo-tray img.photo-tray__icon");
+    expect(dish?.getAttribute("src")).toMatch(/icon-photo-dish/);
+    expect(dish).toHaveAttribute("width", "64");
+    expect(container.querySelector(".photo-tray svg")).toBeNull();
+  });
+
   it("reveals the optional note only on request and keeps it when folded", () => {
     renderPage("/create?mode=gus");
     const toggle = screen.getByRole("button", { name: /给 Gus 留句话/ });

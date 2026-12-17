@@ -488,6 +488,13 @@ describe("ask gus review", () => {
     expect(await screen.findByText("生成结果未通过校验。")).toBeVisible();
     expect(screen.getByText("南瓜汤")).toBeVisible();
     expect(screen.getByRole("button", { name: copy.retryGeneration })).toBeVisible();
+    // T7A: the old dish keeps the panel; a slim banner sits above the layout.
+    const alert = screen.getByRole("alert");
+    expect(alert).toHaveClass("generation-error--banner", "status-banner");
+    expect(alert.closest(".gus-result-panel")).toBeNull();
+    const panel = document.querySelector(".gus-result-panel") as HTMLElement;
+    expect(panel).not.toHaveClass("has-error");
+    expect(within(panel).getByRole("heading", { name: "南瓜汤" })).toBeVisible();
   });
 
   it("archives the draft with an Idempotency-Key header", async () => {
@@ -808,6 +815,17 @@ describe("ask gus review", () => {
 
     expect(await screen.findByText("生成结果未通过校验。")).toBeVisible();
     expect(screen.getByRole("button", { name: copy.retryGeneration })).toBeVisible();
+    // T7A: with no earlier dish, the failure is Gus's kitchen notice inside the
+    // result panel — no stray banner on top and no empty panel below.
+    const panel = document.querySelector(".gus-result-panel") as HTMLElement;
+    expect(panel).toHaveClass("has-error");
+    const notice = within(panel).getByRole("alert");
+    expect(notice).toHaveClass("generation-error--card");
+    expect(within(notice).getByRole("heading", { name: copy.gusKitchenNoticeTitle })).toBeVisible();
+    expect(within(notice).getByRole("img", { name: copy.gusPortraitAlt })).toBeVisible();
+    expect(within(notice).getByRole("button", { name: copy.retryGeneration })).toHaveClass("btn-primary");
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+    expect(document.querySelector(".gus-page > div > .generation-error")).toBeNull();
   });
 
   it("settles a failed round even when the cached draft still says GENERATING", async () => {

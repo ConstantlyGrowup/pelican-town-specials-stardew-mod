@@ -1,5 +1,5 @@
 import "@testing-library/jest-dom/vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { GenerationErrorEnvelope } from "../../api/ndjson";
 import { catalogs, LOCALE_STORAGE_KEY } from "../../i18n/copy";
@@ -388,5 +388,73 @@ describe("GenerationError", () => {
         name: catalogs["zh-CN"].configurePersonalProvider,
       }),
     ).toBeVisible();
+  });
+
+  describe("layout (Tech Pack T7A)", () => {
+    const savedProgress = envelope("PTS_PROVIDER_UNAVAILABLE", "服务暂时不可用。", { progressSaved: true });
+
+    it.each(["banner", "card"] as const)(
+      "separates the copy from the actions and leads with a primary retry (%s)",
+      (variant) => {
+        render(
+          <GenerationError
+            error={savedProgress}
+            variant={variant}
+            onRetry={vi.fn()}
+            onDiscard={vi.fn()}
+          />,
+        );
+        const alert = screen.getByRole("alert");
+        expect(alert).toHaveClass(`generation-error--${variant}`);
+        const body = alert.querySelector(".generation-error__body") as HTMLElement;
+        const actions = alert.querySelector(".generation-error__actions") as HTMLElement;
+        expect(body).not.toBeNull();
+        expect(actions).not.toBeNull();
+        expect(within(body).getByText("服务暂时不可用。")).toHaveClass("generation-error__message");
+        expect(within(body).getByText(catalogs["zh-CN"].generationProgressSaved)).toHaveClass(
+          "generation-error__saved",
+        );
+        expect(within(body).queryByRole("button")).toBeNull();
+        const buttons = within(actions).getAllByRole("button");
+        expect(buttons[0]).toHaveTextContent(catalogs["zh-CN"].continueGeneration);
+        expect(buttons[0]).toHaveClass("btn", "btn-primary");
+      },
+    );
+
+    it("keeps the banner a status banner and gives the card Gus and a title", () => {
+      const { rerender } = render(<GenerationError error={savedProgress} onRetry={vi.fn()} />);
+      expect(screen.getByRole("alert")).toHaveClass("status-banner", "status-error");
+      expect(screen.queryByRole("heading")).toBeNull();
+
+      rerender(<GenerationError error={savedProgress} variant="card" onRetry={vi.fn()} />);
+      const card = screen.getByRole("alert");
+      expect(card).not.toHaveClass("status-banner");
+      expect(within(card).getByRole("heading", { name: catalogs["zh-CN"].gusKitchenNoticeTitle })).toBeVisible();
+      expect(within(card).getByRole("img", { name: catalogs["zh-CN"].gusPortraitAlt })).toHaveAttribute("width", "64");
+    });
+
+    it("orders retry, provider entries, then a light discard", () => {
+      render(
+        <GenerationError
+          error={envelope("PTS_TRIAL_SERVICE_UNAVAILABLE", BACKEND_TRIAL_SERVICE_MESSAGE, {
+            personalProviderConfigured: true,
+          })}
+          onRetry={vi.fn()}
+          onTakeover={vi.fn()}
+          onDiscard={vi.fn()}
+        />,
+      );
+      const copy = catalogs["zh-CN"];
+      const buttons = screen.getAllByRole("button");
+      expect(buttons.map((button) => button.textContent)).toEqual([
+        copy.retryNow,
+        copy.usePersonalProvider,
+        copy.discardDraftAndReturnHome,
+      ]);
+      expect(buttons[0]).toHaveClass("btn-primary");
+      expect(buttons[1]).toHaveClass("btn");
+      expect(buttons[1]).not.toHaveClass("btn-primary");
+      expect(buttons[2]).toHaveClass("btn-ghost");
+    });
   });
 });
