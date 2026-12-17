@@ -7,6 +7,8 @@ import { GamePixelTooltip } from "../../components/ui/GamePixelTooltip";
 import { useCopy, useLocale } from "../../i18n/locale";
 import {
   GRID_SIZE,
+  MAX_INSTANCE_SCALE,
+  MIN_INSTANCE_SCALE,
   addInstance,
   applyDab,
   canAdd,
@@ -21,20 +23,20 @@ import {
   hexAt,
   hitTestInstance,
   instanceBounds,
-  moveInstance,
   orderedItems,
-  pngDataUrl,
   redo,
   removeInstance,
   selectInstance,
   startHistory,
   toBase64,
+  transformVisibleInstance,
   undo,
   type History,
   type PaintCell,
   type SpriteKind,
   type StudioState,
 } from "./pixelStudio/pixelGrid";
+import { useTransformDrag } from "./pixelStudio/useTransformDrag";
 import { decodeSprite } from "./pixelStudio/spriteDecoder";
 import { ToolIcon, type ToolIconName } from "./pixelStudio/toolIcons";
 
@@ -66,7 +68,13 @@ function newInstanceId(): string {
   return `part-${Date.now().toString(36)}-${instanceCounter}`;
 }
 
-type Drag = { instanceId: string; startX: number; startY: number; offsetX: number; offsetY: number; moved: boolean };
+const CORNERS = ["nw", "ne", "sw", "se"] as const;
+
+function readoutSide(box: NonNullable<ReturnType<typeof instanceBounds>>) {
+  if (box.x >= 4) return "left";
+  if (box.x + box.width <= GRID_SIZE - 4) return "right";
+  return box.y + box.height <= GRID_SIZE - 2 ? "below" : "inside";
+}
 
 function isTyping(target: EventTarget | null): boolean {
   return (
@@ -74,6 +82,7 @@ function isTyping(target: EventTarget | null): boolean {
     (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName))
   );
 }
+
 const FALLBACK_PALETTE = [
   "#3B2313",
   "#6E4226",
@@ -108,7 +117,7 @@ export function PixelIconStudio({ initialIconUrl, resetKey, disabled = false, on
   const [limitKind, setLimitKind] = useState<SpriteKind | null>(null);
   const [cursor, setCursor] = useState({ x: 0, y: 0 });
   const strokeActive = useRef(false);
-  const drag = useRef<Drag | null>(null);
+  const { startDrag, mode: dragging, state } = useTransformDrag(history.present, setHistory, disabled);
 
   const manifest = useQuery({
     queryKey: ["pixel-studio-manifest"],
@@ -145,45 +154,58 @@ export function PixelIconStudio({ initialIconUrl, resetKey, disabled = false, on
     };
   }, [resetKey, initialIconUrl]);
 
-  const state = history.present;
   const pixels = useMemo(() => composite(state), [state]);
   const visible = hasVisiblePixel(pixels);
-  const previewUrl = useMemo(() => pngDataUrl(pixels), [pixels]);
+  const pngBase64 = useMemo(() => toBase64(encodePng(pixels)), [pixels]);
+  const previewUrl = `data:image/png;base64,${pngBase64}`;
 
   const edited = history.past.length > 0;
   useEffect(() => {
-    onChange({ pngBase64: visible ? toBase64(encodePng(pixels)) : null, edited });
-  }, [pixels, visible, edited, onChange]);
+    onChange({ pngBase64: visible ? pngBase64 : null, edited });
+  }, [pngBase64, visible, edited, onChange]);
 
   useEffect(() => {
-    const endStroke = () => {
-      strokeActive.current = false;
-      drag.current = null;
-    };
+    const endStroke = () => { strokeActive.current = false; };
     window.addEventListener("pointerup", endStroke);
-    return () => window.removeEventListener("pointerup", endStroke);
+    window.addEventListener("pointercancel", endStroke);
+    return () => {
+      window.removeEventListener("pointerup", endStroke);
+      window.removeEventListener("pointercancel", endStroke);
+    };
   }, []);
 
-  // Delete / Backspace removes the selected part (never while typing).
   const selectedId = state.selectedInstanceId;
   useEffect(() => {
-    if (!selectedId || disabled) {
-      return;
+    if (!selectedId || disabled || dragging) return;
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.defaultPrevented || event.isComposing || event.ctrlKey || event.metaKey ||
+          event.altKey || isTyping(event.target) || !selectedId) return;
+      const rotate = event.key.toLowerCase() === "r";
+      const remove = event.key === "Delete" || event.key === "Backspace";
+      if (!rotate && !remove && event.key !== "Escape") return;
+      event.preventDefault();
+      setHistory((current) => {
+        const item = current.present.items.find((part) => part.instanceId === selectedId);
+        if (!item) return current;
+        if (remove) return commit(current, removeInstance(current.present, selectedId));
+        if (rotate) {
+          const rotationDeg = (item.rotationDeg ?? 0) + (event.shiftKey ? -90 : 90);
+          const next = transformVisibleInstance(current.present, selectedId, { rotationDeg });
+          return next ? commit(current, next) : current;
+        }
+        return { ...current, present: selectInstance(current.present, null) };
+      });
     }
-    const onKeyDown = (event: KeyboardEvent) => {
-      if ((event.key === "Delete" || event.key === "Backspace") && !isTyping(event.target)) {
-        event.preventDefault();
-        setHistory((current) => commit(current, removeInstance(current.present, selectedId)));
-      }
-    };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [selectedId, disabled]);
+  }, [selectedId, disabled, dragging]);
 
   const activeKind = TAB_KIND[tab];
   const placed = orderedItems(state.items);
   const selectedItem = state.items.find((item) => item.instanceId === selectedId) ?? null;
-  const selectionBox = selectedItem ? instanceBounds(selectedItem) : null;
+  const selectionBox = tool === "select" && selectedItem ? instanceBounds(selectedItem) : null;
+  const scalePercent = Math.round((selectedItem?.scale ?? 1) * 100);
+  const angle = Math.round(selectedItem?.rotationDeg ?? 0);
   const palette = manifest.data?.recommendedPalette.length
     ? manifest.data.recommendedPalette
     : FALLBACK_PALETTE;
@@ -194,30 +216,20 @@ export function PixelIconStudio({ initialIconUrl, resetKey, disabled = false, on
     );
   }
 
-  /** Select tool: grab the topmost part under the pointer and drag it by whole cells. */
-  function selectAt(x: number, y: number) {
-    const hit = hitTestInstance(state, x, y);
-    update(selectInstance(state, hit), { newStep: false });
-    const item = state.items.find((candidate) => candidate.instanceId === hit);
-    drag.current = item
-      ? { instanceId: item.instanceId, startX: x, startY: y, offsetX: item.offsetX, offsetY: item.offsetY, moved: false }
-      : null;
-  }
-
-  function dragTo(x: number, y: number) {
-    const current = drag.current;
-    if (!current) {
-      return;
-    }
-    const next = moveInstance(
-      state,
-      current.instanceId,
-      current.offsetX + x - current.startX,
-      current.offsetY + y - current.startY,
-    );
-    // The whole drag is one undo step.
-    update(next, { newStep: !current.moved });
-    current.moved = true;
+  function onTransformKey(event: React.KeyboardEvent, mode: "move" | "scale" | "rotate") {
+    if (!selectedItem || disabled || dragging || event.target !== event.currentTarget) return;
+    const dx = Number(event.key === "ArrowRight") - Number(event.key === "ArrowLeft");
+    const dy = Number(event.key === "ArrowDown") - Number(event.key === "ArrowUp");
+    if (!dx && !dy) return;
+    event.preventDefault();
+    const delta = dx - dy;
+    const patch = mode === "move"
+      ? { offsetX: selectedItem.offsetX + dx, offsetY: selectedItem.offsetY + dy }
+      : mode === "scale"
+        ? { scale: (scalePercent + delta * 5) / 100 }
+        : { rotationDeg: angle + delta * (event.altKey ? 1 : 15) };
+    const next = transformVisibleInstance(state, selectedItem.instanceId, patch);
+    if (next && next !== state) update(next, { newStep: true });
   }
 
   function paintAt(x: number, y: number, newStep: boolean) {
@@ -225,7 +237,7 @@ export function PixelIconStudio({ initialIconUrl, resetKey, disabled = false, on
       return;
     }
     if (tool === "select") {
-      if (newStep) selectAt(x, y);
+      if (newStep) update(selectInstance(state, hitTestInstance(state, x, y)), { newStep: false });
       return;
     }
     if (tool === "eyedropper") {
@@ -250,7 +262,7 @@ export function PixelIconStudio({ initialIconUrl, resetKey, disabled = false, on
   }
 
   function onCanvasKey(event: React.KeyboardEvent<HTMLDivElement>) {
-    if (disabled) return;
+    if (disabled || dragging || event.currentTarget !== event.target) return;
     const { x, y } = cursor;
     switch (event.key) {
       case "ArrowLeft": setCursor({ x: Math.max(0, x - 1), y }); break;
@@ -260,7 +272,6 @@ export function PixelIconStudio({ initialIconUrl, resetKey, disabled = false, on
       case "Enter":
       case " ":
         paintAt(x, y, true);
-        drag.current = null;
         break;
       default: return;
     }
@@ -472,6 +483,7 @@ export function PixelIconStudio({ initialIconUrl, resetKey, disabled = false, on
             aria-keyshortcuts="ArrowUp ArrowDown ArrowLeft ArrowRight Enter Space"
             tabIndex={disabled ? -1 : 0}
             data-tool={tool}
+            data-dragging={dragging}
             onKeyDown={onCanvasKey}
             onPointerLeave={() => {
               strokeActive.current = false;
@@ -480,17 +492,72 @@ export function PixelIconStudio({ initialIconUrl, resetKey, disabled = false, on
             <span className="visually-hidden" aria-live="polite">
               {copy.pixelPosition.replace("{x}", String(cursor.x + 1)).replace("{y}", String(cursor.y + 1))}
             </span>
-            {selectionBox && (
-              <span
-                className="pixel-selection"
-                aria-hidden="true"
+            {selectionBox && selectedItem && (
+              <div
+                className="pixel-transform-box"
+                role="group"
+                tabIndex={disabled ? -1 : 0}
+                aria-label={copy.pixelMovePart.replace("{name}", label(selectedItem))}
+                aria-keyshortcuts="r Shift+r Escape Delete Backspace"
+                data-near-top={selectionBox.y < 2}
+                data-compact={selectionBox.width < 3}
+                data-right-edge={selectionBox.x + selectionBox.width > 14}
+                onPointerDown={(event) => startDrag(event, "move", selectedItem)}
+                onKeyDown={(event) => onTransformKey(event, "move")}
                 style={{
                   left: `${(selectionBox.x / GRID_SIZE) * 100}%`,
                   top: `${(selectionBox.y / GRID_SIZE) * 100}%`,
                   width: `${(selectionBox.width / GRID_SIZE) * 100}%`,
                   height: `${(selectionBox.height / GRID_SIZE) * 100}%`,
                 }}
-              />
+              >
+                {CORNERS.map((corner, index) => (
+                  <span
+                    key={corner}
+                    className="pixel-transform-handle"
+                    data-handle={corner}
+                    role="slider"
+                    tabIndex={disabled ? -1 : 0}
+                    aria-label={copy.pixelScaleCorners[index]}
+                    aria-valuemin={MIN_INSTANCE_SCALE * 100}
+                    aria-valuemax={MAX_INSTANCE_SCALE * 100}
+                    aria-valuenow={scalePercent}
+                    aria-valuetext={scalePercent + "%"}
+                    onPointerDown={(event) => startDrag(event, "scale", selectedItem)}
+                    onKeyDown={(event) => onTransformKey(event, "scale")}
+                  />
+                ))}
+                <span
+                  className="pixel-transform-handle"
+                  data-handle="rotate"
+                  role="slider"
+                  tabIndex={disabled ? -1 : 0}
+                  aria-label={copy.pixelRotatePart}
+                  aria-valuemin={-180}
+                  aria-valuemax={180}
+                  aria-valuenow={angle}
+                  aria-valuetext={angle + "°"}
+                  onPointerDown={(event) => startDrag(event, "rotate", selectedItem)}
+                  onKeyDown={(event) => onTransformKey(event, "rotate")}
+                />
+                <GamePixelTooltip title={copy.pixelRemoveInstance.replace("{name}", label(selectedItem))}>
+                  <button
+                    type="button"
+                    className="pixel-transform-remove"
+                    aria-label={copy.pixelRemoveInstance.replace("{name}", label(selectedItem))}
+                    onPointerDown={(event) => event.stopPropagation()}
+                    onClick={() => update(removeInstance(state, selectedItem.instanceId), { newStep: true })}
+                    disabled={disabled}
+                  >
+                    ×
+                  </button>
+                </GamePixelTooltip>
+                {(dragging === "scale" || dragging === "rotate") && (
+                  <span className="pixel-transform-readout" data-side={readoutSide(selectionBox)}>
+                    {dragging === "scale" ? scalePercent + "%" : angle + "°"}
+                  </span>
+                )}
+              </div>
             )}
             {Array.from({ length: GRID_SIZE * GRID_SIZE }, (_, index) => {
               const x = index % GRID_SIZE;
@@ -507,14 +574,20 @@ export function PixelIconStudio({ initialIconUrl, resetKey, disabled = false, on
                   style={fill ? { background: fill } : undefined}
                   onPointerDown={(event) => {
                     event.preventDefault();
+                    if (disabled || dragging || event.button !== 0) return;
                     setCursor({ x, y });
+                    if (tool === "select") {
+                      const hit = hitTestInstance(state, x, y);
+                      const item = state.items.find((part) => part.instanceId === hit);
+                      if (item) startDrag(event, "move", item);
+                      else update(selectInstance(state, null), { newStep: false });
+                      return;
+                    }
                     strokeActive.current = true;
                     paintAt(x, y, true);
                   }}
                   onPointerEnter={() => {
-                    if (tool === "select") {
-                      dragTo(x, y);
-                    } else if (strokeActive.current && (tool === "brush" || tool === "eraser")) {
+                    if (strokeActive.current && (tool === "brush" || tool === "eraser")) {
                       paintAt(x, y, false);
                     }
                   }}

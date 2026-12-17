@@ -5,6 +5,14 @@ import {
   MAX_FILLINGS,
   MAX_GARNISHES,
   MAX_HISTORY,
+  MIN_INSTANCE_SCALE,
+  MAX_INSTANCE_SCALE,
+  clampScale,
+  normalizeRotation,
+  snapRotation,
+  sourcePivot,
+  renderInstancePixels,
+  transformInstance,
   addInstance,
   canAdd,
   hitTestInstance,
@@ -84,6 +92,87 @@ describe("pixel grid compositing", () => {
 
     state = moveInstance(state, topping.instanceId, 1, 3);
     expect(hasVisiblePixel(composite(state))).toBe(false);
+  });
+});
+
+describe("hard-edged sprite transforms", () => {
+  it("clamps scale, normalizes angles and keeps the source and other layers intact", () => {
+    expect([MIN_INSTANCE_SCALE, MAX_INSTANCE_SCALE]).toEqual([0.35, 1.6]);
+    expect([clampScale(-1), clampScale(0.7), clampScale(2)]).toEqual([0.35, 0.7, 1.6]);
+    expect([-540, -180, 270, 720, 900].map(normalizeRotation)).toEqual([180, 180, -90, 0, 180]);
+    expect([snapRotation(44), snapRotation(-92), snapRotation(178), snapRotation(27, 10)])
+      .toEqual([45, -90, 180, 30]);
+    expect(sourcePivot(emptyPixels())).toEqual({ cx: 7.5, cy: 7.5 });
+    const item = part("sticker", solid(9, 3, [15, 27, 64, 255]));
+    const plate = part("vessel", emptyPixels());
+    const initial = addInstance(addInstance(emptyStudio(), plate), item);
+    const next = transformInstance(initial, item.instanceId, {
+      offsetX: 99, offsetY: -99, scale: 9, rotationDeg: -450,
+    });
+    expect(next.items[1]).toMatchObject({ offsetX: 15, offsetY: -15, scale: 1.6, rotationDeg: -90 });
+    expect(next.items[0]).toBe(plate);
+    expect(next.items[1].pixels).toBe(item.pixels);
+    expect(instanceBounds(next.items[1])).toBeNull();
+    expect(instanceBounds(item)).toEqual({ x: 9, y: 3, width: 1, height: 1 });
+    expect(transformInstance(initial, item.instanceId, { scale: 1, rotationDeg: 360 })).toBe(initial);
+  });
+
+  it("halves an off-centre sprite with nearest-neighbour colours and hard alpha", () => {
+    const pixels = emptyPixels();
+    for (let y = 2; y < 8; y++) {
+      for (let x = 6; x < 14; x++) {
+        pixels.set(x < 10 ? [22, 110, 18, 255] : [211, 82, 9, 255], indexOf(x, y) * 4);
+      }
+    }
+    const item = part("topping", pixels);
+    expect(sourcePivot(pixels)).toEqual({ cx: 9.5, cy: 4.5 });
+    expect(renderInstancePixels(item)).toEqual(pixels);
+    const small = { ...item, scale: 0.5 };
+    expect(instanceBounds(small)).toMatchObject({ width: 4, height: 3 });
+    for (const rotationDeg of [0, 37, 90, -143]) {
+      const out = renderInstancePixels({ ...small, rotationDeg });
+      const colors = new Set<string>();
+      for (let i = 0; i < out.length; i += 4) colors.add(out.slice(i, i + 4).join(","));
+      expect(colors).toEqual(new Set(["0,0,0,0", "22,110,18,255", "211,82,9,255"]));
+    }
+  });
+
+  it.each([
+    [90, 6, 2, 6, 8],
+    [180, 9, 5, 3, 5],
+    [270, 6, 8, 6, 2],
+    [45, 4, 3, 8, 7],
+  ])("rotates %i degrees around the part's own centre and translates after rotation", (angle, ax, ay, bx, by) => {
+    const pixels = solid(7, 3, [255, 0, 0, 255]);
+    pixels.set([0, 0, 255, 255], indexOf(13, 3) * 4);
+    for (let x = 8; x <= 12; ++x) pixels.set([0, 255, 0, 255], indexOf(x, 3) * 4);
+    const item = { ...part("sticker", pixels, -4, 2), rotationDeg: angle };
+    const state = addInstance(emptyStudio(), item);
+    const result = renderInstancePixels(item);
+    expect(composite(state)).toEqual(result);
+    expect(hexAt(result, ax, ay)).toBe("#FF0000");
+    expect(hexAt(result, bx, by)).toBe("#0000FF");
+    expect(hexAt(result, 6, 5)).toBe("#00FF00");
+    expect(instanceBounds(item)).toEqual({
+      x: Math.min(ax, bx), y: Math.min(ay, by),
+      width: Math.abs(bx - ax) + 1, height: Math.abs(by - ay) + 1,
+    });
+    for (let y = 0; y < GRID_SIZE; ++y) {
+      for (let x = 0; x < GRID_SIZE; ++x) {
+        expect(hitTestInstance(state, x, y)).toBe(hexAt(result, x, y) ? item.instanceId : null);
+      }
+    }
+  });
+
+  it("keeps every source pixel of a mixed odd/even box on a quarter turn", () => {
+    const pixels = emptyPixels();
+    for (let i = 0; i < 12; i++) pixels.set([10 + i, 20, 30, 255], indexOf(3 + i % 4, 8 + Math.floor(i / 4)) * 4);
+    for (const rotationDeg of [90, -90]) {
+      const turned = { ...part("vessel", pixels), rotationDeg };
+      expect(instanceBounds(turned)).toMatchObject({ width: 3, height: 4 });
+      const red = renderInstancePixels(turned).filter((channel, i) => i % 4 === 0 && channel > 0);
+      expect(red.sort()).toEqual(Uint8ClampedArray.from({ length: 12 }, (_, i) => 10 + i));
+    }
   });
 });
 

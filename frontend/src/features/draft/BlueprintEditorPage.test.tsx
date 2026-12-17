@@ -424,6 +424,84 @@ describe("blueprint editor", () => {
     expect(getSpy).toHaveBeenCalledTimes(2);
   });
 
+  it("keeps a single close control and hides navigation for exactly one page of tags", async () => {
+    const items = Array.from({ length: 20 }, (_, index) => ({ value: "标签" + index }));
+    server.use(
+      http.get("/api/v1/drafts/:draft_id", () => HttpResponse.json(blueprintDraft())),
+      http.get("/api/v1/meta/tags", () => HttpResponse.json({ items, total: items.length })),
+    );
+    renderPage();
+    await openStep2({ advanced: true });
+    const tags = screen.getByRole("button", { name: copy.pickTags });
+    expect(tags.parentElement).toHaveClass("blueprint-picker-row");
+    expect(screen.getByRole("button", { name: copy.pickCategory }).parentElement).toHaveClass("blueprint-picker-row");
+    fireEvent.click(tags);
+    const dialog = screen.getByRole("dialog", { name: copy.pickTags });
+    await within(dialog).findByRole("button", { name: "标签19" });
+    expect(within(dialog).getByRole("button", { name: copy.pickClose })).toHaveTextContent("×");
+    expect(dialog.querySelector(".pixel-modal__footer, .pager")).toBeNull();
+    fireEvent.click(within(dialog).getByLabelText(copy.pickSearch));
+    expect(dialog).toBeVisible();
+    fireEvent.click(dialog.parentElement!);
+    expect(dialog).not.toBeInTheDocument();
+    fireEvent.click(tags);
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("keeps paging for longer lists and hides it when search narrows the list", async () => {
+    const items = Array.from({ length: 21 }, (_, index) => ({ value: "分类" + index }));
+    server.use(
+      http.get("/api/v1/drafts/:draft_id", () => HttpResponse.json(blueprintDraft())),
+      http.get("/api/v1/meta/categories", () => HttpResponse.json({ items, total: items.length })),
+    );
+    renderPage();
+    await openStep2();
+    fireEvent.click(screen.getByRole("button", { name: copy.pickCategory }));
+    const dialog = screen.getByRole("dialog");
+    const options = within(dialog);
+    fireEvent.click(await options.findByRole("button", { name: copy.pickNext }));
+    expect(options.getByRole("button", { name: "分类20" })).toBeVisible();
+    expect(options.getByRole("button", { name: copy.pickPrev })).toBeEnabled();
+    fireEvent.change(options.getByLabelText(copy.pickSearch), { target: { value: "分类12" } });
+    expect(options.getByRole("button", { name: "分类12" })).toBeVisible();
+    expect(dialog.querySelector(".pager")).toBeNull();
+    fireEvent.click(options.getByRole("button", { name: copy.pickClose }));
+    expect(dialog).not.toBeInTheDocument();
+  });
+
+  it("explains live recovery in a wooden sign on hover and keyboard focus", async () => {
+    server.use(http.get("/api/v1/drafts/:draft_id", () => HttpResponse.json(blueprintDraft())));
+    renderPage();
+    await openStep2({ advanced: true });
+    const help = screen.getByRole("button", { name: /饱腹度换算/ });
+    expect(help).toHaveClass("pixel-help-sign");
+    expect(help.closest(".field-label-row")).toHaveTextContent(copy.edibilityLabel);
+    expect(document.querySelector(".stardew-signpost")).toBeNull();
+    fireEvent.pointerEnter(help);
+    const sign = screen.getByRole("tooltip");
+    expect(sign).toHaveClass("stardew-signpost");
+    expect(help).toHaveAttribute("aria-describedby", sign.id);
+    expect(sign).toHaveTextContent("饱腹度换算");
+    expect(sign).toHaveTextContent("能量 = ⌈饱腹度 × 2.5⌉");
+    expect(sign).toHaveTextContent("生命 = ⌊能量 × 0.45⌋");
+    expect(sign).toHaveTextContent("填 0 表示不可食用");
+    expect(sign.querySelector(".game-ui-icon--energy")).toHaveStyle({ backgroundPosition: "0px -411px" });
+    expect(sign.querySelector(".specific-icon--health")).toHaveStyle({ backgroundPosition: "-228px -684px" });
+    for (const [input, energy, health] of [[30, 75, 33], [3, 8, 3], [0, 0, 0]]) {
+      fireEvent.change(screen.getByLabelText(copy.edibilityLabel), { target: { value: String(input) } });
+      expect(Array.from(sign.querySelectorAll("b"), (el) => el.textContent)).toEqual(["+" + energy, "+" + health]);
+    }
+    fireEvent.change(screen.getByLabelText(copy.edibilityLabel), { target: { value: "" } });
+    expect(sign).not.toHaveTextContent("NaN");
+    fireEvent.pointerLeave(help);
+    expect(screen.queryByRole("tooltip")).toBeNull();
+    fireEvent.focus(help);
+    expect(screen.getByRole("tooltip")).toHaveTextContent("饱腹度换算");
+    fireEvent.keyDown(help, { key: "Escape" });
+    expect(screen.queryByRole("tooltip")).toBeNull();
+  });
+
   it("selects ingredients from the ingredient picker modal", async () => {
     server.use(
       http.get("/api/v1/drafts/:draft_id", () =>
@@ -442,7 +520,10 @@ describe("blueprint editor", () => {
 
     await screen.findByText(copy.editingBlueprint);
     fireEvent.click(screen.getByRole("button", { name: copy.pickIngredient }));
-    fireEvent.click(await screen.findByRole("button", { name: /西红柿/ }));
+    const option = await screen.findByRole("button", { name: /西红柿/ });
+    const picker = screen.getByRole("dialog", { name: copy.pickIngredient });
+    expect(picker.querySelector(".pager, .pixel-modal__footer")).toBeNull();
+    fireEvent.click(option);
 
     expect(await screen.findByText("西红柿")).toBeVisible();
     expect(screen.getByRole("img", { name: "西红柿" })).toHaveClass("game-object-icon");
@@ -1147,12 +1228,15 @@ describe("blueprint editor", () => {
   // --- Tech Pack T3: Pelican Blueprint Studio -------------------------------
 
   function paintCell(x: number, y: number) {
+    fireEvent.click(screen.getByRole("button", { name: copy.blueprintStep1 }));
     const cell = document.querySelector<HTMLElement>(`.pixel-cell[data-x="${x}"][data-y="${y}"]`);
     if (!cell) {
       throw new Error("pixel cell missing");
     }
+    expect(cell).toBeVisible();
     fireEvent.pointerDown(cell);
     fireEvent.pointerUp(window);
+    fireEvent.click(screen.getByRole("button", { name: copy.blueprintNextStep }));
   }
 
   it("uses the Pelican Blueprint Studio header without Joja branding", async () => {
@@ -1205,8 +1289,9 @@ describe("blueprint editor", () => {
     fireEvent.pointerLeave(apply);
 
     paintCell(4, 4);
-    expect(apply).toBeEnabled();
-    fireEvent.click(apply);
+    const saveIcon = screen.getByRole("button", { name: copy.applyLocalVisuals });
+    expect(saveIcon).toBeEnabled();
+    fireEvent.click(saveIcon);
 
     await waitFor(() => expect(localSpy).toHaveBeenCalled());
     expect(patchSpy).toHaveBeenCalledTimes(1);

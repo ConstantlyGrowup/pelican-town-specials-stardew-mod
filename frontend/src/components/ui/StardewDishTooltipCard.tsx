@@ -1,4 +1,4 @@
-import { BUFF_ATTRIBUTE_KEYS, type BlueprintFormValues } from "../../features/draft/blueprintForm";
+import { BUFF_ATTRIBUTE_KEYS, recoveryForEdibility, type BlueprintFormValues } from "../../features/draft/blueprintForm";
 import { useCopy, useLocale } from "../../i18n/locale";
 import { metaDisplayLabel } from "../../i18n/metaLabels";
 import { GameObjectIcon, SpecificIcon } from "./GameAssetIcon";
@@ -14,10 +14,7 @@ export function StardewDishTooltipCard({ iconPreviewUrl, dish }: Props) {
   const copy = useCopy();
   const locale = useLocale();
   const { displayName, categoryLabel, description, sellPrice, edibility, buff, ingredients } = dish;
-  // Same rounding as RecoverySpec in domain/dish.py, including odd edibility.
-  const energy = Math.ceil(edibility * 2.5);
-  const health = Math.floor(energy * 0.45);
-  const valid = Number.isFinite(energy) && energy >= 0;
+  const recovery = recoveryForEdibility(edibility);
   return (
     <section className="stardew-dish" aria-label={copy.dishStats}>
       <header>
@@ -31,8 +28,8 @@ export function StardewDishTooltipCard({ iconPreviewUrl, dish }: Props) {
       </header>
       {description && <p>{description}</p>}
       <div className="stardew-dish__stats">
-        <span><SpecificIcon name="edibility" size={24} alt={copy.energyLabel} />{valid ? "+" + energy : "—"}</span>
-        <span><SpecificIcon name="health" size={24} alt={copy.healthLabel} />{valid ? "+" + health : "—"}</span>
+        <span><SpecificIcon name="edibility" size={24} alt={copy.energyLabel} />{recovery ? "+" + recovery.energy : "—"}</span>
+        <span><SpecificIcon name="health" size={24} alt={copy.healthLabel} />{recovery ? "+" + recovery.health : "—"}</span>
         <span><SpecificIcon name="sellPrice" size={24} alt={copy.sellPriceLabel + " (G)"} />{Number.isFinite(sellPrice) ? sellPrice + "G" : "—"}</span>
       </div>
       {buff && (

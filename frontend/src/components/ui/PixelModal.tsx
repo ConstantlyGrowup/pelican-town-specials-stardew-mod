@@ -69,7 +69,13 @@ export function PixelModal({
   }, [onClose]);
 
   return (
-    <div className="modal-backdrop" role="presentation">
+    <div
+      className="modal-backdrop"
+      role="presentation"
+      onClick={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+    >
       <div
         ref={modalRef}
         className="pixel-modal"
@@ -85,7 +91,7 @@ export function PixelModal({
           </div>
           <GamePixelTooltip title={copy.pickClose}>
             <button
-              className="btn btn-ghost"
+              className="btn pixel-modal__close"
               type="button"
               onClick={onClose}
               aria-label={copy.pickClose}

@@ -97,6 +97,40 @@ function cell(x: number, y: number): HTMLElement {
   return element;
 }
 
+function canvasAtOrigin() {
+  const canvas = screen.getByRole("group", { name: copy.pixelCanvasLabel });
+  vi.spyOn(canvas, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 320, 320));
+  return canvas;
+}
+
+function box() {
+  const element = document.querySelector<HTMLElement>(".pixel-transform-box");
+  if (!element) throw new Error("Missing transform box");
+  return element;
+}
+
+function handle(name: string) {
+  const element = box().querySelector<HTMLElement>('[data-handle="' + name + '"]');
+  if (!element) throw new Error("Missing transform handle: " + name);
+  return element;
+}
+
+async function placeSticker() {
+  const pixels = emptyPixels();
+  for (let y = 6; y < 10; y++) {
+    for (let x = 4; x < 12; x++) {
+      pixels.set(x < 8 ? [244, 200, 82, 255] : [80, 160, 60, 255], indexOf(x, y) * 4);
+    }
+  }
+  decoder.decodeSprite.mockResolvedValue(pixels);
+  const studio = renderStudio();
+  const canvas = canvasAtOrigin();
+  fireEvent.click(screen.getByRole("tab", { name: copy.pixelTabStickers }));
+  fireEvent.click(await screen.findByRole("button", { name: "垂钓金星奖章" }));
+  await waitFor(() => expect(cell(4, 6)).toHaveAttribute("data-color", "#F4C852"));
+  return { ...studio, canvas };
+}
+
 describe("PixelIconStudio", () => {
   it("starts empty and reports a PNG once a pixel is painted", async () => {
     const studio = renderStudio();
@@ -254,6 +288,125 @@ describe("PixelIconStudio", () => {
     expect(screen.getAllByRole("button").filter((button) => /^[↑↓←→]$/.test(button.textContent ?? ""))).toEqual([]);
   });
 
+  it("puts four corners, a rotation handle and removal on the selected sticker only", async () => {
+    const { canvas } = await placeSticker();
+    const toolbar = screen.getByRole("toolbar", { name: copy.pixelToolbarLabel });
+    expect(within(toolbar).getAllByRole("button")).toHaveLength(10);
+    expect(box()).toHaveStyle({ left: "25%", top: "37.5%", width: "50%", height: "25%" });
+    for (const name of ["nw", "ne", "sw", "se", "rotate"]) expect(handle(name)).toHaveAccessibleName();
+    expect(document.querySelector(".pixel-transform-readout")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: copy.pixelToolBrush }));
+    expect(canvas.querySelector(".pixel-transform-box")).toBeNull();
+    const placed = screen.getByRole("list", { name: copy.pixelPlacedLabel });
+    fireEvent.click(within(placed).getByRole("button", { name: "垂钓金星奖章" }));
+    expect(screen.getByRole("button", { name: copy.pixelToolSelect })).toHaveAttribute("aria-pressed", "true");
+    const remove = within(box()).getByRole("button", { name: /删除.*垂钓金星奖章/ });
+    fireEvent.click(remove);
+    expect(canvas.querySelector(".pixel-transform-box")).toBeNull();
+    expect(cell(4, 6)).toHaveAttribute("data-color", "");
+    fireEvent.click(screen.getByRole("button", { name: copy.pixelUndo }));
+    expect(box()).toBeVisible();
+  });
+
+  it("resizes live from a fixed centre and records one undo for a whole drag", async () => {
+    const studio = await placeSticker();
+    const before = studio.last().pngBase64;
+    fireEvent.pointerDown(handle("se"), { clientX: 240, clientY: 200 });
+    fireEvent.pointerMove(window, { clientX: 224, clientY: 192 });
+    expect(screen.getByText("80%")).toBeVisible();
+    fireEvent.pointerMove(window, { clientX: 200, clientY: 180 });
+    expect(screen.getByText("50%")).toBeVisible();
+    expect(box()).toHaveStyle({ width: "25%", height: "12.5%" });
+    expect(cell(4, 6)).toHaveAttribute("data-color", "");
+    const after = studio.last().pngBase64;
+    expect(after).toBeTruthy();
+    expect(after).not.toBe(before);
+    fireEvent.pointerUp(window);
+    expect(document.querySelector(".pixel-transform-readout")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: copy.pixelUndo }));
+    expect(studio.last().pngBase64).toBe(before);
+    fireEvent.click(screen.getByRole("button", { name: copy.pixelRedo }));
+    expect(studio.last().pngBase64).toBe(after);
+  });
+
+  it("snaps the turn handle, allows Alt fine turns, and undoes an entire turn", async () => {
+    const studio = await placeSticker();
+    const before = studio.last().pngBase64;
+    fireEvent.pointerDown(handle("rotate"), { clientX: 160, clientY: 100 });
+    fireEvent.pointerMove(window, { clientX: 200, clientY: 110 });
+    expect(screen.getByText("45°")).toBeVisible();
+    fireEvent.pointerMove(window, { clientX: 200, clientY: 110, altKey: true });
+    expect(screen.getByText("39°")).toBeVisible();
+    fireEvent.pointerMove(window, { clientX: 220, clientY: 160 });
+    expect(screen.getByText("90°")).toBeVisible();
+    fireEvent.pointerUp(window);
+    expect(document.querySelector(".pixel-transform-readout")).toBeNull();
+    expect(box()).toHaveStyle({ width: "25%", height: "50%" });
+    expect(cell(6, 4)).toHaveAttribute("data-color", "#F4C852");
+    expect(cell(6, 11)).toHaveAttribute("data-color", "#50A03C");
+    const turned = studio.last().pngBase64;
+    fireEvent.click(screen.getByRole("button", { name: copy.pixelUndo }));
+    expect(studio.last().pngBase64).toBe(before);
+    fireEvent.keyDown(window, { key: "r" });
+    expect(studio.last().pngBase64).toBe(turned);
+    fireEvent.keyDown(window, { key: "R", shiftKey: true });
+    expect(studio.last().pngBase64).toBe(before);
+    fireEvent.keyDown(screen.getByLabelText(copy.pixelCustomColor), { key: "r" });
+    expect(studio.last().pngBase64).toBe(before);
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(document.querySelector(".pixel-transform-box")).toBeNull();
+    fireEvent.pointerDown(cell(4, 6), { clientX: 90, clientY: 130 });
+    fireEvent.pointerUp(window);
+    expect(box()).toBeVisible();
+    fireEvent.keyDown(window, { key: "Backspace" });
+    expect(studio.last().pngBase64).toBeNull();
+  });
+
+  it("moves the selected box in whole cells and rolls a cancelled gesture back", async () => {
+    const studio = await placeSticker();
+    const before = studio.last().pngBase64;
+    fireEvent.pointerDown(box(), { pointerId: 3, clientX: 160, clientY: 160 });
+    fireEvent.pointerMove(window, { pointerId: 3, clientX: 201, clientY: 181 });
+    expect(box()).toHaveStyle({ left: "37.5%", top: "43.75%" });
+    expect(document.querySelector(".pixel-transform-readout")).toBeNull();
+    fireEvent.pointerCancel(window, { pointerId: 3 });
+    expect(studio.last().pngBase64).toBe(before);
+    fireEvent.click(screen.getByRole("button", { name: copy.pixelUndo }));
+    expect(studio.last().pngBase64).toBeNull();
+  });
+
+  it("selects the top pixel on a tap but drags the chosen layer through an overlap", async () => {
+    await placeSticker();
+    decoder.decodeSprite.mockResolvedValue(pixelAt(7, 7, [255, 253, 247, 255]));
+    fireEvent.click(screen.getByRole("tab", { name: copy.pixelTabVessels }));
+    fireEvent.click(await screen.findByRole("button", { name: "象牙白瓷盘" }));
+    await waitFor(() => expect(box()).toHaveStyle({ width: "6.25%" }));
+    const tap = { clientX: 150, clientY: 150 };
+    fireEvent.pointerDown(box(), tap);
+    fireEvent.pointerUp(window, tap);
+    expect(box()).toHaveStyle({ width: "50%" });
+    const placed = screen.getByRole("list", { name: copy.pixelPlacedLabel });
+    fireEvent.click(within(placed).getByRole("button", { name: "象牙白瓷盘" }));
+    fireEvent.pointerDown(box(), tap);
+    fireEvent.pointerMove(window, { clientX: 250, clientY: 150 });
+    fireEvent.pointerUp(window);
+    expect(cell(12, 7)).toHaveAttribute("data-color", "#FFFDF7");
+    expect(box()).toHaveStyle({ width: "6.25%" });
+  });
+
+  it("keeps a handle on the canvas if a quarter turn would hide every pixel", async () => {
+    const studio = await placeSticker();
+    const original = studio.last().pngBase64;
+    fireEvent.pointerDown(box(), { clientX: 160, clientY: 160 });
+    fireEvent.pointerMove(window, { clientX: -60, clientY: 160 });
+    fireEvent.pointerUp(window);
+    expect(box()).toHaveStyle({ left: "0%", width: "6.25%" });
+    fireEvent.keyDown(window, { key: "r" });
+    expect(box()).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: copy.pixelUndo }));
+    expect(studio.last().pngBase64).toBe(original);
+  });
+
   it("drags a placed part with the select tool as one undo step and deletes it", async () => {
     decoder.decodeSprite.mockResolvedValue(pixelAt(4, 4, [255, 253, 247, 255]));
     renderStudio();
@@ -262,11 +415,12 @@ describe("PixelIconStudio", () => {
     await waitFor(() => expect(cell(4, 4)).toHaveAttribute("data-color", "#FFFDF7"));
     // A freshly placed part is selected and the select tool is active.
     expect(screen.getByRole("button", { name: copy.pixelToolSelect })).toHaveAttribute("aria-pressed", "true");
-    expect(document.querySelector(".pixel-selection")).not.toBeNull();
+    expect(document.querySelector(".pixel-transform-box")).not.toBeNull();
 
-    fireEvent.pointerDown(cell(4, 4));
-    fireEvent.pointerEnter(cell(5, 5));
-    fireEvent.pointerEnter(cell(6, 7));
+    canvasAtOrigin();
+    fireEvent.pointerDown(cell(4, 4), { clientX: 90, clientY: 90 });
+    fireEvent.pointerMove(window, { clientX: 110, clientY: 110 });
+    fireEvent.pointerMove(window, { clientX: 130, clientY: 150 });
     fireEvent.pointerUp(window);
     expect(cell(6, 7)).toHaveAttribute("data-color", "#FFFDF7");
     expect(cell(4, 4)).toHaveAttribute("data-color", "");
@@ -279,7 +433,7 @@ describe("PixelIconStudio", () => {
     // Clicking empty canvas deselects; clicking the part selects it again.
     fireEvent.pointerDown(cell(0, 15));
     fireEvent.pointerUp(window);
-    expect(document.querySelector(".pixel-selection")).toBeNull();
+    expect(document.querySelector(".pixel-transform-box")).toBeNull();
     fireEvent.pointerDown(cell(6, 7));
     fireEvent.pointerUp(window);
     fireEvent.keyDown(window, { key: "Delete" });
@@ -287,7 +441,8 @@ describe("PixelIconStudio", () => {
 
     fireEvent.click(screen.getByRole("button", { name: copy.pixelUndo }));
     expect(cell(6, 7)).toHaveAttribute("data-color", "#FFFDF7");
-    fireEvent.click(screen.getByRole("button", { name: copy.pixelRemoveInstance.replace("{name}", "象牙白瓷盘") }));
+    const placed = screen.getByRole("list", { name: copy.pixelPlacedLabel });
+    fireEvent.click(within(placed).getByRole("button", { name: copy.pixelRemoveInstance.replace("{name}", "象牙白瓷盘") }));
     expect(cell(6, 7)).toHaveAttribute("data-color", "");
   });
 

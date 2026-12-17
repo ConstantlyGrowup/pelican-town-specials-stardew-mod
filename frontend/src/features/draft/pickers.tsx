@@ -10,31 +10,6 @@ type IngredientCatalogItemView = components["schemas"]["IngredientCatalogItemVie
 
 const PAGE_SIZE = 20;
 
-function Modal({
-  title,
-  onClose,
-  children,
-}: {
-  title: string;
-  onClose: () => void;
-  children: React.ReactNode;
-}) {
-  const copy = useCopy();
-  return (
-    <PixelModal
-      title={title}
-      onClose={onClose}
-      footer={
-        <button className="btn" type="button" onClick={onClose}>
-          {copy.pickClose}
-        </button>
-      }
-    >
-      {children}
-    </PixelModal>
-  );
-}
-
 function Pager({
   offset,
   total,
@@ -45,6 +20,7 @@ function Pager({
   onOffset: (next: number) => void;
 }) {
   const copy = useCopy();
+  if (total <= PAGE_SIZE) return null;
   const hasPrev = offset > 0;
   const hasNext = offset + PAGE_SIZE < total;
   return (
@@ -162,7 +138,7 @@ function MetaPickerModal({
   const visible = filtered.slice(offset, offset + PAGE_SIZE);
 
   return (
-    <Modal title={title} onClose={onClose}>
+    <PixelModal title={title} onClose={onClose}>
       <input
         aria-label={copy.pickSearch}
         value={query}
@@ -177,7 +153,7 @@ function MetaPickerModal({
       ) : filtered.length === 0 ? (
         <p>{copy.pickEmpty}</p>
       ) : (
-        <ul className="picker-list">
+        <ul className="picker-list picker-list--meta">
           {visible.map((item) => (
             <li key={item.value}>
               <button
@@ -192,7 +168,7 @@ function MetaPickerModal({
         </ul>
       )}
       <Pager offset={offset} total={filtered.length} onOffset={setOffset} />
-    </Modal>
+    </PixelModal>
   );
 }
 
@@ -235,7 +211,7 @@ export function IngredientPickerModal({
   }, [query, offset]);
 
   return (
-    <Modal title={copy.pickIngredient} onClose={onClose}>
+    <PixelModal title={copy.pickIngredient} onClose={onClose}>
       <input
         aria-label={copy.pickSearch}
         value={query}
@@ -267,6 +243,6 @@ export function IngredientPickerModal({
         </ul>
       )}
       <Pager offset={offset} total={total} onOffset={setOffset} />
-    </Modal>
+    </PixelModal>
   );
 }

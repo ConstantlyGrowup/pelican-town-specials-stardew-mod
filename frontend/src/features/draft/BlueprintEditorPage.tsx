@@ -5,7 +5,7 @@ import { useNavigate, useParams } from "react-router-dom";
 import { apiClient, assetUrl, getCsrfToken } from "../../api/client";
 import { StardewDishTooltipCard } from "../../components/ui/StardewDishTooltipCard";
 import { GamePixelTooltip } from "../../components/ui/GamePixelTooltip";
-import { GameObjectIcon } from "../../components/ui/GameAssetIcon";
+import { GameObjectIcon, GameUiIcon, SpecificIcon } from "../../components/ui/GameAssetIcon";
 import { DishVisuals } from "../../components/DishVisuals";
 import { PixelModal } from "../../components/ui/PixelModal";
 import type { components } from "../../api/generated/schema";
@@ -17,6 +17,7 @@ import {
   MAX_BLUEPRINT_INGREDIENTS,
   fromDraftView,
   hardGameplayIssues,
+  recoveryForEdibility,
   newBuff,
   toPatchInput,
   type BlueprintFormValues,
@@ -253,6 +254,7 @@ export function BlueprintEditorPage() {
     .filter(Boolean);
 
   const watchedValues = form.watch();
+  const recovery = recoveryForEdibility(watchedValues.edibility);
   const buff = watchedValues.buff ?? null;
   const hardIssues = hardGameplayIssues({ ...watchedValues, ingredients });
   const hasHardIssues = hardIssues.length > 0;
@@ -586,7 +588,7 @@ export function BlueprintEditorPage() {
         <PixelIconStudio
           initialIconUrl={iconUrl ?? null}
           resetKey={draft.draftId}
-          disabled={busy || generation.phase === "streaming" || !canApplyLocal}
+          disabled={step !== 1 || confirmingDiscard || busy || generation.phase === "streaming" || !canApplyLocal}
           onChange={onIconChange}
         />
         <div className="blueprint-step-actions">
@@ -716,7 +718,7 @@ export function BlueprintEditorPage() {
               </div>
               <div className="field">
                 <label htmlFor="categoryLabel">{copy.categoryLabel}</label>
-                <div>
+                <div className="blueprint-picker-row">
                   {categoryLabel ? (
                     <>
                       <span id="categoryLabel" className="picker-value">
@@ -850,7 +852,7 @@ export function BlueprintEditorPage() {
                 </div>
                 <div className="field">
                   <label htmlFor="tags">{copy.tagsLabel}</label>
-                  <div>
+                  <div className="blueprint-picker-row">
                     <span id="tags" className="picker-value blueprint-tags-value">
                       {tagList.length > 0
                         ? tagList.map((tag) => (
@@ -884,7 +886,30 @@ export function BlueprintEditorPage() {
                 </div>
 
                 <div className="field">
-                  <label htmlFor="edibility">{copy.edibilityLabel}</label>
+                  <div className="field-label-row">
+                    <label htmlFor="edibility">{copy.edibilityLabel}</label>
+                    <GamePixelTooltip
+                      className="stardew-signpost"
+                      title={copy.edibilitySignTitle}
+                      lines={[
+                        <span className="stardew-signpost__row" key="energy">
+                          <GameUiIcon name="energy" size={16} variant="recovery" />
+                          {copy.edibilityEnergyFormula}
+                          <b>{recovery ? "+" + recovery.energy : "—"}</b>
+                        </span>,
+                        <span className="stardew-signpost__row" key="health">
+                          <SpecificIcon name="health" size={16} variant="recovery" />
+                          {copy.edibilityHealthFormula}
+                          <b>{recovery ? "+" + recovery.health : "—"}</b>
+                        </span>,
+                        copy.edibilityZero,
+                      ]}
+                    >
+                      <button type="button" className="pixel-help-sign" aria-label={copy.edibilitySignAria}>
+                        ?
+                      </button>
+                    </GamePixelTooltip>
+                  </div>
                   <input
                     id="edibility"
                     type="number"

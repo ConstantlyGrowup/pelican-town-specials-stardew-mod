@@ -22,6 +22,9 @@ export const MAX_FILLINGS = 4;
 /** Toppings and fishing reward stickers share one budget. */
 export const MAX_GARNISHES = 6;
 
+export const MIN_INSTANCE_SCALE = 0.35;
+export const MAX_INSTANCE_SCALE = 1.6;
+
 export type SpriteInstance = {
   instanceId: string;
   kind: SpriteKind;
@@ -32,6 +35,8 @@ export type SpriteInstance = {
   pixels: Pixels;
   offsetX: number;
   offsetY: number;
+  scale?: number;
+  rotationDeg?: number;
 };
 
 export type StudioState = {
@@ -85,15 +90,44 @@ export function addInstance(state: StudioState, instance: SpriteInstance): Studi
   return { ...state, items: [...items, instance], selectedInstanceId: instance.instanceId };
 }
 
+export function clampScale(value: number): number {
+  return Number.isNaN(value) ? 1 : Math.max(MIN_INSTANCE_SCALE, Math.min(MAX_INSTANCE_SCALE, value));
+}
+
+export function normalizeRotation(deg: number): number {
+  if (!Number.isFinite(deg)) return 0;
+  const turn = deg % 360;
+  if (turn <= -180) return turn + 360;
+  if (turn > 180) return turn - 360;
+  return turn || 0; // Avoid displaying negative zero.
+}
+
+export function snapRotation(deg: number, stepDeg = 15): number {
+  return normalizeRotation(stepDeg > 0 ? Math.round(deg / stepDeg) * stepDeg : deg);
+}
+
+type TransformPatch = Partial<Pick<SpriteInstance, "offsetX" | "offsetY" | "scale" | "rotationDeg">>;
+
+export function transformInstance(state: StudioState, instanceId: string, patch: TransformPatch): StudioState {
+  const index = state.items.findIndex((candidate) => candidate.instanceId === instanceId);
+  if (index < 0) return state;
+  const item = state.items[index];
+  const offsetX = clampOffset(patch.offsetX ?? item.offsetX);
+  const offsetY = clampOffset(patch.offsetY ?? item.offsetY);
+  const scale = clampScale(patch.scale ?? item.scale ?? 1);
+  const rotationDeg = normalizeRotation(patch.rotationDeg ?? item.rotationDeg ?? 0);
+  if (
+    offsetX === item.offsetX && offsetY === item.offsetY &&
+    scale === (item.scale ?? 1) && rotationDeg === (item.rotationDeg ?? 0)
+  ) return state;
+
+  const items = state.items.slice();
+  items[index] = { ...item, offsetX, offsetY, scale, rotationDeg };
+  return { ...state, items };
+}
+
 export function moveInstance(state: StudioState, instanceId: string, offsetX: number, offsetY: number): StudioState {
-  return {
-    ...state,
-    items: state.items.map((item) =>
-      item.instanceId === instanceId
-        ? { ...item, offsetX: clampOffset(offsetX), offsetY: clampOffset(offsetY) }
-        : item,
-    ),
-  };
+  return transformInstance(state, instanceId, { offsetX, offsetY });
 }
 
 export function removeInstance(state: StudioState, instanceId: string): StudioState {
@@ -108,39 +142,97 @@ export function selectInstance(state: StudioState, instanceId: string | null): S
   return { ...state, selectedInstanceId: instanceId };
 }
 
-/** The topmost placed part with a visible pixel at (x, y), or null. */
-export function hitTestInstance(state: StudioState, x: number, y: number): string | null {
-  const stack = orderedItems(state.items);
-  for (let index = stack.length - 1; index >= 0; index -= 1) {
-    const item = stack[index];
-    const sx = x - item.offsetX;
-    const sy = y - item.offsetY;
-    if (inBounds(sx, sy) && item.pixels[indexOf(sx, sy) * 4 + 3] > 0) {
-      return item.instanceId;
-    }
-  }
-  return null;
-}
-
-/** Pixel bounds of a part as placed on the canvas (null when fully transparent). */
-export function instanceBounds(item: SpriteInstance): { x: number; y: number; width: number; height: number } | null {
+function pixelBounds(pixels: Pixels) {
   let minX = GRID_SIZE;
   let minY = GRID_SIZE;
   let maxX = -1;
   let maxY = -1;
-  for (let y = 0; y < GRID_SIZE; y += 1) {
-    for (let x = 0; x < GRID_SIZE; x += 1) {
-      if (item.pixels[indexOf(x, y) * 4 + 3] === 0) continue;
-      const tx = x + item.offsetX;
-      const ty = y + item.offsetY;
-      if (!inBounds(tx, ty)) continue;
-      minX = Math.min(minX, tx);
-      minY = Math.min(minY, ty);
-      maxX = Math.max(maxX, tx);
-      maxY = Math.max(maxY, ty);
+  for (let y = 0; y < GRID_SIZE; y++) {
+    for (let x = 0; x < GRID_SIZE; x++) {
+      if (pixels[indexOf(x, y) * 4 + 3] === 0) continue;
+      minX = Math.min(minX, x);
+      minY = Math.min(minY, y);
+      maxX = Math.max(maxX, x);
+      maxY = Math.max(maxY, y);
     }
   }
   return maxX < 0 ? null : { x: minX, y: minY, width: maxX - minX + 1, height: maxY - minY + 1 };
+}
+
+/** Pixel centres have integer coordinates. Never pivot around the clipped destination. */
+export function sourcePivot(pixels: Pixels): { cx: number; cy: number } {
+  const box = pixelBounds(pixels);
+  if (!box) return { cx: (GRID_SIZE - 1) / 2, cy: (GRID_SIZE - 1) / 2 };
+  return { cx: box.x + (box.width - 1) / 2, cy: box.y + (box.height - 1) / 2 };
+}
+
+/** Read only the original RGBA bytes, including through successive transformations. */
+export function renderInstancePixels(item: SpriteInstance): Pixels {
+  const { pixels, offsetX, offsetY } = item;
+  const scale = clampScale(item.scale ?? 1);
+  const angle = normalizeRotation(item.rotationDeg ?? 0);
+  if (scale === 1 && angle === 0) {
+    if (!offsetX && !offsetY) return pixels;
+    const translated = emptyPixels();
+    drawPixels(translated, pixels, offsetX, offsetY);
+    return translated;
+  }
+
+  const { cx, cy } = sourcePivot(pixels);
+  const out = emptyPixels();
+  // Quarter turns have exact integer coefficients. In a mixed odd/even box,
+  // round the half-pixel translation once, keeping the mapping one-to-one.
+  const quarterTurn = angle % 90 === 0;
+  const radians = angle * Math.PI / 180;
+  const cos = quarterTurn ? (angle === 0 ? 1 : angle === 180 ? -1 : 0) : Math.cos(radians);
+  const sin = quarterTurn ? (angle === 90 ? 1 : angle === -90 ? -1 : 0) : Math.sin(radians);
+  const a = cos / scale;
+  const b = sin / scale;
+  const exact = quarterTurn && scale === 1;
+  const originX = exact ? Math.round(cx - a * cx - b * cy) : 0;
+  const originY = exact ? Math.round(cy + b * cx - a * cy) : 0;
+
+  for (let ty = 0; ty < GRID_SIZE; ty++) {
+    const y = ty - offsetY;
+    for (let tx = 0; tx < GRID_SIZE; tx++) {
+      const x = tx - offsetX;
+      // Inverse lookup avoids holes. Positive angles turn clockwise in screen coordinates.
+      const sx = exact ? originX + a * x + b * y : Math.round(cx + a * (x - cx) + b * (y - cy));
+      const sy = exact ? originY - b * x + a * y : Math.round(cy - b * (x - cx) + a * (y - cy));
+      if (!inBounds(sx, sy)) continue;
+      const from = indexOf(sx, sy) * 4;
+      const to = indexOf(tx, ty) * 4;
+      out[to] = pixels[from];
+      out[to + 1] = pixels[from + 1];
+      out[to + 2] = pixels[from + 2];
+      out[to + 3] = pixels[from + 3];
+    }
+  }
+  return out;
+}
+
+/** The topmost placed part with a visible pixel at (x, y), or null. */
+export function hitTestInstance(state: StudioState, x: number, y: number): string | null {
+  if (!inBounds(x, y)) return null;
+  const stack = orderedItems(state.items);
+  const alphaIndex = indexOf(x, y) * 4 + 3;
+  for (let index = stack.length - 1; index >= 0; index--) {
+    const item = stack[index];
+    if (renderInstancePixels(item)[alphaIndex] > 0) return item.instanceId;
+  }
+  return null;
+}
+
+export function instanceBounds(item: SpriteInstance) {
+  return pixelBounds(renderInstancePixels(item));
+}
+
+/** Keep an on-canvas target for the next gesture, even after severe clipping. */
+export function transformVisibleInstance(state: StudioState, id: string, patch: TransformPatch): StudioState | null {
+  const next = transformInstance(state, id, patch);
+  if (next === state) return state;
+  const item = next.items.find((part) => part.instanceId === id);
+  return item && instanceBounds(item) ? next : null;
 }
 
 export function indexOf(x: number, y: number): number {
@@ -152,7 +244,7 @@ export function inBounds(x: number, y: number): boolean {
 }
 
 export function clampOffset(value: number): number {
-  return Math.max(-MAX_OFFSET, Math.min(MAX_OFFSET, value));
+  return Math.max(-MAX_OFFSET, Math.min(MAX_OFFSET, Math.round(value))) || 0;
 }
 
 /** "#RRGGBB" → [r, g, b]; invalid input yields null. */
@@ -211,7 +303,7 @@ export function composite(state: StudioState): Pixels {
     drawPixels(out, state.base);
   }
   for (const item of orderedItems(state.items)) {
-    drawPixels(out, item.pixels, item.offsetX, item.offsetY);
+    drawPixels(out, renderInstancePixels(item));
   }
   state.paint.forEach((cell, index) => {
     if (cell === undefined) {
@@ -450,8 +542,4 @@ export function toBase64(bytes: Uint8Array): string {
     binary += String.fromCharCode(byte);
   }
   return btoa(binary);
-}
-
-export function pngDataUrl(pixels: Pixels): string {
-  return `data:image/png;base64,${toBase64(encodePng(pixels))}`;
 }

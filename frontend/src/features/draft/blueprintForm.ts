@@ -145,6 +145,13 @@ function inRange(value: number, range: { min: number; max: number }): boolean {
   return Number.isInteger(value) && value >= range.min && value <= range.max;
 }
 
+/** Same integer rounding as RecoverySpec in domain/dish.py for both live previews. */
+export function recoveryForEdibility(edibility: number) {
+  if (!inRange(edibility, EDIBILITY_RANGE)) return null;
+  const energy = Math.ceil(edibility * 2.5);
+  return { energy, health: Math.floor(energy * 0.45) };
+}
+
 /** Blocking gameplay problems; an empty list means the values may be saved and archived. */
 export function hardGameplayIssues(values: BlueprintFormValues): HardIssue[] {
   const issues: HardIssue[] = [];

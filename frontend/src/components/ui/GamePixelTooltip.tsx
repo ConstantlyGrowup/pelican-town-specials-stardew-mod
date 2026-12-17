@@ -13,6 +13,7 @@ import { createPortal } from "react-dom";
 type GamePixelTooltipProps = {
   /** Headline in the pixel font (the part's name). */
   title: string;
+  className?: string;
   /** Extra lines: layer, category or how to unlock. */
   lines?: ReactNode[];
   /** Exactly one focusable element (usually a button). */
@@ -27,7 +28,7 @@ type Position = { left: number; top: number; below: boolean };
  * focus, is linked to the trigger with `aria-describedby`, and renders in a
  * portal so scrolling panels never clip it.
  */
-export function GamePixelTooltip({ title, lines = [], children }: GamePixelTooltipProps) {
+export function GamePixelTooltip({ title, lines = [], children, className }: GamePixelTooltipProps) {
   const id = useId();
   const anchorRef = useRef<HTMLSpanElement>(null);
   const tipRef = useRef<HTMLSpanElement>(null);
@@ -39,20 +40,26 @@ export function GamePixelTooltip({ title, lines = [], children }: GamePixelToolt
       setPosition(null);
       return;
     }
-    const anchor = anchorRef.current?.getBoundingClientRect();
-    const tip = tipRef.current?.getBoundingClientRect();
-    if (!anchor) {
-      return;
+    function positionTip() {
+      const anchor = anchorRef.current?.getBoundingClientRect();
+      const tip = tipRef.current?.getBoundingClientRect();
+      if (!anchor || !tip) return;
+      const below = anchor.top - tip.height - 10 < 8;
+      const idealTop = below ? anchor.bottom + 10 : anchor.top - tip.height - 10;
+      const idealLeft = anchor.left + (anchor.width - tip.width) / 2;
+      setPosition({
+        top: Math.max(8, Math.min(idealTop, window.innerHeight - tip.height - 8)),
+        left: Math.max(8, Math.min(idealLeft, window.innerWidth - tip.width - 8)),
+        below,
+      });
     }
-    const tipWidth = tip?.width ?? 0;
-    const tipHeight = tip?.height ?? 0;
-    const left = Math.min(
-      Math.max(8, anchor.left + anchor.width / 2 - tipWidth / 2),
-      Math.max(8, window.innerWidth - tipWidth - 8),
-    );
-    const below = anchor.top - tipHeight - 10 < 8;
-    const top = below ? anchor.bottom + 10 : anchor.top - tipHeight - 10;
-    setPosition({ left, top, below });
+    positionTip();
+    window.addEventListener("resize", positionTip);
+    window.addEventListener("scroll", positionTip, true);
+    return () => {
+      window.removeEventListener("resize", positionTip);
+      window.removeEventListener("scroll", positionTip, true);
+    };
   }, [open]);
 
   const trigger = isValidElement(children)
@@ -78,7 +85,7 @@ export function GamePixelTooltip({ title, lines = [], children }: GamePixelToolt
             ref={tipRef}
             id={id}
             role="tooltip"
-            className={`game-tooltip${position?.below ? " is-below" : ""}`}
+            className={`game-tooltip${className ? " " + className : ""}${position?.below ? " is-below" : ""}`}
             style={
               position
                 ? { left: position.left, top: position.top }

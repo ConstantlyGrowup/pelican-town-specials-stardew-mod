@@ -28,6 +28,12 @@ const CURSOR_SPRITES = {
   gold: { x: 416, y: 464, width: 16, height: 16 },
 } satisfies Record<string, SpriteRect>;
 
+// The green recovery cross and red heart are off the atlas's usual 16px grid.
+const RECOVERY_SYMBOLS = {
+  energy: { x: 0, y: 411, width: 16, height: 16 },
+  health: { x: 171, y: 513, width: 12, height: 12 },
+} satisfies Record<string, SpriteRect>;
+
 const SPECIFIC_ICON_URLS = {
   edibility: "/assets/game/specific-icons/饱腹度.png",
   createFirstDish: "/assets/game/specific-icons/创建第一道菜.png",
@@ -110,6 +116,7 @@ export type GameUiIconName = keyof typeof CURSOR_SPRITES;
 
 type GameUiIconProps = {
   name: GameUiIconName;
+  variant?: "default" | "recovery";
   size?: number;
   alt?: string;
   className?: string;
@@ -118,15 +125,17 @@ type GameUiIconProps = {
 /** Renders a small, fixed UI icon from the supplied localized Cursors atlas. */
 export function GameUiIcon({
   name,
+  variant,
   size = 24,
   alt,
   className = "",
 }: GameUiIconProps) {
   const classNames = `game-asset-icon game-ui-icon game-ui-icon--${name}${className ? ` ${className}` : ""}`;
+  const tile = variant === "recovery" && name === "energy" ? RECOVERY_SYMBOLS.energy : CURSOR_SPRITES[name];
   return (
     <span
       className={classNames}
-      style={spriteStyle(CURSORS_URL, CURSORS_WIDTH, CURSORS_HEIGHT, CURSOR_SPRITES[name], size)}
+      style={spriteStyle(CURSORS_URL, CURSORS_WIDTH, CURSORS_HEIGHT, tile, size)}
       role={alt ? "img" : undefined}
       aria-label={alt}
       aria-hidden={alt ? undefined : true}
@@ -138,6 +147,7 @@ export type SpecificIconName = keyof typeof SPECIFIC_ICON_URLS;
 
 type SpecificIconProps = {
   name: SpecificIconName;
+  variant?: "default" | "recovery";
   size?: number;
   alt?: string;
   className?: string;
@@ -146,13 +156,26 @@ type SpecificIconProps = {
 /** Renders one of the user-supplied, individually extracted semantic icons. */
 export function SpecificIcon({
   name,
+  variant,
   size = 32,
   alt,
   className = "",
 }: SpecificIconProps) {
+  const classNames = `specific-icon specific-icon--${name}${className ? ` ${className}` : ""}`;
+  if (variant === "recovery" && name === "health") {
+    return (
+      <span
+        className={classNames}
+        style={spriteStyle(CURSORS_URL, CURSORS_WIDTH, CURSORS_HEIGHT, RECOVERY_SYMBOLS.health, size)}
+        role={alt ? "img" : undefined}
+        aria-label={alt}
+        aria-hidden={alt ? undefined : true}
+      />
+    );
+  }
   return (
     <img
-      className={`specific-icon specific-icon--${name}${className ? ` ${className}` : ""}`}
+      className={classNames}
       src={SPECIFIC_ICON_URLS[name]}
       alt={alt ?? ""}
       width={size}
