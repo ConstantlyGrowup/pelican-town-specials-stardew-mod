@@ -6,16 +6,21 @@
 
 | 字段 | 值 |
 |---|---|
-| overall_state | v2_skeleton_integrated |
-| project_phase | v2.0 桌面端骨架（T1–T6B）已整合至 `feat/mvp-implementation`；正式发布版本仍为 v1.5.7 |
+| overall_state | v2_t7_accepted |
+| project_phase | v2.0 桌面端 T1–T7C 已整合至 `feat/mvp-implementation`；正式发布版本仍为 v1.5.7 |
 | product_implementation_started | true |
 | active_session_id | 无 |
 | active_session_state | 无 |
 | active_session_type | 无 |
-| current_task | 无；最近完成 T1–T6B 版本整合 |
+| current_task | 无；最近完成 T7A–T7C 并通过用户实景验收 |
 | blocker | 无 |
-| next_action | 进入 T7 阶段（按 v2 总控方案与任务包）；main 合并、tag 与 Release 均未授权。 |
+| next_action | 按 v2 总控方案确定下一任务包；main 合并、tag 与 Release 均未授权。 |
 | collaboration_model | 2026-12-03 起启用「纯顶层规划会话（只给规划与任务包，不改代码、不亲自验收）+ 外部开发自跑测试 / 美术自查复看 + 用户亲自打开应用验收」范式（不再单独设 QA Agent，详见 `AGENTS.md`）；旧 Session 记录仅作历史 |
+
+### 2026-12-17 T7 阶段验收与整合
+
+- A6/T7 像素美术、触感像素按钮与错误提示（T7A）、蓝图画布变换与选择器优化（T7B）、成就与贴纸奖励及菜单开箱庆祝（T7C）经用户实景验收通过。
+- 按用户授权快进整合并推送 `feat/mvp-implementation`；`main` 未改动，未创建或推送 tag / Release。
 
 ### 2026-12-16 v2.0 桌面端骨架版本整合
 
