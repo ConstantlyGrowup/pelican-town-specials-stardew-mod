@@ -2,13 +2,13 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { apiClient, assetUrl, getCsrfToken } from "../../api/client";
-import homeHeroBannerUrl from "../../assets/brand/home-hero-banner.webp";
 import { GameUiIcon, SpecificIcon } from "../../components/ui/GameAssetIcon";
 import { PixelModal } from "../../components/ui/PixelModal";
 import type { components } from "../../api/generated/schema";
 import { useCopy } from "../../i18n/locale";
 import { GamePixelTooltip } from "../../components/ui/GamePixelTooltip";
 import { ParchmentSkeleton } from "../../components/ui/ParchmentSkeleton";
+import { HomeHeroCarousel } from "./HomeHeroCarousel";
 
 type DraftSortBy = "updatedAt" | "createdAt";
 type DraftSortOrder = "desc" | "asc";
@@ -189,12 +189,7 @@ export function HomePage({ pollIntervalMs = 2000 }: { pollIntervalMs?: number })
 
   return (
     <main className="home-page" aria-labelledby="home-title">
-      <section className="hero" aria-label={copy.heroAlt}>
-        <div className="hero-media">
-          {/* T5A: the de-yellowed tavern banner, shown whole (no crop, no overlaid text). */}
-          <img src={homeHeroBannerUrl} alt={copy.heroAlt} width={1600} height={686} />
-        </div>
-      </section>
+      <HomeHeroCarousel />
 
       <h1 id="home-title" className="visually-hidden">{copy.productName}</h1>
       <nav className="home-portal-grid" aria-label={copy.quickLinksLabel}>

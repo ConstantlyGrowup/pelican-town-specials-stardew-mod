@@ -1316,3 +1316,320 @@
     transform: none;
   }
 }
+
+/* ==========================================================================
+   Tech Pack T8: the home KV showcase in a carved Stardew oak frame.
+   Three 1200x500 scenes stack in a 2.4:1 window; the title art covers the
+   left 550/1200 of it, the theme button sits in the bottom-left space A8
+   kept clear, and the controls hang under the frame so nothing covers the
+   picture. Everything pixel stays pixelated.
+   ========================================================================== */
+.home-kv-hero {
+  position: relative;
+  margin: 4px 0 14px;
+  outline: none;
+}
+
+.home-kv-hero:focus-visible .home-kv-frame {
+  outline: 3px solid var(--pts-honey);
+  outline-offset: 3px;
+}
+
+/*
+ * The 144px nine-slice is drawn on a 3x grid, so a 12px edge shows every
+ * frame pixel at exactly one CSS pixel. Its innermost two pixels are clear:
+ * the dark walnut background shows through as the recessed inner line.
+ * The edges repeat ("round") so the grain marks stay instead of smearing.
+ */
+.home-kv-frame {
+  position: relative;
+  border: 12px solid transparent;
+  border-image: url("../assets/brand/kv/kv-wood-frame-9slice.png") 36 / 12px round;
+  border-radius: 2px;
+  background: #341a10;
+  box-shadow: 0 3px 0 rgba(88, 41, 22, 0.45), 0 12px 26px rgba(53, 24, 16, 0.22);
+  image-rendering: crisp-edges;
+  image-rendering: pixelated;
+}
+
+.home-kv-viewport {
+  position: relative;
+  overflow: hidden;
+  aspect-ratio: 1200 / 500;
+  background: #341a10;
+}
+
+/* A thin inset shade so the scene sits a step behind the oak. */
+.home-kv-viewport::after {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  content: "";
+  box-shadow: inset 0 2px 0 rgba(52, 26, 16, 0.55), inset 0 0 0 1px rgba(52, 26, 16, 0.4);
+  pointer-events: none;
+}
+
+/*
+ * The incoming slide fades in on top; the outgoing one stays solid beneath
+ * until the fade ends, so a switch never flashes the background.
+ */
+.home-kv-slide {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  visibility: hidden;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0s linear 240ms, visibility 0s linear 240ms;
+}
+
+.home-kv-slide.is-active {
+  z-index: 1;
+  visibility: visible;
+  opacity: 1;
+  pointer-events: auto;
+  transition: opacity 240ms ease-out, visibility 0s;
+}
+
+.home-kv-scene,
+.home-kv-title {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: block;
+  max-width: none;
+  height: 100%;
+  user-select: none;
+  image-rendering: crisp-edges;
+  image-rendering: pixelated;
+}
+
+.home-kv-scene {
+  width: 100%;
+}
+
+/* 550 / 1200 = 45.8333%: the title art shares the scene's 240x100 grid. */
+.home-kv-title {
+  width: 45.8333%;
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(4px);
+  transition: opacity 240ms ease-out 60ms, transform 240ms ease-out 60ms;
+}
+
+.is-active > .home-kv-title {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+/* The theme button: one compact line, a solid base, sinks on press. */
+.home-kv-cta {
+  --kv-cta-bg: #f2bd5b;
+  --kv-cta-bg-hover: #f6ca74;
+  --kv-cta-ink: #4a2315;
+  --kv-cta-edge: #4a2315;
+  --kv-cta-light: rgba(255, 246, 214, 0.7);
+  position: absolute;
+  bottom: 7.5%;
+  left: 4.5%;
+  z-index: 2;
+  padding: 8px 16px;
+  color: var(--kv-cta-ink);
+  font-family: var(--pts-font-pixel);
+  font-size: 16px;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  background: var(--kv-cta-bg);
+  border: 2px solid var(--kv-cta-edge);
+  border-radius: 6px;
+  box-shadow: inset 0 2px 0 var(--kv-cta-light), 0 3px 0 var(--kv-cta-edge), 0 6px 12px rgba(30, 12, 6, 0.3);
+  transition:
+    background var(--pts-motion-fast) ease-out,
+    box-shadow 90ms ease-out,
+    transform 90ms ease-out;
+}
+
+.home-kv-cta--menu {
+  --kv-cta-bg: #58255e;
+  --kv-cta-bg-hover: #67306e;
+  --kv-cta-ink: #fce7a8;
+  --kv-cta-edge: #2c0f30;
+  --kv-cta-light: rgba(222, 168, 230, 0.35);
+}
+
+.home-kv-cta--fishing {
+  --kv-cta-bg: #1f516b;
+  --kv-cta-bg-hover: #285f7c;
+  --kv-cta-ink: #f6d274;
+  --kv-cta-edge: #0e2a39;
+  --kv-cta-light: rgba(164, 214, 236, 0.35);
+}
+
+.home-kv-cta:hover,
+.home-kv-cta:focus-visible {
+  background: var(--kv-cta-bg-hover);
+  transform: translateY(-1px);
+  box-shadow: inset 0 2px 0 var(--kv-cta-light), 0 4px 0 var(--kv-cta-edge), 0 8px 14px rgba(30, 12, 6, 0.32);
+}
+
+.home-kv-cta:focus-visible {
+  outline: 2px solid #fce7a8;
+  outline-offset: 3px;
+}
+
+.home-kv-cta:active {
+  transform: translateY(2px);
+  box-shadow: inset 0 2px 0 var(--kv-cta-light), 0 1px 0 var(--kv-cta-edge);
+}
+
+/* The oak control dock hangs from the middle of the frame's bottom edge. */
+.home-kv-controls {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: fit-content;
+  height: 28px;
+  margin: -3px auto 0;
+  padding: 0 8px 2px;
+  background: #974622;
+  border: 2px solid #341a10;
+  border-top: 0;
+  border-radius: 0 0 8px 8px;
+  box-shadow: inset 0 2px 0 #582916, inset 0 -3px 0 #7a3920, 0 4px 10px rgba(53, 24, 16, 0.18);
+}
+
+.home-kv-arrow {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 20px;
+  padding: 0 0 2px;
+  color: #fce7a8;
+  font-family: var(--pts-font-pixel);
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+  background: #7a3920;
+  border: 1.5px solid #341a10;
+  border-radius: 4px;
+  box-shadow: inset 0 1px 0 rgba(244, 188, 104, 0.45), 0 2px 0 #341a10;
+  transition: background var(--pts-motion-fast) ease-out, transform 90ms ease-out, box-shadow 90ms ease-out;
+}
+
+.home-kv-arrow:hover,
+.home-kv-arrow:focus-visible {
+  background: #b85d32;
+  transform: translateY(-1px);
+  box-shadow: inset 0 1px 0 rgba(244, 188, 104, 0.55), 0 3px 0 #341a10;
+}
+
+.home-kv-arrow:active {
+  transform: translateY(1px);
+  box-shadow: inset 0 1px 0 rgba(244, 188, 104, 0.35), 0 1px 0 #341a10;
+}
+
+.home-kv-dots {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.home-kv-dot {
+  display: grid;
+  place-items: center;
+  min-width: 18px;
+  height: 20px;
+  padding: 0 4px;
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+  border-radius: 3px;
+}
+
+/* A square pixel lamp; the current slide stretches into a warm gold bar. */
+.home-kv-dot::before {
+  width: 10px;
+  height: 10px;
+  content: "";
+  background: #d88740;
+  border: 2px solid #341a10;
+  box-shadow: inset 0 2px 0 rgba(244, 188, 104, 0.5);
+  transition: width 240ms ease-out, background 240ms ease-out;
+}
+
+.home-kv-dot:hover::before {
+  background: #e5a250;
+}
+
+.home-kv-dot.is-active::before {
+  width: 26px;
+  background: #f4bc68;
+  box-shadow: inset 0 2px 0 rgba(255, 246, 214, 0.75), 0 0 6px rgba(246, 210, 116, 0.55);
+}
+
+.home-kv-arrow:focus-visible,
+.home-kv-dot:focus-visible {
+  outline: 2px solid #f6d274;
+  outline-offset: 2px;
+}
+
+@media (max-width: 640px) {
+  .home-kv-frame {
+    border-width: 8px;
+    border-image-width: 8px;
+  }
+
+  .home-kv-cta {
+    bottom: 6%;
+    left: 4%;
+    padding: 4px 10px;
+    font-size: 12px;
+    border-width: 1.5px;
+    border-radius: 4px;
+    box-shadow: inset 0 1px 0 var(--kv-cta-light), 0 2px 0 var(--kv-cta-edge), 0 3px 8px rgba(30, 12, 6, 0.28);
+  }
+
+  .home-kv-cta:hover,
+  .home-kv-cta:focus-visible {
+    box-shadow: inset 0 1px 0 var(--kv-cta-light), 0 3px 0 var(--kv-cta-edge);
+  }
+
+  .home-kv-controls {
+    gap: 6px;
+    height: 26px;
+  }
+}
+
+/* The narrowest phones: the button shrinks so it stays under the title art. */
+@media (max-width: 420px) {
+  .home-kv-cta {
+    bottom: 4%;
+    padding: 2px 8px;
+    border-width: 1px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .home-kv-slide,
+  .home-kv-slide.is-active,
+  .home-kv-title,
+  .home-kv-cta,
+  .home-kv-arrow,
+  .home-kv-dot::before {
+    transition: none;
+  }
+
+  .home-kv-title,
+  .home-kv-cta:hover,
+  .home-kv-cta:focus-visible,
+  .home-kv-cta:active,
+  .home-kv-arrow:hover,
+  .home-kv-arrow:focus-visible,
+  .home-kv-arrow:active {
+    transform: none;
+  }
+}

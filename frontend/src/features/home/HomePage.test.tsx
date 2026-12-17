@@ -145,6 +145,20 @@ describe("home page draft dashboard", () => {
     expect(screen.getByText(copy.draftStatusLabels.REVIEWABLE)).toBeVisible();
   });
 
+  it("shows the framed three-theme KV carousel instead of the old static banner", () => {
+    const { container } = renderPage();
+
+    const carousel = screen.getByRole("region", { name: copy.heroCarouselLabel });
+    expect(carousel).toHaveClass("home-kv-hero");
+    expect(carousel.querySelectorAll(".home-kv-slide")).toHaveLength(3);
+    expect(within(carousel).getByRole("button", { name: copy.heroSlideGusCta })).toBeVisible();
+    expect(container.querySelector(".hero, .hero-media")).toBeNull();
+    expect(container.querySelector('img[src*="home-hero-banner"]')).toBeNull();
+    // The carousel sits above the heading and the three portals.
+    const portals = container.querySelector(".home-portal-grid") as HTMLElement;
+    expect(carousel.compareDocumentPosition(portals) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it("removes the draft section after loading an empty list", async () => {
     server.use(
       http.get("/api/v1/drafts", () =>
