@@ -36,6 +36,7 @@ from pelican_town_specials.api.routes import (
     pixel_studio,
     session,
     settings,
+    stardew,
 )
 from pelican_town_specials.api.routes.app_control import ActivityTracker
 from pelican_town_specials.api.routes.settings import ProviderKeyStore
@@ -78,6 +79,7 @@ from pelican_town_specials.application.settings import (
     ProviderSettingsService,
     SecretStore,
 )
+from pelican_town_specials.application.stardew_install import StardewInstallService
 from pelican_town_specials.application.telemetry import (
     TelemetryRecorder,
     TelemetryService,
@@ -482,6 +484,9 @@ def create_app(
     app.state.attempt_registry = attempt_registry
     app.state.export_repository = resolved_export_repository
     app.state.export_service = resolved_export_service
+    app.state.stardew_install_service = StardewInstallService(
+        resolved_workspace, resolved_export_service, _default_open_folder()
+    )
     menu_templates = MenuTemplateCatalog(
         menu_templates_dir or _resolve_repo_root() / MENU_TEMPLATES_DIR
     )
@@ -522,6 +527,7 @@ def create_app(
     app.include_router(catalog.router, prefix="/api/v1")
     app.include_router(meta.router, prefix="/api/v1")
     app.include_router(exports.router, prefix="/api/v1")
+    app.include_router(stardew.router, prefix="/api/v1")
     app.include_router(diagnostics.router, prefix="/api/v1")
     app.include_router(pixel_studio.router, prefix="/api/v1")
     app.include_router(fishing.router, prefix="/api/v1")
@@ -638,8 +644,7 @@ def _load_default_catalog() -> VanillaCatalog:
 def _default_open_folder() -> Callable[[Path], None] | None:
     """Return the OS file explorer opener on Windows; None elsewhere.
 
-    The export service always verifies the target stays inside the registered
-    exports directory before invoking this adapter (ruling R17-3).
+    Each service validates its own export or game directory before opening it.
     """
     if os.name == "nt":
         return os.startfile  # type: ignore[return-value,unused-ignore]

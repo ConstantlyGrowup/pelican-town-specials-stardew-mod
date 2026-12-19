@@ -1,3 +1,4 @@
+import { installStardewRoutes } from "./support/stardew";
 import { installMenuTemplates } from "./support/menu-templates";
 import { expect, test, type Page, type Route } from "@playwright/test";
 
@@ -346,6 +347,7 @@ function nextBlueprintDraft(current: Draft | undefined, generatePreview = false)
 }
 
 async function installApiRoutes(page: Page, state: JourneyState): Promise<void> {
+  await installStardewRoutes(page);
   await page.route("/session/bootstrap", (route: Route) => {
     void route.fulfill({ status: 204, headers: { "X-PTS-CSRF": CSRF } });
   });
@@ -810,7 +812,8 @@ test.describe("full journey", () => {
     // 10. Bring It In-Game and download the ZIP.
     await expect(page.getByRole("heading", { name: "带进游戏" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "家庭菜单" })).toBeVisible();
-    await expect(page.getByText(/安装 SMAPI 与 Content Patcher/)).toBeVisible();
+    await expect(page.getByRole("button", { name: /一键装进星露谷 Mods/ })).toBeDisabled();
+    await expect(page.getByRole("button", { name: /查看像素图文安装手册/ })).toBeVisible();
 
     const downloadPromise = page.waitForEvent("download");
     await page.getByRole("button", { name: "下载 Mod ZIP" }).click();

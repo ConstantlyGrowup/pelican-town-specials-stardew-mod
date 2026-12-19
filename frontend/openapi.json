@@ -1520,6 +1520,151 @@
         }
       }
     },
+    "/api/v1/exports/{export_id}/install-to-mods": {
+      "post": {
+        "summary": "Install Export To Mods",
+        "operationId": "install_export_to_mods_api_v1_exports__export_id__install_to_mods_post",
+        "parameters": [
+          {
+            "name": "export_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Export Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModInstallResultView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/stardew/environment": {
+      "get": {
+        "summary": "Inspect Environment",
+        "operationId": "inspect_environment_api_v1_stardew_environment_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StardewEnvironmentView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/stardew/install-path": {
+      "put": {
+        "summary": "Set Install Path",
+        "operationId": "set_install_path_api_v1_stardew_install_path_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InstallPathRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StardewEnvironmentView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/stardew/resolve-shortcut": {
+      "post": {
+        "summary": "Resolve Shortcut",
+        "operationId": "resolve_shortcut_api_v1_stardew_resolve_shortcut_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_resolve_shortcut_api_v1_stardew_resolve_shortcut_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StardewEnvironmentView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/stardew/open-mods-folder": {
+      "post": {
+        "summary": "Open Mods Folder",
+        "operationId": "open_mods_folder_api_v1_stardew_open_mods_folder_post",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          }
+        }
+      }
+    },
     "/api/v1/pixel-studio/manifest": {
       "get": {
         "summary": "Get Manifest",
@@ -2841,6 +2986,21 @@
           "file"
         ],
         "title": "Body_import_menu_package_api_v1_menus_import_package_post"
+      },
+      "Body_resolve_shortcut_api_v1_stardew_resolve_shortcut_post": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "contentMediaType": "application/octet-stream",
+            "title": "File",
+            "description": "Stardew Valley .lnk or .url, up to 1 MiB"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "title": "Body_resolve_shortcut_api_v1_stardew_resolve_shortcut_post"
       },
       "Body_upload_image_api_v1_assets_images_post": {
         "properties": {
@@ -4572,6 +4732,22 @@
         ],
         "title": "IngredientCatalogSearchResult"
       },
+      "InstallPathRequest": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "maxLength": 32767,
+            "minLength": 1,
+            "title": "Path"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "path"
+        ],
+        "title": "InstallPathRequest"
+      },
       "Language": {
         "type": "string",
         "enum": [
@@ -5373,6 +5549,34 @@
           "value"
         ],
         "title": "MetaOption"
+      },
+      "ModInstallResultView": {
+        "properties": {
+          "installedPath": {
+            "type": "string",
+            "title": "Installedpath"
+          },
+          "packFolderName": {
+            "type": "string",
+            "title": "Packfoldername"
+          },
+          "replacedExisting": {
+            "type": "boolean",
+            "title": "Replacedexisting"
+          },
+          "environment": {
+            "$ref": "#/components/schemas/StardewEnvironmentView"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "installedPath",
+          "packFolderName",
+          "replacedExisting",
+          "environment"
+        ],
+        "title": "ModInstallResultView"
       },
       "Page_CookbookDishSummary_": {
         "properties": {
@@ -6278,6 +6482,89 @@
           "SKIPPED"
         ],
         "title": "StageStatus"
+      },
+      "StardewEnvironmentView": {
+        "properties": {
+          "detected": {
+            "type": "boolean",
+            "title": "Detected"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "SAVED",
+              "ENV",
+              "STEAM",
+              "GOG",
+              "DEFAULT",
+              "NONE"
+            ],
+            "title": "Source"
+          },
+          "gameDir": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gamedir"
+          },
+          "modsDir": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Modsdir"
+          },
+          "gameExeFound": {
+            "type": "boolean",
+            "title": "Gameexefound"
+          },
+          "smapiInstalled": {
+            "type": "boolean",
+            "title": "Smapiinstalled"
+          },
+          "contentPatcherInstalled": {
+            "type": "boolean",
+            "title": "Contentpatcherinstalled"
+          },
+          "contentPatcherVersion": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contentpatcherversion"
+          },
+          "contentPatcherOutdated": {
+            "type": "boolean",
+            "title": "Contentpatcheroutdated"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "detected",
+          "source",
+          "gameDir",
+          "modsDir",
+          "gameExeFound",
+          "smapiInstalled",
+          "contentPatcherInstalled",
+          "contentPatcherVersion",
+          "contentPatcherOutdated"
+        ],
+        "title": "StardewEnvironmentView"
       },
       "StartGenerationRequest": {
         "properties": {

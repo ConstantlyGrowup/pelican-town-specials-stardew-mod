@@ -213,10 +213,13 @@ class ExportService:
 
     def download_export(self, export_id: UUID) -> BinaryIO:
         record = self._get_record(export_id)
-        if record.artifact_asset_id is None:
+        if record.status != ExportStatus.SUCCEEDED or record.artifact_asset_id is None:
             raise self._export_not_ready_error()
         try:
-            return self._assets.open(record.artifact_asset_id)
+            artifact = self._assets.stat(record.artifact_asset_id)
+            if artifact.kind != AssetKind.EXPORT_ZIP:
+                raise self._export_not_ready_error()
+            return self._assets.open(artifact)
         except (AssetNotFoundError, ValueError) as exc:
             raise self._export_not_ready_error() from exc
 

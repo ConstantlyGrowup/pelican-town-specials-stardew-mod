@@ -487,3 +487,22 @@ def test_frameless_frame_never_pads_the_form_on_resize(monkeypatch: pytest.Monke
         frame._window_proc(1, wm_size, state, 0)
     assert form.Padding == "untouched"
     assert form.invoked == []
+
+
+def test_pick_stardew_directory_is_native_and_handles_cancel(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from types import SimpleNamespace
+
+    monkeypatch.setitem(sys.modules, "webview", SimpleNamespace(FileDialog=SimpleNamespace(FOLDER=20)))
+    api = DesktopShellApi()
+    assert api.pick_stardew_directory() is None
+    choices = iter([(str(tmp_path),), None])
+
+    def pick(mode: int):
+        assert mode == 20
+        return next(choices)
+
+    api.attach(SimpleNamespace(events=_FakeEvents(), create_file_dialog=pick))
+    assert api.pick_stardew_directory() == str(tmp_path)
+    assert api.pick_stardew_directory() is None

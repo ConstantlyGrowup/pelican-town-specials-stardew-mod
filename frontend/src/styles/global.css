@@ -1268,8 +1268,7 @@ input[type="checkbox"] {
   list-style: none;
 }
 
-.ingredient-row,
-.step-item {
+.ingredient-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1980,70 +1979,9 @@ input[type="checkbox"] {
   background: var(--pts-success-bg);
 }
 
-.steps-panel {
-  background: var(--pts-paper);
-}
-
-.bring-summary {
-  margin-bottom: 16px;
-  background: var(--pts-highlight);
-}
-
-.bring-summary h2 {
-  margin: 0 0 10px;
-  font-size: 30px;
-}
-
 .export-stamp-success {
   color: #ffffff;
   background: var(--pts-success);
-}
-
-.steps-list {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.steps-list .step-item {
-  display: flex;
-  gap: 12px;
-  margin-bottom: 10px;
-  padding: 12px 0;
-  border-bottom: 2px solid var(--pts-paper-muted);
-}
-
-.steps-list .step-item:last-child {
-  margin-bottom: 0;
-  border-bottom: 0;
-}
-
-.steps-list h3 {
-  margin: 0 0 4px;
-  font-size: 17px;
-}
-
-.steps-list p {
-  margin: 0;
-}
-
-.step-item {
-  align-items: start;
-  justify-content: start;
-  border-width: 0 0 2px;
-}
-
-.step-number {
-  display: grid;
-  width: 30px;
-  height: 30px;
-  flex: 0 0 30px;
-  place-items: center;
-  color: #ffffff;
-  background: var(--pts-wood);
-  border: 1px solid var(--pts-line-strong);
-  font-family: var(--pts-font-mono);
-  font-weight: 600;
 }
 
 .picker-backdrop,
@@ -5577,7 +5515,6 @@ main > h1,
 .gus-comment,
 .selected-dish,
 .stat-row,
-.step-item,
 .ingredient-row,
 .settings-key-field,
 .dish-slot,

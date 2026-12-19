@@ -1,3 +1,4 @@
+import { installStardewRoutes } from "./stardew";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -148,6 +149,7 @@ export function task21Draft(mode: "ASK_GUS" | "BLUEPRINT", status: string) {
 }
 
 export async function installTask21Routes(page: Page): Promise<void> {
+  await installStardewRoutes(page);
   await page.route("**/session/status", (route) =>
     route.fulfill({ status: 200, headers: { "X-PTS-CSRF": "task21-csrf" }, body: "" }),
   );

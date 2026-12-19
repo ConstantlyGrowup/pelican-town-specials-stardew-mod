@@ -133,6 +133,19 @@ class DesktopShellApi:
         if self._window is not None:
             Thread(target=_destroy_quietly, args=(self._window,), daemon=True).start()
 
+    def pick_stardew_directory(self) -> str | None:
+        if self._window is None:
+            return None
+        import webview
+
+        dialogs = getattr(webview, "FileDialog", None)
+        folder = dialogs.FOLDER if dialogs is not None else webview.FOLDER_DIALOG
+        selected = self._window.create_file_dialog(folder)
+        if not selected:
+            return None
+        path = Path(selected[0])
+        return str(path) if path.is_absolute() else None
+
     def is_maximized(self) -> bool:
         return self._maximized
 

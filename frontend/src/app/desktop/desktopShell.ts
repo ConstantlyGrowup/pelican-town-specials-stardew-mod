@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 
 /** The eight window edges the desktop shell can resize from (Tech Pack T6A). */
 export type ResizeEdge =
@@ -29,14 +29,19 @@ export type DesktopShellApi = {
   close: () => Promise<void>;
   is_maximized: () => Promise<boolean>;
   get_shell_info: () => Promise<{ shell: string; frameless: boolean; platform: string }>;
+  pick_stardew_directory?: () => Promise<string | null>;
   start_resize?: (edge: ResizeEdge) => Promise<boolean>;
 };
 
 type PywebviewWindow = Window & { pywebview?: { api?: Partial<DesktopShellApi> } };
 
+function bridge() {
+  return (window as PywebviewWindow).pywebview?.api;
+}
+
 /** The desktop shell API, or null in a normal browser (or before pywebview is ready). */
 export function readDesktopShellApi(): DesktopShellApi | null {
-  const api = (window as PywebviewWindow).pywebview?.api;
+  const api = bridge();
   if (
     api &&
     typeof api.minimize === "function" &&
@@ -48,15 +53,23 @@ export function readDesktopShellApi(): DesktopShellApi | null {
   return null;
 }
 
-/** Follows pywebview's late injection: the bridge arrives with a `pywebviewready` event. */
+function onBridgeReady(notify: () => void) {
+  window.addEventListener("pywebviewready", notify);
+  return () => window.removeEventListener("pywebviewready", notify);
+}
+
+function readStardewPicker() {
+  return bridge()?.pick_stardew_directory;
+}
+
+// pywebview adds its methods to an `api` object that already exists. Each hook
+// therefore watches the methods it needs: the object's identity never changes.
+export function useStardewPicker() {
+  return useSyncExternalStore(onBridgeReady, readStardewPicker);
+}
+
 export function useDesktopShell(): DesktopShellApi | null {
-  const [api, setApi] = useState<DesktopShellApi | null>(readDesktopShellApi);
-  useEffect(() => {
-    const onReady = () => setApi(readDesktopShellApi());
-    window.addEventListener("pywebviewready", onReady);
-    onReady();
-    return () => window.removeEventListener("pywebviewready", onReady);
-  }, []);
+  const api = useSyncExternalStore(onBridgeReady, readDesktopShellApi);
   useEffect(() => {
     document.documentElement.classList.toggle("is-desktop-shell", api !== null);
   }, [api]);

@@ -1,3 +1,4 @@
+import { installStardewRoutes, undiscovered } from "./support/stardew";
 import { resolve } from "node:path";
 import { expect, test, type Page, type Route } from "@playwright/test";
 
@@ -115,6 +116,7 @@ function buildZip(entries: Record<string, Buffer>): Buffer {
 }
 
 async function installApiRoutes(page: Page): Promise<void> {
+  await installStardewRoutes(page);
   await page.route("/session/bootstrap", (route: Route) => {
     void route.fulfill({ status: 204, headers: { "X-PTS-CSRF": CSRF } });
   });
@@ -272,7 +274,8 @@ test.describe("export experience", () => {
 
     await expect(page.getByRole("heading", { name: "带进游戏" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "家庭菜单" })).toBeVisible();
-    await expect(page.getByText(/安装 SMAPI 与 Content Patcher/)).toBeVisible();
+    await expect(page.getByRole("button", { name: /一键装进星露谷 Mods/ })).toBeDisabled();
+    await expect(page.getByRole("button", { name: /查看像素图文安装手册/ })).toBeVisible();
 
     const downloadPromise = page.waitForEvent("download");
     await page.getByRole("button", { name: "下载 Mod ZIP" }).click();
@@ -291,4 +294,55 @@ test.describe("export experience", () => {
     expect(latin).toContain(`${PACK_ROOT}/content.json`);
     expect(latin).toContain(`${PACK_ROOT}/README.txt`);
   });
+});
+
+
+test("guide chapters, shortcut upload, install and update stay on the export page", async ({ page }, testInfo) => {
+  await installApiRoutes(page);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const gameDir = "D:/SteamLibrary/steamapps/common/Stardew Valley";
+  const modsDir = gameDir + "/Mods";
+  const environment = { ...undiscovered, detected: true, source: "SAVED", gameDir, modsDir, gameExeFound: true };
+  let installs = 0;
+  let multipart = "";
+  await page.route("/api/v1/stardew/resolve-shortcut", (route) => {
+    multipart = route.request().postData() ?? "";
+    return route.fulfill({ json: environment });
+  });
+  await page.route("/api/v1/exports/export-1/install-to-mods", (route) => route.fulfill({ json: {
+    environment, installedPath: modsDir + "/" + PACK_ROOT, packFolderName: PACK_ROOT,
+    replacedExisting: installs++ > 0,
+  } }));
+
+  await page.goto("/bring-in-game/export-1");
+  const guide = page.getByRole("dialog");
+  await page.getByRole("button", { name: "游玩与装 Mod 手册" }).click();
+  await expect(guide.getByRole("heading", { name: "问问 Gus" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: /查看像素图文安装手册/ }).click();
+  await expect(guide.getByRole("heading", { name: "准备游戏前置" })).toBeVisible();
+  await expect(guide.getByRole("img")).toHaveCSS("image-rendering", "pixelated");
+  await expect(guide.getByRole("button", { name: "下一页" })).toBeInViewport();
+  await expect(page.getByRole("tooltip")).toHaveCount(0);
+  await page.screenshot({ path: testInfo.outputPath("guide-setup.png") });
+  await page.keyboard.press("ArrowRight");
+  await expect(guide.getByRole("heading", { name: "一键导入进游戏" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.screenshot({ path: testInfo.outputPath("before-install.png") });
+  await page.getByRole("button", { name: /拖入桌面星露谷快捷方式/ }).evaluate((drop) => {
+    const dataTransfer = new DataTransfer();
+    dataTransfer.items.add(new File(["[InternetShortcut]\nURL=steam://rungameid/413150"], "Farm.url"));
+    drop.dispatchEvent(new DragEvent("drop", { dataTransfer, bubbles: true, cancelable: true }));
+  });
+  await expect(page.getByText(modsDir)).toBeVisible();
+  expect(multipart).toContain('name="file"; filename="Farm.url"');
+  expect(multipart).toContain("steam://rungameid/413150");
+  const install = page.getByRole("button", { name: /一键装进星露谷 Mods/ });
+  await install.click();
+  await expect(page.getByText(/已装入 .*（新装）/)).toBeVisible();
+  await expect(page.getByText(/手册第 6 页/)).toBeVisible();
+  await install.click();
+  await expect(page.getByText(/已装入 .*（更新）/)).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("installed.png") });
+  await expect(page).toHaveURL(/\/bring-in-game\/export-1$/);
 });

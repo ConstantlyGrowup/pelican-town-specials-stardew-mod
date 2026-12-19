@@ -1,4 +1,5 @@
 import { Link, NavLink } from "react-router-dom";
+import { GuideButton } from "../../features/guide/AppGuideModal";
 import appIconUrl from "../../assets/brand/app-icon.png";
 import { useCopy, useLocale, useSetLocale } from "../../i18n/locale";
 import { useDesktopShell, useWindowMaximized, type DesktopShellApi } from "../desktop/desktopShell";
@@ -45,6 +46,7 @@ export function DesktopTitlebar() {
         onDoubleClick={() => void onToggleMaximize()}
       />
       <div className="titlebar-tools">
+        <GuideButton />
         <LanguageSwitch />
         {shell && <WindowControls shell={shell} />}
       </div>

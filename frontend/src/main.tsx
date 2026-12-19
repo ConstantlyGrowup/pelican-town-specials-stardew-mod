@@ -1,5 +1,6 @@
 import "./styles/global.css";
 import "./styles/workbenches.css";
+import "./styles/stardew.css";
 import { createRoot } from "react-dom/client";
 import {
   apiClient,

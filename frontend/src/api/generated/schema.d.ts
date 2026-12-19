@@ -618,6 +618,91 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/exports/{export_id}/install-to-mods": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Install Export To Mods */
+        post: operations["install_export_to_mods_api_v1_exports__export_id__install_to_mods_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/stardew/environment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Inspect Environment */
+        get: operations["inspect_environment_api_v1_stardew_environment_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/stardew/install-path": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Set Install Path */
+        put: operations["set_install_path_api_v1_stardew_install_path_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/stardew/resolve-shortcut": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Resolve Shortcut */
+        post: operations["resolve_shortcut_api_v1_stardew_resolve_shortcut_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/stardew/open-mods-folder": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Open Mods Folder */
+        post: operations["open_mods_folder_api_v1_stardew_open_mods_folder_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/pixel-studio/manifest": {
         parameters: {
             query?: never;
@@ -1148,6 +1233,14 @@ export interface components {
             /**
              * File
              * @description A .ptsmenu menu package
+             */
+            file: string;
+        };
+        /** Body_resolve_shortcut_api_v1_stardew_resolve_shortcut_post */
+        Body_resolve_shortcut_api_v1_stardew_resolve_shortcut_post: {
+            /**
+             * File
+             * @description Stardew Valley .lnk or .url, up to 1 MiB
              */
             file: string;
         };
@@ -1776,6 +1869,11 @@ export interface components {
             /** Total */
             total: number;
         };
+        /** InstallPathRequest */
+        InstallPathRequest: {
+            /** Path */
+            path: string;
+        };
         /**
          * Language
          * @enum {string}
@@ -2037,6 +2135,16 @@ export interface components {
         MetaOption: {
             /** Value */
             value: string;
+        };
+        /** ModInstallResultView */
+        ModInstallResultView: {
+            /** Installedpath */
+            installedPath: string;
+            /** Packfoldername */
+            packFolderName: string;
+            /** Replacedexisting */
+            replacedExisting: boolean;
+            environment: components["schemas"]["StardewEnvironmentView"];
         };
         /** Page[CookbookDishSummary] */
         Page_CookbookDishSummary_: {
@@ -2365,6 +2473,30 @@ export interface components {
          * @enum {string}
          */
         StageStatus: "PENDING" | "RUNNING" | "SUCCEEDED" | "FAILED" | "CANCELLED" | "SKIPPED";
+        /** StardewEnvironmentView */
+        StardewEnvironmentView: {
+            /** Detected */
+            detected: boolean;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "SAVED" | "ENV" | "STEAM" | "GOG" | "DEFAULT" | "NONE";
+            /** Gamedir */
+            gameDir: string | null;
+            /** Modsdir */
+            modsDir: string | null;
+            /** Gameexefound */
+            gameExeFound: boolean;
+            /** Smapiinstalled */
+            smapiInstalled: boolean;
+            /** Contentpatcherinstalled */
+            contentPatcherInstalled: boolean;
+            /** Contentpatcherversion */
+            contentPatcherVersion: string | null;
+            /** Contentpatcheroutdated */
+            contentPatcherOutdated: boolean;
+        };
         /**
          * StartGenerationRequest
          * @description Choose the optional preview for a new round of generation.
@@ -3721,6 +3853,141 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+        };
+    };
+    install_export_to_mods_api_v1_exports__export_id__install_to_mods_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                export_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModInstallResultView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    inspect_environment_api_v1_stardew_environment_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StardewEnvironmentView"];
+                };
+            };
+        };
+    };
+    set_install_path_api_v1_stardew_install_path_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InstallPathRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StardewEnvironmentView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    resolve_shortcut_api_v1_stardew_resolve_shortcut_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_resolve_shortcut_api_v1_stardew_resolve_shortcut_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StardewEnvironmentView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    open_mods_folder_api_v1_stardew_open_mods_folder_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

@@ -72,6 +72,19 @@ describe("DesktopTitlebar (Tech Packs T5A, T6A)", () => {
     expect(await screen.findByRole("link", { name: "Home" })).toBeVisible();
   });
 
+  it("shows the window buttons when pywebview fills its api object after the first render", () => {
+    // pywebview injects `api: {}` first and adds the methods to that same object later.
+    const api = {};
+    (window as Window & { pywebview?: unknown }).pywebview = { api };
+    renderTitlebar();
+    expect(screen.queryByRole("group", { name: copy.windowControlsLabel })).toBeNull();
+    act(() => {
+      Object.assign(api, fakeShell());
+      window.dispatchEvent(new Event("pywebviewready"));
+    });
+    expect(screen.getByRole("group", { name: copy.windowControlsLabel })).toBeVisible();
+  });
+
   it("shows ─ □ × inside the desktop shell and drives the native window", async () => {
     const shell = fakeShell();
     const { container } = renderTitlebar();
@@ -128,4 +141,20 @@ describe("AppProviders boot gate", () => {
     );
     expect(await screen.findByText("app ready")).toBeVisible();
   });
+});
+
+
+it("opens the illustrated guide beside the language control and returns focus", () => {
+  renderTitlebar();
+  const open = screen.getByRole("button", { name: "游玩与装 Mod 手册" });
+  fireEvent.pointerEnter(open);
+  expect(screen.getByRole("tooltip")).toHaveTextContent("游玩与装 Mod 手册");
+  fireEvent.pointerLeave(open);
+  open.focus();
+  fireEvent.click(open);
+  expect(screen.getByRole("heading", { name: "问问 Gus" })).toBeVisible();
+  expect(screen.queryByRole("tooltip")).toBeNull();
+  fireEvent.keyDown(document, { key: "Escape" });
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(open).toHaveFocus();
 });

@@ -1,3 +1,4 @@
+import { installStardewRoutes } from "./support/stardew";
 import { installMenuTemplates } from "./support/menu-templates";
 import { expect, test, type Page, type Route } from "@playwright/test";
 
@@ -74,6 +75,7 @@ function itemView(entry: Record<string, unknown>, index: number) {
 }
 
 async function install(page: Page, state: State) {
+  await installStardewRoutes(page);
   await page.route("/session/bootstrap", (route) => route.fulfill({ status: 204, headers: { "X-PTS-CSRF": CSRF } }));
   await page.route("/session/status", (route) =>
     route.fulfill({ status: 200, headers: { "X-PTS-CSRF": CSRF }, body: "" }),
