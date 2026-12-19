@@ -89,9 +89,11 @@ from pelican_town_specials.application.trial import (
 )
 from pelican_town_specials.catalog.repository import VanillaCatalog
 from pelican_town_specials.config import AppConfig
+from pelican_town_specials.domain.achievements import PELICAN_TOWN_THANK_YOU
 from pelican_town_specials.domain.canonical import CanonicalRepository
 from pelican_town_specials.domain.draft import AttemptStatus, DraftStatus
 from pelican_town_specials.domain.errors import AppError
+from pelican_town_specials.domain.fishing import REWARD_STICKER_IDS
 from pelican_town_specials.generation.attempt_registry import AttemptRegistry
 from pelican_town_specials.generation.orchestrator import GenerationOrchestrator
 from pelican_town_specials.mod_compiler.compiler import ContentPatcherCompiler
@@ -271,9 +273,14 @@ def create_app(
         if fishing_service is not None
         else FishingStatsStore(resolved_workspace.app_state_dir / FISHING_STATS_FILE)
     )
+    def grant_finale_bonus() -> None:
+        resolved_trial_service.grant_bonus_attempt(f"achievement:{PELICAN_TOWN_THANK_YOU}", 1)
+
     # Tech Pack T7C: exploration achievements, fail-open and fire-and-forget.
     resolved_achievement_service = achievement_service or AchievementService(
         AchievementsStore(resolved_workspace.app_state_dir / ACHIEVEMENTS_FILE),
+        all_shop_badges_owned=lambda: set(REWARD_STICKER_IDS).issubset(fishing_store.read().owned_sticker_ids),
+        on_grand_finale_unlocked=grant_finale_bonus,
         collection_counts=cookbook_counts(resolved_archive_repository),
         existing_state=existing_state_probe(
             archives=resolved_archive_repository,

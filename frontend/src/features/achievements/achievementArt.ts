@@ -6,11 +6,13 @@ import menuCreated from "../../assets/achievements/ach-first-menu-created.png";
 import modExport from "../../assets/achievements/ach-first-mod-export.png";
 import shopBadge from "../../assets/achievements/ach-first-shop-badge.png";
 import fiveDishes from "../../assets/achievements/ach-five-dishes-collected.png";
+import townThanks from "../../assets/achievements/ach-pelican-town-thanks.png";
 import trophyUrl from "../../assets/ui/t7/icon-achievement-trophy.png";
 import type { Language } from "../../i18n/copy";
 import type { AchievementView } from "./achievementStore";
 
-/** Art Pack A6 badges (32×32, drawn at 48px with crisp pixels). */
+export const GRAND_FINALE = "pelican_town_thank_you";
+
 const BADGES: Record<string, string> = {
   first_import_menu: importMenu,
   first_gus_dish: gusDish,
@@ -20,6 +22,7 @@ const BADGES: Record<string, string> = {
   first_fish_caught: fishCaught,
   first_shop_badge: shopBadge,
   five_dishes_collected: fiveDishes,
+  [GRAND_FINALE]: townThanks,
 };
 
 export { trophyUrl };

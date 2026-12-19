@@ -285,3 +285,29 @@ describe("MenusPage", () => {
     expect(await screen.findByText(copy.menuListEmpty)).toBeInTheDocument();
   });
 });
+
+
+it("links directly to the existing menu on a duplicate", async () => {
+  server.use(http.post("/api/v1/menus/import-package", () => HttpResponse.json({
+    error: { code: "PTS_MENU_DUPLICATE", details: { existingMenuId: "spring", existingMenuTitle: "春日茶点" } },
+  }, { status: 409 })));
+  renderPage();
+  upload();
+  expect(await screen.findByRole("alert")).toHaveTextContent("《春日茶点》");
+  fireEvent.click(screen.getByRole("button", { name: "打开已有菜单" }));
+  expect(screen.getByTestId("location")).toHaveTextContent("/menus/spring");
+});
+
+it.each([[1, 1], [0, 2]])("celebrates %i new dishes and %i reused dishes", async (added, reused) => {
+  server.use(http.post("/api/v1/menus/import-package", () => HttpResponse.json({
+    ...importedMenu, importedDishCount: added, reusedDishCount: reused,
+  })));
+  renderPage();
+  upload();
+  const modal = await screen.findByRole("dialog");
+  expect(modal).toHaveTextContent("复用已有 " + reused + " 道");
+  if (added) expect(modal).toHaveTextContent("新收入 1 道");
+  expect(modal).not.toHaveTextContent("收入 0 道");
+  expect(modal).not.toHaveTextContent("道菜已收入收集品");
+  expect(modal.querySelector(".import-unboxing__count")).toHaveTextContent("复用已有 " + reused + " 道");
+});

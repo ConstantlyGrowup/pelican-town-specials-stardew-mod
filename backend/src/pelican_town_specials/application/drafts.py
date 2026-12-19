@@ -169,6 +169,15 @@ class DraftCreateSource(StrictModel):
         return stripped
 
 
+class ReplaceDraftPhotoRequest(StrictModel):
+    original_image_asset_id: UUID = Field(alias="originalImageAssetId")
+
+    @field_validator("original_image_asset_id", mode="before")
+    @classmethod
+    def _validate_photo(cls, value: object) -> UUID:
+        return ensure_uuid4(UUID(str(value)))
+
+
 class DraftCreateRequest(StrictModel):
     mode: DraftMode
     language: Language
@@ -674,6 +683,36 @@ class DraftService:
             return self._drafts.get(draft_id)
         except (FileNotFoundError, OSError) as exc:
             raise self._draft_not_found_error() from exc
+
+    def replace_photo(self, draft_id: UUID, request: ReplaceDraftPhotoRequest) -> DraftRecord:
+        with self._drafts.mutation_lock:
+            draft = self.get_draft(draft_id)
+            allowed = {DraftStatus.DRAFT, DraftStatus.FAILED, DraftStatus.REVIEWABLE, DraftStatus.STALE_PREVIEW}
+            if (
+                draft.mode is not DraftMode.ASK_GUS
+                or draft.status not in allowed
+                or draft.active_attempt_id is not None
+                or (self._registry and any(owner.draft_id == draft_id for owner in self._registry.owners()))
+            ):
+                raise self._illegal_transition_error(draft)
+            new_id = request.original_image_asset_id
+            self._require_source_asset(new_id)
+            source = draft.source.model_copy(update={"original_image_asset_id": new_id})
+            fresh = self._new_draft(
+                mode=DraftMode.ASK_GUS, base_template_version=None, provenance=_ask_gus_provenance(),
+                source=source, now=utc_now(),
+            ).model_copy(update={"draft_id": draft_id, "created_at": draft.created_at})
+            saved = self._drafts.save(fresh, expected_revision=draft.revision)
+            # The new revision and source invalidate previous checkpoints even
+            # if cleanup is interrupted. Menus reference dishes via archives.
+            self._attempts.delete_checkpoints_for_draft(draft_id)
+            shared = self._referenced_asset_ids(excluding=draft_id)
+            for asset_id in self._draft_asset_ids(draft) - shared - {new_id}:
+                try:
+                    self._assets.delete(asset_id)
+                except AssetNotFoundError:
+                    continue
+            return saved
 
     def convert_to_blueprint(self, source_draft_id: UUID) -> DraftRecord:
         source = self.get_draft(source_draft_id)

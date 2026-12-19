@@ -38,6 +38,7 @@ export function MenusPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ImportErrorKey | "menuCreateFailed" | "menuDeleteFailed" | null>(null);
   const [deleting, setDeleting] = useState<MenuSummaryView | null>(null);
+  const [duplicate, setDuplicate] = useState<{ id: string; title: string } | null>(null);
   const [unboxed, setUnboxed] = useState<MenuDetailView | null>(null);
   const checkAchievements = useCheckAchievements();
 
@@ -62,6 +63,7 @@ export function MenusPage() {
   async function onCreate() {
     setBusy(true);
     setError(null);
+    setDuplicate(null);
     const { data, error: createError } = await apiClient.POST("/api/v1/menus", {
       body: { title: copy.menuDefaultTitle, dishIds: [] },
     });
@@ -80,6 +82,7 @@ export function MenusPage() {
     if (!file) return;
     setBusy(true);
     setError(null);
+    setDuplicate(null);
     const form = new FormData();
     form.append("file", file);
     const { data, error: importError } = await apiClient.POST("/api/v1/menus/import-package", {
@@ -87,8 +90,15 @@ export function MenusPage() {
     });
     setBusy(false);
     if (importError || !data) {
-      const code = (importError as { error?: { code?: string } } | undefined)?.error?.code ?? "";
-      setError(IMPORT_ERRORS[code] ?? "menuImportFailed");
+      const failure = (importError as {
+        error?: { code?: string; details?: { existingMenuId?: string; existingMenuTitle?: string } };
+      } | undefined)?.error;
+      const { existingMenuId: id, existingMenuTitle: title } = failure?.details ?? {};
+      if (failure?.code === "PTS_MENU_DUPLICATE" && id && title) {
+        setDuplicate({ id, title });
+        return;
+      }
+      setError(IMPORT_ERRORS[failure?.code ?? ""] ?? "menuImportFailed");
       return;
     }
     void queryClient.invalidateQueries({ queryKey: ["menus"] });
@@ -102,6 +112,7 @@ export function MenusPage() {
     if (!deleting) return;
     const target = deleting;
     setDeleting(null);
+    if (target.menuId === duplicate?.id) setDuplicate(null);
     const { error: deleteError } = await apiClient.DELETE("/api/v1/menus/{menu_id}", {
       params: { path: { menu_id: target.menuId } },
     });
@@ -147,6 +158,14 @@ export function MenusPage() {
         </div>
       </div>
 
+      {duplicate && (
+        <div role="alert" className="status-banner">
+          {copy.menuDuplicate.replace("{title}", () => duplicate.title)}{" "}
+          <button className="btn" type="button" onClick={() => navigate("/menus/" + encodeURIComponent(duplicate.id))}>
+            {copy.menuOpenExisting}
+          </button>
+        </div>
+      )}
       {error && (
         <p className="status-banner status-error" role="alert">
           {copy[error]}

@@ -2,9 +2,16 @@ import { useCopy, useLocale } from "../../i18n/locale";
 import type { Copy } from "../../i18n/copy";
 import type { GenerationErrorEnvelope } from "../../api/ndjson";
 
+const IMAGE_INPUT_ERROR_CODES = new Set([
+  "PTS_GEN_LOW_CONFIDENCE",
+  "PTS_IMAGE_INPUT_UNSUPPORTED",
+  "PTS_PROVIDER_IMAGE_INVALID",
+]);
+
 type GenerationErrorProps = {
   error: GenerationErrorEnvelope;
   onRetry?: () => void | Promise<void>;
+  onReplacePhoto?: () => void | Promise<void>;
   onTakeover?: () => void | Promise<void>;
   onConfigure?: () => void | Promise<void>;
   onDiscard?: () => void | Promise<void>;
@@ -88,6 +95,7 @@ const PROVIDER_FALLBACK_KEYS_EN: Record<string, CopyMessageKey> = {
 export function GenerationError({
   error,
   onRetry,
+  onReplacePhoto,
   onTakeover,
   onConfigure,
   onDiscard,
@@ -121,7 +129,21 @@ export function GenerationError({
   const showConfigure =
     ((trialServiceUnavailable && !personalProviderConfigured) || trialLimitReached) && onConfigure;
   const showDiscard = trialServiceUnavailable && onDiscard;
-  const hasActions = Boolean(onRetry || showTakeover || showConfigure || showDiscard);
+  const replaceFirst = Boolean(onReplacePhoto && IMAGE_INPUT_ERROR_CODES.has(error.code));
+  const replaceButton = onReplacePhoto && (
+    <button
+      className={replaceFirst ? "btn btn-primary" : "btn"}
+      type="button"
+      onClick={() => void onReplacePhoto()}
+      disabled={actionPending}
+    >
+      {replaceFirst ? copy.replacePhotoAndRetry : copy.replacePhoto}
+    </button>
+  );
+  const retryLabel = progressSaved
+    ? copy.continueGeneration
+    : trialServiceUnavailable ? copy.retryNow : copy.retryGeneration;
+  const hasActions = Boolean(onRetry || onReplacePhoto || showTakeover || showConfigure || showDiscard);
 
   return (
     <div
@@ -151,20 +173,18 @@ export function GenerationError({
       {hasActions && (
         <div className="generation-error__actions">
           {/* The way forward comes first and reads as the main action. */}
+          {replaceFirst && replaceButton}
           {onRetry && (
             <button
-              className="btn btn-primary"
+              className={replaceFirst ? "btn" : "btn btn-primary"}
               type="button"
               onClick={() => void onRetry()}
               disabled={actionPending}
             >
-              {progressSaved
-                ? copy.continueGeneration
-                : trialServiceUnavailable
-                  ? copy.retryNow
-                  : copy.retryGeneration}
+              {replaceFirst ? copy.retryOriginalPhoto : retryLabel}
             </button>
           )}
+          {!replaceFirst && replaceButton}
           {showTakeover && (
             <button
               className="btn"

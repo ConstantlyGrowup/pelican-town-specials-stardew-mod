@@ -3,10 +3,18 @@
 from __future__ import annotations
 
 import io
+from uuid import uuid4
 
+import pytest
+from backend.tests.domain.factories import initial_attempt_fixture
+from backend.tests.persistence.test_task56_checkpoints import _checkpoint
 from PIL import Image
 
-from .conftest import ApiClient, ApiServices, make_reviewable_draft
+from pelican_town_specials.domain.assets import AssetKind
+from pelican_town_specials.domain.draft import DraftStatus
+from pelican_town_specials.persistence.asset_store import AssetNotFoundError
+
+from .conftest import ApiClient, ApiServices, make_reviewable_draft, put_png
 
 
 def _png_bytes() -> bytes:
@@ -413,3 +421,83 @@ def test_discard_draft_returns_204_and_deletes(auth_client: ApiClient) -> None:
     )
     assert listing.status_code == 200
     assert listing.json()["total"] == 0
+
+
+@pytest.mark.parametrize("status", [DraftStatus.FAILED, DraftStatus.DRAFT, DraftStatus.REVIEWABLE, DraftStatus.STALE_PREVIEW])
+def test_replace_photo_resets_result_and_checkpoint(
+    services: ApiServices, auth_client: ApiClient, status: DraftStatus
+) -> None:
+    draft = make_reviewable_draft(services)
+    old = put_png(services.asset_store, kind=AssetKind.ORIGINAL_IMAGE)
+    attempt = initial_attempt_fixture().model_copy(update={"draft_id": draft.draft_id})
+    services.attempt_repository.save(attempt)
+    checkpoint = _checkpoint().model_copy(update={
+        "attempt_id": attempt.attempt_id, "draft_id": draft.draft_id, "candidate": draft,
+    })
+    services.attempt_repository.save_checkpoint(checkpoint)
+    assert services.attempt_repository.get_checkpoint(attempt.attempt_id)
+    source = draft.source.model_copy(update={"original_image_asset_id": old.asset_id, "context_text": "soup"})
+    before = services.draft_repository.save(
+        draft.model_copy(update={"source": source, "status": status, "last_attempt_id": attempt.attempt_id}),
+        expected_revision=draft.revision,
+    )
+    new = _upload(auth_client)["assetId"]
+    response = auth_client.client.post(
+        f"/api/v1/drafts/{draft.draft_id}/replace-photo",
+        headers=auth_client.mutation_headers, json={"originalImageAssetId": new},
+    )
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["draftId"] == str(draft.draft_id) and body["revision"] == before.revision + 1
+    assert body["status"] == "DRAFT" and body["source"]["originalImageAssetId"] == new
+    assert body["source"]["contextText"] == "soup"
+    assert body["provenance"]["promptVersions"] == {}
+    assert all(body[key] is None for key in ("analysis", "presentation", "gameplay", "visuals", "lastError"))
+    assert services.draft_repository.get(draft.draft_id).last_attempt_id is None
+    assert services.attempt_repository.get_checkpoint(attempt.attempt_id) is None
+    with pytest.raises(AssetNotFoundError):
+        services.asset_store.stat(old.asset_id)
+
+
+@pytest.mark.parametrize("status", ["GENERATING", "REGENERATING", "ARCHIVED", "DISCARDED", "READY", "BLUEPRINT"])
+def test_replace_photo_rejects_wrong_mode_or_state(
+    services: ApiServices, auth_client: ApiClient, status: str
+) -> None:
+    new = _upload(auth_client)["assetId"]
+    if status == "BLUEPRINT":
+        draft_id = _create_blueprint(auth_client, new)["draftId"]
+    else:
+        draft = make_reviewable_draft(services)
+        services.draft_repository.save(
+            draft.model_copy(update={"status": DraftStatus(status)}), expected_revision=draft.revision
+        )
+        draft_id = draft.draft_id
+    response = auth_client.client.post(
+        f"/api/v1/drafts/{draft_id}/replace-photo", headers=auth_client.mutation_headers,
+        json={"originalImageAssetId": new},
+    )
+    assert response.status_code == 409
+    assert response.json()["error"]["code"] == "PTS_STATE_ILLEGAL_TRANSITION"
+
+
+def test_replace_photo_validates_before_mutating_and_preserves_shared_photo(
+    services: ApiServices, auth_client: ApiClient
+) -> None:
+    old = put_png(services.asset_store, kind=AssetKind.ORIGINAL_IMAGE)
+    _create_blueprint(auth_client, old.asset_id)
+    draft = auth_client.client.post(
+        "/api/v1/drafts", headers=auth_client.mutation_headers,
+        json={"mode": "ASK_GUS", "language": "en-US", "source": {"originalImageAssetId": str(old.asset_id)}},
+    ).json()
+    url = "/api/v1/drafts/" + draft["draftId"]
+    wrong = put_png(services.asset_store, kind=AssetKind.PREVIEW)
+    for asset_id in (wrong.asset_id, uuid4()):
+        failed = auth_client.client.post(url + "/replace-photo", headers=auth_client.mutation_headers,
+                                         json={"originalImageAssetId": str(asset_id)})
+        assert failed.status_code == 422
+        assert failed.json()["error"]["code"] == "PTS_INPUT_SOURCE_IMAGE_MISSING"
+        assert auth_client.client.get(url, headers=auth_client.session_headers).json() == draft
+    response = auth_client.client.post(url + "/replace-photo", headers=auth_client.mutation_headers,
+                                       json={"originalImageAssetId": _upload(auth_client)["assetId"]})
+    assert response.status_code == 200
+    assert services.asset_store.stat(old.asset_id) == old

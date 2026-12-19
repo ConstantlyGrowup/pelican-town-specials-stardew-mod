@@ -1,6 +1,6 @@
 """Exploration achievements and their reward stickers (Tech Pack T7C).
 
-The single source of truth for the eight milestones, their bilingual titles and
+The single source of truth for the nine milestones, their bilingual titles and
 hints, and the six plate stickers (Art Pack A6) they unlock in Blueprint
 Studio. Achievements are a light reward layer: recording one must never block
 or slow down the business action that earned it.
@@ -19,6 +19,8 @@ FIRST_MOD_EXPORT: Final = "first_mod_export"
 FIRST_FISH_CAUGHT: Final = "first_fish_caught"
 FIRST_SHOP_BADGE: Final = "first_shop_badge"
 FIVE_DISHES_COLLECTED: Final = "five_dishes_collected"
+
+PELICAN_TOWN_THANK_YOU: Final = "pelican_town_thank_you"
 
 ACH_WAX_SEAL: Final = "ach-wax-seal"
 ACH_CHEF_HAT: Final = "ach-chef-hat"
@@ -41,6 +43,7 @@ class AchievementSpec:
     hint_zh: str
     hint_en: str
     reward_sticker_id: str | None
+    reward_bonus_trial_quota: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -52,7 +55,7 @@ class AchievementStickerSpec:
 
 
 # Display order of the achievement wall.
-ACHIEVEMENTS: Final[tuple[AchievementSpec, ...]] = (
+_BASE_ACHIEVEMENTS: Final[tuple[AchievementSpec, ...]] = (
     AchievementSpec(
         FIRST_IMPORT_MENU,
         "第一次导入菜单",
@@ -119,6 +122,21 @@ ACHIEVEMENTS: Final[tuple[AchievementSpec, ...]] = (
     ),
 )
 
+BASE_ACHIEVEMENT_IDS: Final = tuple(spec.achievement_id for spec in _BASE_ACHIEVEMENTS)
+ACHIEVEMENTS: Final = (
+    *_BASE_ACHIEVEMENTS,
+    AchievementSpec(
+        PELICAN_TOWN_THANK_YOU,
+        "鹈鹕镇的致谢",
+        "Pelican Town's Thanks",
+        "集齐其余全部 8 项成就与威利商店全部 4 枚徽章，感谢一路相伴！解锁后额外获赠 +1 次公共试用额度。",
+        "Unlock all 8 base achievements and collect all 4 badges from Willy's Shop. "
+        "Thank you for playing! Grants +1 bonus trial quota.",
+        reward_sticker_id=None,
+        reward_bonus_trial_quota=1,
+    ),
+)
+
 ACHIEVEMENT_IDS: Final[tuple[str, ...]] = tuple(spec.achievement_id for spec in ACHIEVEMENTS)
 
 # Shelf order of the achievement stickers in Blueprint Studio (Art Pack A6).
@@ -167,8 +185,13 @@ class AchievementRecorder(Protocol):
 
     def check_collection(self) -> None: ...
 
+    def check_grand_finale(self) -> None: ...
+
 
 class NoopAchievementRecorder:
+    def check_grand_finale(self) -> None:
+        return None
+
     def record(self, *achievement_ids: str) -> None:
         return None
 

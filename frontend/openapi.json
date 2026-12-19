@@ -624,6 +624,56 @@
         }
       }
     },
+    "/api/v1/drafts/{draft_id}/replace-photo": {
+      "post": {
+        "summary": "Replace Draft Photo",
+        "operationId": "replace_draft_photo_api_v1_drafts__draft_id__replace_photo_post",
+        "parameters": [
+          {
+            "name": "draft_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Draft Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReplaceDraftPhotoRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/drafts/{draft_id}/convert-to-blueprint": {
       "post": {
         "summary": "Convert To Blueprint",
@@ -2252,6 +2302,11 @@
               }
             ],
             "title": "Unlockedat"
+          },
+          "rewardBonusTrialQuota": {
+            "type": "integer",
+            "title": "Rewardbonustrialquota",
+            "default": 0
           },
           "rewardStickerId": {
             "anyOf": [
@@ -4552,6 +4607,18 @@
       },
       "MenuDetailView": {
         "properties": {
+          "importedDishCount": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Importeddishcount",
+            "default": 0
+          },
+          "reusedDishCount": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Reuseddishcount",
+            "default": 0
+          },
           "menuId": {
             "type": "string",
             "format": "uuid",
@@ -6016,6 +6083,21 @@
           "edibility"
         ],
         "title": "RecoverySpec"
+      },
+      "ReplaceDraftPhotoRequest": {
+        "properties": {
+          "originalImageAssetId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Originalimageassetid"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "originalImageAssetId"
+        ],
+        "title": "ReplaceDraftPhotoRequest"
       },
       "RestoreSamplesRequest": {
         "properties": {

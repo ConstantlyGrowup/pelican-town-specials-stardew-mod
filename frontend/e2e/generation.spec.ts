@@ -146,6 +146,9 @@ function blueprintDraft(overrides: Record<string, unknown> = {}): Draft {
 }
 
 async function installApiRoutes(page: Page, state: RouteState): Promise<void> {
+  await page.route("/api/v1/achievements", (route) =>
+    route.fulfill({ json: { unlockedCount: 0, totalCount: 9, achievements: [] } }),
+  );
   await page.route("/api/v1/assets/asset-1", (route) =>
     route.fulfill({ status: 200, contentType: "image/png", body: ORIGINAL_PHOTO }),
   );
@@ -368,6 +371,45 @@ test.describe("generation experience", () => {
 
     await expect(page.getByRole("button", { name: "完整重新生成" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "南瓜汤" })).toBeVisible();
+  });
+
+  test("a low-confidence photo can be replaced and retried in the same draft", async ({ page }) => {
+    const empty = askGusDraft({ status: "DRAFT", revision: 1, presentation: null, gameplay: null, visuals: null });
+    const state: RouteState = {
+      drafts: { "ask-gus": empty },
+      generateBody: JSON.stringify({
+        type: "attempt.failed", attemptId: "old",
+        error: { code: "PTS_GEN_LOW_CONFIDENCE", message: "unclear", retryable: false, requestId: "req-1" },
+      }) + "\n",
+      onGenerate: (id) => {
+        state.drafts[id] = { ...empty, status: "FAILED" };
+      },
+    };
+    await installApiRoutes(page, state);
+    await page.route("/api/v1/assets/images", (route) => route.fulfill({ json: { assetId: "asset-2" } }));
+    await page.route("/api/v1/assets/asset-2", (route) =>
+      route.fulfill({ contentType: "image/png", body: ORIGINAL_PHOTO }),
+    );
+    await page.route("/api/v1/drafts/ask-gus/replace-photo", (route) => {
+      expect(route.request().postDataJSON()).toEqual({ originalImageAssetId: "asset-2" });
+      const photo = { ...source, originalImageAssetId: "asset-2" };
+      state.drafts["ask-gus"] = { ...empty, revision: 2, source: photo };
+      state.generateBody = '{"type":"attempt.started","attemptId":"new"}\n' +
+        '{"type":"attempt.succeeded","attemptId":"new","draftRevision":3,"draft":{}}\n';
+      state.onGenerate = (id) => {
+        state.drafts[id] = askGusDraft({ source: photo });
+      };
+      return route.fulfill({ json: state.drafts["ask-gus"] });
+    });
+    await page.goto("/drafts/ask-gus");
+    await page.getByRole("button", { name: "开始 Gus 鉴定" }).click();
+    const chooser = page.waitForEvent("filechooser");
+    await page.getByRole("button", { name: "更换照片重新鉴定" }).click();
+    const restart = page.waitForRequest((request) => request.url().includes("/ask-gus/generate?restart=true"));
+    await (await chooser).setFiles({ name: "soup.png", mimeType: "image/png", buffer: ORIGINAL_PHOTO });
+    await expect(page.getByRole("heading", { name: "南瓜汤" })).toBeVisible();
+    expect((await restart).method()).toBe("POST");
+    await expect(page).toHaveURL(/\/drafts\/ask-gus$/);
   });
 
   test("failed full regeneration restores the old result", async ({ page }) => {

@@ -5,6 +5,7 @@ import shutil
 from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
+from threading import RLock
 from uuid import UUID
 
 from pydantic import Field
@@ -175,6 +176,9 @@ def _validate_model_payload[T: StrictModel](
 class DraftRepository:
     def __init__(self, workspace: WorkspacePaths) -> None:
         self._workspace = workspace
+        # Serialize the revision check and write with photo replacement. A
+        # generation start changes the owner without incrementing revision.
+        self.mutation_lock = RLock()
         self._index_path = workspace.drafts_dir / "index.json"
 
     def save(
@@ -183,27 +187,28 @@ class DraftRepository:
         *,
         expected_revision: int | None,
     ) -> DraftRecord:
-        record_dir = self._workspace.drafts_dir / str(record.draft_id)
-        record_dir.mkdir(parents=True, exist_ok=True)
-        record_path = record_dir / "record.json"
+        with self.mutation_lock:
+            record_dir = self._workspace.drafts_dir / str(record.draft_id)
+            record_dir.mkdir(parents=True, exist_ok=True)
+            record_path = record_dir / "record.json"
 
-        if record_path.exists():
-            current = self.get(record.draft_id)
-            if expected_revision != current.revision:
-                raise RevisionConflictError(
-                    "expected revision does not match current record"
-                )
-            persisted = record.model_copy(update={"revision": current.revision + 1})
-        else:
-            if expected_revision is not None:
-                raise RevisionConflictError(
-                    "expected revision does not match current record"
-                )
-            persisted = record
+            if record_path.exists():
+                current = self.get(record.draft_id)
+                if expected_revision != current.revision:
+                    raise RevisionConflictError(
+                        "expected revision does not match current record"
+                    )
+                persisted = record.model_copy(update={"revision": current.revision + 1})
+            else:
+                if expected_revision is not None:
+                    raise RevisionConflictError(
+                        "expected revision does not match current record"
+                    )
+                persisted = record
 
-        atomic_write_json(record_path, persisted.model_dump(by_alias=True, mode="json"))
-        self._write_index()
-        return persisted
+            atomic_write_json(record_path, persisted.model_dump(by_alias=True, mode="json"))
+            self._write_index()
+            return persisted
 
     def get(self, draft_id: UUID) -> DraftRecord:
         record_path = self._workspace.drafts_dir / str(draft_id) / "record.json"
@@ -261,16 +266,17 @@ class DraftRepository:
         active yet (used when starting a fresh attempt); otherwise the persisted
         active attempt must match exactly so stale attempts can never overwrite.
         """
-        current = self.get(record.draft_id)
-        if expected_revision != current.revision:
-            raise RevisionConflictError("expected revision does not match current record")
-        active = current.active_attempt_id
-        if expected_attempt_id is None:
-            if active is not None:
+        with self.mutation_lock:
+            current = self.get(record.draft_id)
+            if expected_revision != current.revision:
+                raise RevisionConflictError("expected revision does not match current record")
+            active = current.active_attempt_id
+            if expected_attempt_id is None:
+                if active is not None:
+                    raise AttemptMismatchError("active attempt does not match expected attempt")
+            elif active != expected_attempt_id:
                 raise AttemptMismatchError("active attempt does not match expected attempt")
-        elif active != expected_attempt_id:
-            raise AttemptMismatchError("active attempt does not match expected attempt")
-        return self._write_record(record)
+            return self._write_record(record)
 
     def promote(
         self,
@@ -280,15 +286,16 @@ class DraftRepository:
         expected_attempt_id: UUID,
     ) -> DraftRecord:
         """Atomically promote a fully generated candidate, advancing revision once."""
-        current = self.get(record.draft_id)
-        if expected_revision != current.revision:
-            raise RevisionConflictError("source revision does not match current record")
-        if current.active_attempt_id != expected_attempt_id:
-            raise AttemptMismatchError("active attempt does not match expected attempt")
-        promoted = record.model_copy(
-            update={"revision": current.revision + 1}
-        )
-        return self._write_record(promoted)
+        with self.mutation_lock:
+            current = self.get(record.draft_id)
+            if expected_revision != current.revision:
+                raise RevisionConflictError("source revision does not match current record")
+            if current.active_attempt_id != expected_attempt_id:
+                raise AttemptMismatchError("active attempt does not match expected attempt")
+            promoted = record.model_copy(
+                update={"revision": current.revision + 1}
+            )
+            return self._write_record(promoted)
 
 
 class AttemptMismatchError(Exception):

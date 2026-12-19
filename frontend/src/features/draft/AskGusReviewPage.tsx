@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { apiClient, getCsrfToken } from "../../api/client";
+import { isSupportedPhoto, uploadImage } from "../../api/uploadImage";
 import { DishVisuals } from "../../components/DishVisuals";
 import { PreviewOptionToggle } from "../../components/PreviewOptionToggle";
 import { GameObjectIcon } from "../../components/ui/GameAssetIcon";
@@ -29,6 +30,8 @@ type DraftView = components["schemas"]["DraftView"];
 // The transient action error stores a catalog key so a live message
 // re-localizes when the user switches the UI language (M7-T25-I18N-001).
 type ReviewMessageKey =
+  | "uploadHint"
+  | "uploadFailed"
   | "archiveFailed"
   | "discardFailed"
   | "providerPreferenceFailed";
@@ -54,6 +57,7 @@ export function AskGusReviewPage() {
   // cleared when a round starts without one.
   const [regenerationInstructions, setRegenerationInstructions] = useState("");
   const [regenerationPreview, setRegenerationPreview] = useState(false);
+  const photoInput = useRef<HTMLInputElement>(null);
   const resultRef = useRef<HTMLDivElement>(null);
   const errorRef = useRef<HTMLDivElement>(null);
 
@@ -307,13 +311,53 @@ export function AskGusReviewPage() {
   // and shows a slim banner above it.
   const failure = generation.phase === "error" ? generation.error : null;
   const errorInPanel = Boolean(failure) && !draft.presentation;
+  const canReplace = draft.mode === "ASK_GUS" && !activelyGenerating &&
+    (draft.status === "DRAFT" || draft.status === "FAILED" || draft.status === "REVIEWABLE");
+  const choosePhoto = () => photoInput.current?.click();
   const errorActions = {
+    onReplacePhoto: canReplace ? choosePhoto : undefined,
     onRetry: canRetry ? onRetry : undefined,
     onTakeover: canRetry ? onTakeoverPersonal : undefined,
     onConfigure: canRetry ? onConfigurePersonal : undefined,
     onDiscard: () => setConfirmingDiscard(true),
     actionPending: busy || preferenceBusy,
   };
+
+  async function replacePhoto(file?: File) {
+    if (!file || !draftId || !canReplace || busy || preferenceBusy) return;
+    if (!isSupportedPhoto(file)) {
+      setActionError("uploadHint");
+      return;
+    }
+    setBusy(true);
+    setActionError(null);
+    try {
+      const asset = await uploadImage(file);
+      const { data, error } = await apiClient.POST("/api/v1/drafts/{draft_id}/replace-photo", {
+        params: { path: { draft_id: draftId } },
+        body: { originalImageAssetId: asset.assetId },
+      });
+      if (error || !data) {
+        setActionError("uploadFailed");
+        return;
+      }
+      // A late refetch of the failed round must not overwrite the new source.
+      const queryKey = ["draft", draftId];
+      await queryClient.cancelQueries({ queryKey });
+      queryClient.setQueryData(queryKey, data);
+      void queryClient.invalidateQueries({ queryKey: ["drafts"] });
+      setRegenerationInstructions("");
+      restoredRoundRef.current = true;
+      startedRoundDraftRef.current = draftId;
+      const preview = generation.generatePreview ??
+        (draft.status === "REVIEWABLE" ? regenerationPreview : startPreview);
+      generation.restart(undefined, preview);
+    } catch {
+      setActionError("uploadFailed");
+    } finally {
+      setBusy(false);
+    }
+  }
 
   function onStart() {
     if (generation.phase === "cancelled") {
@@ -325,6 +369,17 @@ export function AskGusReviewPage() {
 
   return (
     <main className="gus-page">
+      <input
+        ref={photoInput}
+        type="file"
+        hidden
+        accept="image/jpeg,image/png,image/webp"
+        onChange={(event) => {
+          const file = event.currentTarget.files?.[0];
+          event.currentTarget.value = "";
+          void replacePhoto(file);
+        }}
+      />
       <div className="page-header gus-page-header">
         <div>
           <h1>{copy.askGusReviewTitle}</h1>
@@ -389,6 +444,7 @@ export function AskGusReviewPage() {
         onRetryGeneration={canRetry ? onRetry : undefined}
       />
 
+      {actionError && <div role="alert" className="status-banner status-error">{copy[actionError]}</div>}
       <div className="gus-layout" ref={resultRef}>
         <section className="gus-preview" aria-label={copy.previewResourceAria.replace("{name}", visualName)}>
           <DishVisuals
@@ -447,6 +503,11 @@ export function AskGusReviewPage() {
             <button className="btn btn-primary gus-start-card__button" type="button" onClick={onStart} disabled={busy}>
               {draft.status === "FAILED" ? copy.retryGeneration : copy.startGeneration}
             </button>
+            {canReplace && draft.status === "FAILED" && (
+              <button className="btn" type="button" onClick={choosePhoto} disabled={busy || preferenceBusy}>
+                {copy.replacePhoto}
+              </button>
+            )}
           </div>
         )}
         {waitingForResult && (
@@ -532,7 +593,6 @@ export function AskGusReviewPage() {
         </div>
       )}
 
-      {actionError && <div className="status-banner status-error">{copy[actionError]}</div>}
       {confirmingDiscard && (
         <PixelModal
           title={copy.rejectDraftTitle}

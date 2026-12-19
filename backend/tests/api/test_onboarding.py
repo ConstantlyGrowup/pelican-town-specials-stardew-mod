@@ -190,13 +190,15 @@ def test_sample_drafts_cost_nothing_and_reach_the_game(
     tmp_path: Path, sample_id: str, generate_preview: bool
 ) -> None:
     workspace = WorkspacePaths.create(tmp_path / "ws")
-    # No API key anywhere and the single real trial already used up.
+    # No API key anywhere and both base attempts already used up.
     (workspace.app_state_dir / "trial-state.json").write_text(
         json.dumps(
             {
-                "schemaVersion": 4,
+                "schemaVersion": 5,
                 "enabled": True,
-                "consumedAttempts": 1,
+                "consumedAttempts": 2,
+                "bonusAttempts": 0,
+                "bonusGrants": [],
                 "reservations": [],
                 "committedAttempts": {},
                 "providerPreference": "TRIAL_FIRST",

@@ -46,7 +46,7 @@ def _service(path: Path, clock: _Clock | None = None, **kwargs: object) -> Achie
 def test_a_missing_ledger_reads_as_all_locked(ledger: Path) -> None:
     view = _service(ledger).list_achievements()
 
-    assert (view.unlocked_count, view.total_count) == (0, 8)
+    assert (view.unlocked_count, view.total_count) == (0, 9)
     assert [item.id for item in view.achievements] == list(ACHIEVEMENT_IDS)
     assert not any(item.unlocked or item.unlocked_at for item in view.achievements)
     assert not ledger.exists()

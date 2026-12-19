@@ -54,15 +54,14 @@ from pelican_town_specials.providers.contracts import (
     ModelGateway,
 )
 
-# Tech Pack T5B: one real, token-spending trial; onboarding samples are free.
-TRIAL_GENERATION_LIMIT = 1
-# Trial allowance each legacy schema granted, used only to migrate to v4.
+# The grand finale grants one more generation on top of the base quota.
+TRIAL_GENERATION_LIMIT = 2
 _LEGACY_TRIAL_LIMITS = {1: 2, 2: 5, 3: 5}
 TRIAL_CHAT_BASE_URL = "https://totokens.cc/v1"
 TRIAL_IMAGE_BASE_URL = "https://totokens.cc/v1"
-TRIAL_VISION_MODEL = "gpt-5.6-terra"
-TRIAL_TEXT_MODEL = "gpt-5.6-terra"
-TRIAL_IMAGE_MODEL = "gpt-image-2"
+TRIAL_VISION_MODEL = "gpt-6.2-sol"
+TRIAL_TEXT_MODEL = "gpt-6.2-sol"
+TRIAL_IMAGE_MODEL = "gpt-image-2.6"
 TRIAL_CHAT_TIMEOUT_SECONDS = 120
 TRIAL_IMAGE_TIMEOUT_SECONDS = 300
 TRIAL_MAX_AUTOMATIC_RETRIES = 2
@@ -83,7 +82,9 @@ class TrialState(StrictModel):
     fixed ``remainingAfterCommit`` snapshot for idempotent retries.
     """
 
-    schema_version: Literal[4] = 4
+    schema_version: Literal[5] = 5
+    bonus_attempts: int = Field(default=0, alias="bonusAttempts", ge=0)
+    bonus_grants: list[str] = Field(default_factory=list, alias="bonusGrants")
     enabled: bool = False
     consumed_attempts: int = Field(default=0, ge=0)
     reservations: list[str] = Field(default_factory=list)
@@ -308,6 +309,23 @@ class TrialAccessService:
         with self._lock:
             return self._capacity_available(self._state)
 
+    def grant_bonus_attempt(self, grant_id: str, amount: int = 1) -> bool:
+        if not grant_id.strip() or type(amount) is not int or amount <= 0:
+            raise ValueError("A bonus needs a grant ID and positive integer amount")
+        with self._lock:
+            if grant_id in self._state.bonus_grants:
+                return False
+            granted = self._state.model_copy(update={
+                "bonus_grants": [*self._state.bonus_grants, grant_id],
+                "bonus_attempts": self._state.bonus_attempts + amount,
+            })
+            self._save(granted)
+            self._state = granted
+            return True
+
+    def _effective_limit(self, state: TrialState) -> int:
+        return self._limit + state.bonus_attempts
+
     def reserve_attempt(self, attempt_id: UUID) -> bool:
         """Atomically reserve one attempt, without consuming quota.
 
@@ -351,7 +369,7 @@ class TrialAccessService:
             if key not in self._state.reservations:
                 return None
             consumed = self._state.consumed_attempts + 1
-            remaining = max(self._limit - consumed, 0)
+            remaining = max(self._effective_limit(self._state) - consumed, 0)
             committed_state = self._state.model_copy(
                 update={
                     "consumed_attempts": consumed,
@@ -483,13 +501,13 @@ class TrialAccessService:
             available=self.available,
             enabled=state.enabled,
             claimed_attempts=state.claimed_attempts,
-            limit=self._limit,
-            remaining=max(self._limit - state.claimed_attempts, 0),
+            limit=self._effective_limit(state),
+            remaining=max(self._effective_limit(state) - state.claimed_attempts, 0),
             provider_preference=state.provider_preference,
         )
 
     def _capacity_available(self, state: TrialState) -> bool:
-        return state.consumed_attempts + len(state.reservations) < self._limit
+        return state.consumed_attempts + len(state.reservations) < self._effective_limit(state)
 
     def _load(self) -> TrialState:
         try:
@@ -508,12 +526,7 @@ class TrialAccessService:
             return TrialState()
 
     def _normalize_state_payload(self, payload: object) -> tuple[TrialState, bool]:
-        """Read any trial state schema; legacy files migrate once to v4.
-
-        Migration keeps ``enabled`` and the provider preference and grants
-        ``min(old_remaining, 1)``: a user with any trial left keeps exactly one
-        real generation, a user who used everything up keeps none.
-        """
+        """Cap pre-v4 balances, preserve v4 spending and recover v5 grants."""
         if not isinstance(payload, Mapping):
             raise TypeError("trial state must be an object")
         schema_version = payload.get("schemaVersion", payload.get("schema_version"))
@@ -539,11 +552,14 @@ class TrialAccessService:
                 _migrated(TrialState(enabled=enabled), old_consumed=claimed, schema_version=1),
                 True,
             )
-        if schema_version not in (2, 3, 4):
+        if schema_version not in (2, 3, 4, 5):
             raise ValueError("unknown trial state schema")
         normalized = dict(payload)
         normalized.pop("schema_version", None)
-        normalized["schemaVersion"] = 4
+        normalized["schemaVersion"] = 5
+        if schema_version != 5:
+            for key in ("bonusAttempts", "bonusGrants", "bonus_attempts", "bonus_grants"):
+                normalized.pop(key, None)
         preference = normalized.get(
             "providerPreference", normalized.get("provider_preference")
         )
@@ -558,6 +574,11 @@ class TrialAccessService:
                 _migrated(state, old_consumed=state.consumed_attempts, schema_version=schema_version),
                 True,
             )
+        if schema_version == 4:
+            return state.model_copy(update={
+                "consumed_attempts": min(state.consumed_attempts, TRIAL_GENERATION_LIMIT),
+                "reservations": [],
+            }), True
         if state.reservations:
             return state.model_copy(update={"reservations": []}), True
         return state, False

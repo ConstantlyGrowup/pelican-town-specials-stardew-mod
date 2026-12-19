@@ -597,3 +597,60 @@ def test_old_v1_menu_records_still_load(shop: Shop) -> None:
     # The old "88G" label keeps working as the price.
     assert loaded["items"][0]["effectiveSellPrice"] == 88
 
+
+def test_duplicate_menu_is_rejected_without_writes_and_layout_reuses_dishes(
+    package: bytes, tmp_path: Path
+) -> None:
+    root = tmp_path / "friend"
+    friend = _open_shop(root)
+    first = friend.upload(package).json()
+    assert (first["importedDishCount"], first["reusedDishCount"]) == (2, 0)
+
+    def snapshot() -> dict[Path, int]:
+        return {p: p.stat().st_mtime_ns for p in root.rglob("*") if p.is_file()}
+
+    before = snapshot()
+    duplicate = friend.upload(package)
+    assert duplicate.status_code == 409
+    error = duplicate.json()["error"]
+    assert error["code"] == "PTS_MENU_DUPLICATE"
+    assert error["details"] == {"existingMenuId": first["menuId"], "existingMenuTitle": first["title"]}
+    assert snapshot() == before
+
+    entries = _entries(package)
+    manifest = json.loads(entries["menu-manifest.json"])
+    manifest["menu"]["items"][0]["hideBlurb"] = not manifest["menu"]["items"][0]["hideBlurb"]
+    entries["menu-manifest.json"] = json.dumps(manifest).encode()
+    shared = friend.upload(_repack(entries)).json()
+    assert (shared["importedDishCount"], shared["reusedDishCount"]) == (0, 2)
+    assert shared["menuId"] != first["menuId"]
+    assert [b["dishId"] for b in shared["items"]] == [b["dishId"] for b in first["items"]]
+    assert len(friend.archives.list_active()) == 2
+    dishes = json.loads(entries["dishes.json"])
+    dishes["dishes"][0]["presentation"]["displayName"] += " Deluxe"
+    entries["dishes.json"] = json.dumps(dishes).encode()
+    mixed = friend.upload(_repack(entries)).json()
+    assert (mixed["importedDishCount"], mixed["reusedDishCount"]) == (1, 1)
+    assert len(friend.archives.list_active()) == 3
+
+
+def test_local_menu_also_blocks_its_own_export(shop: Shop, package: bytes) -> None:
+    response = shop.upload(package)
+    assert response.status_code == 409
+    assert response.json()["error"]["code"] == "PTS_MENU_DUPLICATE"
+    assert len(shop.archives.list_active()) == 2
+
+
+def test_new_ids_on_another_machine_do_not_defeat_content_deduplication(
+    package: bytes, tmp_path: Path
+) -> None:
+    other = _open_shop(tmp_path / "second")
+    menu, _, _ = _build_menu(other)
+    rebuilt = other.client.get(f"/api/v1/menus/{menu['menuId']}/export-package", headers=other.headers).content
+    assert _entries(rebuilt)["dishes.json"] != _entries(package)["dishes.json"]
+    friend = _open_shop(tmp_path / "recipient")
+    first = friend.upload(package).json()
+    duplicate = friend.upload(rebuilt)
+    assert duplicate.status_code == 409
+    assert duplicate.json()["error"]["details"]["existingMenuId"] == first["menuId"]
+    assert len(friend.archives.list_active()) == 2

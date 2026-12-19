@@ -685,7 +685,7 @@ async def test_trial_safe_gateway_passes_non_app_errors_through() -> None:
             assert stub.ingredient_verifier_calls == 1
 
 
-def test_public_trial_preset_uses_gpt_image_2_and_one_attempt(
+def test_public_trial_preset_uses_new_models_and_two_attempts(
     tmp_path: Path,
 ) -> None:
     service, _ = _service(tmp_path)
@@ -693,11 +693,13 @@ def test_public_trial_preset_uses_gpt_image_2_and_one_attempt(
     status = service.status()
     settings = service.trial_provider_settings()
 
-    assert TRIAL_GENERATION_LIMIT == 1
-    assert status.limit == 1
-    assert status.remaining == 1
-    assert settings.image_model == "gpt-image-2"
-    assert json.loads(json.dumps(TrialState().model_dump(by_alias=True)))["schemaVersion"] == 4
+    assert TRIAL_GENERATION_LIMIT == 2
+    assert status.limit == 2
+    assert status.remaining == 2
+    assert settings.image_model == "gpt-image-2.6"
+    assert settings.vision_model == settings.text_model == "gpt-6.2-sol"
+    assert settings.chat_base_url == settings.image_base_url == "https://totokens.cc/v1"
+    assert json.loads(json.dumps(TrialState().model_dump(by_alias=True)))["schemaVersion"] == 5
 
 
 def _write_state(service: TrialAccessService, payload: dict[str, object]) -> None:
@@ -708,20 +710,20 @@ def _write_state(service: TrialAccessService, payload: dict[str, object]) -> Non
     ("payload", "expected_remaining"),
     [
         # v1 granted 2 attempts.
-        ({"schemaVersion": 1, "enabled": True, "claimedAttempts": 0}, 1),
+        ({"schemaVersion": 1, "enabled": True, "claimedAttempts": 0}, 2),
         ({"schemaVersion": 1, "enabled": True, "claimedAttempts": 1}, 1),
         ({"schemaVersion": 1, "enabled": True, "claimedAttempts": 2}, 0),
         # v2 and v3 granted 5 attempts.
-        ({"schemaVersion": 2, "enabled": True, "consumedAttempts": 0}, 1),
-        ({"schemaVersion": 2, "enabled": True, "consumedAttempts": 3}, 1),
+        ({"schemaVersion": 2, "enabled": True, "consumedAttempts": 0}, 2),
+        ({"schemaVersion": 2, "enabled": True, "consumedAttempts": 3}, 2),
         ({"schemaVersion": 2, "enabled": True, "consumedAttempts": 5}, 0),
-        ({"schemaVersion": 3, "enabled": True, "consumedAttempts": 0}, 1),
+        ({"schemaVersion": 3, "enabled": True, "consumedAttempts": 0}, 2),
         ({"schemaVersion": 3, "enabled": True, "consumedAttempts": 4}, 1),
         ({"schemaVersion": 3, "enabled": True, "consumedAttempts": 5}, 0),
         ({"schemaVersion": 3, "enabled": True, "consumedAttempts": 9}, 0),
     ],
 )
-def test_legacy_trial_state_migrates_to_v4_with_min_old_remaining_one(
+def test_legacy_trial_state_migrates_to_v5_with_at_most_two_remaining(
     tmp_path: Path, payload: dict[str, object], expected_remaining: int
 ) -> None:
     service, workspace = _service(tmp_path)
@@ -731,14 +733,14 @@ def test_legacy_trial_state_migrates_to_v4_with_min_old_remaining_one(
 
     status = migrated.status()
     assert status.enabled is True
-    assert status.limit == 1
+    assert status.limit == 2
     assert status.remaining == expected_remaining
     stored = json.loads(migrated.state_path.read_text(encoding="utf-8"))
-    assert stored["schemaVersion"] == 4
-    assert stored["consumedAttempts"] == 1 - expected_remaining
+    assert stored["schemaVersion"] == 5
+    assert stored["consumedAttempts"] == 2 - expected_remaining
     assert stored["reservations"] == []
 
-    # A second start reads v4 as-is: no reset, no rewrite.
+    # A second start reads v5 as-is: no reset, no rewrite.
     before = migrated.state_path.read_bytes()
     again = TrialAccessService(workspace, key_provider=lambda _channel: "sk-test-trial")
     assert again.status().remaining == expected_remaining
@@ -776,64 +778,55 @@ def test_v2_and_v3_migration_keeps_preference_and_clears_reservations(
 
     status = reloaded.status()
     assert status.provider_preference is TrialProviderPreference.PERSONAL
-    assert status.remaining == 1
+    assert status.remaining == 2
     assert json.loads(reloaded.state_path.read_text(encoding="utf-8")) == {
-        "committedAttempts": {committed_id: 1},
+        "committedAttempts": {committed_id: 2},
         "consumedAttempts": 0,
         "enabled": True,
         "providerPreference": "PERSONAL",
         "reservations": [],
-        "schemaVersion": 4,
+        "schemaVersion": 5,
+        "bonusAttempts": 0,
+        "bonusGrants": [],
     }
 
 
-def test_v4_keeps_consumption_after_restart_and_only_clears_reservations(
-    tmp_path: Path,
-) -> None:
+@pytest.mark.parametrize(("consumed", "remaining"), [(0, 2), (1, 1), (9, 0)])
+def test_v4_migration_preserves_consumption_and_snapshots(tmp_path: Path, consumed: int, remaining: int) -> None:
     service, workspace = _service(tmp_path)
-    attempt_id = uuid4()
-    assert service.reserve_attempt(attempt_id) is True
-    assert service.commit_attempt(attempt_id) == 0
-    leftover = str(uuid4())
-    stored = json.loads(service.state_path.read_text(encoding="utf-8"))
-    stored["reservations"] = [leftover]
-    _write_state(service, stored)
-
-    reloaded = TrialAccessService(workspace, key_provider=lambda _channel: "sk-test-trial")
-
-    status = reloaded.status()
-    assert status.claimed_attempts == 1
-    assert status.remaining == 0
-    payload = json.loads(reloaded.state_path.read_text(encoding="utf-8"))
-    assert payload["schemaVersion"] == 4
-    assert payload["reservations"] == []
-    assert payload["committedAttempts"] == {str(attempt_id): 0}
+    before = uuid4()
+    commits = {str(before): 0} if consumed else {}
+    _write_state(service, {
+        "schemaVersion": 4, "enabled": True, "providerPreference": "PERSONAL",
+        "consumedAttempts": consumed, "reservations": [str(uuid4())], "committedAttempts": commits,
+    })
+    migrated = TrialAccessService(workspace, key_provider=lambda _: None)
+    assert migrated.status().remaining == remaining
+    assert migrated.status().enabled
+    assert migrated.preference() is TrialProviderPreference.PERSONAL
+    payload = json.loads(service.state_path.read_bytes())
+    assert payload["schemaVersion"] == 5 and payload["reservations"] == []
+    assert payload["committedAttempts"] == commits
+    assert payload["bonusGrants"] == [] and payload["bonusAttempts"] == 0
 
 
-def test_release_returns_the_single_attempt_to_the_next_reservation(
-    tmp_path: Path,
-) -> None:
-    service, _ = _service(tmp_path)
-    first = uuid4()
-    second = uuid4()
-
-    assert service.reserve_attempt(first) is True
-    # The only attempt is reserved: a parallel round cannot take it too.
-    assert service.reserve_attempt(second) is False
-    assert service.status().claimed_attempts == 0
-    assert service.release_attempt(first) is True
-    assert service.release_attempt(first) is False
-
-    assert service.reserve_attempt(second) is True
+def test_bonus_is_durable_and_can_be_spent_only_once(tmp_path: Path) -> None:
+    service, workspace = _service(tmp_path)
+    assert service.claim_attempt()
+    first, second = uuid4(), uuid4()
+    assert service.reserve_attempt(first)
+    assert not service.reserve_attempt(second)
+    assert service.release_attempt(first)
+    assert service.reserve_attempt(second)
     assert service.commit_attempt(second) == 0
-    assert service.status().claimed_attempts == 1
-    assert service.reserve_attempt(uuid4()) is False
-
-
-def test_trial_opportunity_ends_with_the_single_attempt(tmp_path: Path) -> None:
-    service, _ = _service(tmp_path)
-    service.enable()
-
-    assert service.trial_opportunity() is True
-    service.claim_attempt()
-    assert service.trial_opportunity() is False
+    assert not service.trial_opportunity()
+    grant = "achievement:pelican_town_thank_you"
+    assert service.grant_bonus_attempt(grant)
+    assert not service.grant_bonus_attempt(grant)
+    assert service.commit_attempt(second) == 0
+    assert service.trial_opportunity()
+    again = TrialAccessService(workspace, key_provider=lambda _: "fixture")
+    assert not again.grant_bonus_attempt(grant)
+    assert (again.status().limit, again.status().remaining) == (3, 1)
+    assert again.claim_attempt() and not again.claim_attempt()
+    assert again.status().remaining == 0

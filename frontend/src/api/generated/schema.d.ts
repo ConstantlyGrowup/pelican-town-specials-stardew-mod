@@ -262,6 +262,23 @@ export interface paths {
         patch: operations["patch_draft_api_v1_drafts__draft_id__patch"];
         trace?: never;
     };
+    "/api/v1/drafts/{draft_id}/replace-photo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Replace Draft Photo */
+        post: operations["replace_draft_photo_api_v1_drafts__draft_id__replace_photo_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/drafts/{draft_id}/convert-to-blueprint": {
         parameters: {
             query?: never;
@@ -930,6 +947,11 @@ export interface components {
             unlocked: boolean;
             /** Unlockedat */
             unlockedAt: string | null;
+            /**
+             * Rewardbonustrialquota
+             * @default 0
+             */
+            rewardBonusTrialQuota: number;
             /** Rewardstickerid */
             rewardStickerId: string | null;
             /** Rewardstickerlabelzh */
@@ -1772,6 +1794,16 @@ export interface components {
         /** MenuDetailView */
         MenuDetailView: {
             /**
+             * Importeddishcount
+             * @default 0
+             */
+            importedDishCount: number;
+            /**
+             * Reuseddishcount
+             * @default 0
+             */
+            reusedDishCount: number;
+            /**
              * Menuid
              * Format: uuid
              */
@@ -2276,6 +2308,14 @@ export interface components {
              * @default stardew-1.6
              */
             calculationVersion: string;
+        };
+        /** ReplaceDraftPhotoRequest */
+        ReplaceDraftPhotoRequest: {
+            /**
+             * Originalimageassetid
+             * Format: uuid
+             */
+            originalImageAssetId: string;
         };
         /** RestoreSamplesRequest */
         RestoreSamplesRequest: {
@@ -3030,6 +3070,41 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["DraftPatchRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DraftView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    replace_draft_photo_api_v1_drafts__draft_id__replace_photo_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                draft_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReplaceDraftPhotoRequest"];
             };
         };
         responses: {

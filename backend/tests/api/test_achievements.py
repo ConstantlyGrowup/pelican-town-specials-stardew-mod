@@ -55,10 +55,10 @@ def shop(tmp_path: Path) -> Shop:
     return _open_shop(tmp_path / "home")
 
 
-def test_a_fresh_workspace_lists_eight_locked_achievements(shop: Shop) -> None:
+def test_a_fresh_workspace_lists_nine_locked_achievements(shop: Shop) -> None:
     body = _wall(shop.client, shop.headers)
 
-    assert (body["unlockedCount"], body["totalCount"]) == (0, 8)
+    assert (body["unlockedCount"], body["totalCount"]) == (0, 9)
     items = body["achievements"]
     assert [item["id"] for item in items] == list(ACHIEVEMENT_IDS)
     first = items[0]
@@ -70,6 +70,7 @@ def test_a_fresh_workspace_lists_eight_locked_achievements(shop: Shop) -> None:
         "hintEn": "Import a shared .ptsmenu package",
         "unlocked": False,
         "unlockedAt": None,
+        "rewardBonusTrialQuota": 0,
         "rewardStickerId": "ach-wax-seal",
         "rewardStickerLabelZh": "远方来信火漆印",
         "rewardStickerLabelEn": "Wax Seal",
@@ -103,7 +104,7 @@ def test_the_manifest_lists_all_ten_stickers_and_importing_unlocks_the_wax_seal(
     assert sprite.status_code == 200 and sprite.headers["content-type"] == "image/png"
 
     # A second import keeps the first unlock time.
-    assert friend.upload(package).status_code == 201
+    assert friend.upload(package).status_code == 409
     again = next(i for i in _wall(friend.client, friend.headers)["achievements"] if i["id"] == "first_import_menu")
     assert again["unlockedAt"] == item["unlockedAt"]
 
@@ -270,3 +271,43 @@ def test_achievement_sticker_pngs_ship_at_16x16() -> None:
 def test_unknown_routes_next_to_achievements_stay_404(shop: Shop) -> None:
     response = shop.client.get(f"/api/v1/achievements/{uuid4()}", headers=shop.headers)
     assert response.status_code in (404, 405)
+
+
+@pytest.mark.parametrize("badge_last", [True, False])
+def test_grand_finale_requires_all_eight_and_four_and_recovers_on_restart(
+    shop: Shop, tmp_path: Path, badge_last: bool
+) -> None:
+    from pelican_town_specials.domain.achievements import (
+        BASE_ACHIEVEMENT_IDS,
+        PELICAN_TOWN_THANK_YOU,
+    )
+
+    app = shop.client.app.state
+    service = app.achievement_service
+    trial = app.trial_service
+    assert len(BASE_ACHIEVEMENT_IDS) == 8
+    service.record(*BASE_ACHIEVEMENT_IDS[:-1])
+    shop.post("/api/v1/fishing/catches", {"speciesId": "carp", "goldEarned": 6000, "perfect": True}, status=200)
+    if badge_last:
+        service.record(BASE_ACHIEVEMENT_IDS[-1])
+    for badge in REWARD_STICKER_IDS:
+        assert trial.status().limit == 2
+        shop.post("/api/v1/fishing/shop/purchase", {"stickerId": badge}, status=200)
+    if not badge_last:
+        assert trial.status().limit == 2
+        service.record(BASE_ACHIEVEMENT_IDS[-1])
+    assert trial.status().limit == 3
+    finale = _wall(shop.client, shop.headers)["achievements"][-1]
+    assert finale["id"] == PELICAN_TOWN_THANK_YOU and finale["unlocked"]
+    assert finale["rewardBonusTrialQuota"] == 1 and finale["rewardStickerId"] is None
+    assert trial.claim_attempt()
+    if badge_last:
+        # Simulate an interruption after unlocking but before the quota ledger write.
+        interrupted = json.loads(trial.state_path.read_bytes())
+        interrupted.update(bonusGrants=[], bonusAttempts=0)
+        trial.state_path.write_text(json.dumps(interrupted), encoding="utf-8")
+    for _ in range(2):
+        restored = _open_shop(tmp_path / "home")
+        assert _wall(restored.client, restored.headers)["unlockedCount"] == 9
+        assert restored.client.app.state.trial_service.status().remaining == 2
+    assert json.loads(trial.state_path.read_bytes())["bonusGrants"] == ["achievement:pelican_town_thank_you"]

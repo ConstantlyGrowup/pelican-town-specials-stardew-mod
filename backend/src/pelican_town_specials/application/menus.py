@@ -23,6 +23,7 @@ import re
 import zipfile
 from dataclasses import dataclass
 from pathlib import Path
+from threading import Lock
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -263,6 +264,8 @@ class MenuItemView(StrictModel):
 
 
 class MenuDetailView(StrictModel):
+    imported_dish_count: int = Field(default=0, ge=0)
+    reused_dish_count: int = Field(default=0, ge=0)
     menu_id: UUID
     menu_slug: str
     title: str
@@ -401,6 +404,7 @@ class MenuService:
         workspace: WorkspacePaths,
         achievements: AchievementRecorder | None = None,
     ) -> None:
+        self._import_lock = Lock()
         self._menus = menus
         self._archives = archives
         self._assets = assets
@@ -594,6 +598,11 @@ class MenuService:
 
     # .ptsmenu import
     def import_package(self, data: bytes) -> MenuDetailView:
+        # Two simultaneous uploads must not both pass the read-before-write check.
+        with self._import_lock:
+            return self._import_package(data)
+
+    def _import_package(self, data: bytes) -> MenuDetailView:
         entries = _read_package(data)
         manifest = _load_json_entry(entries, MANIFEST_NAME)
         if not isinstance(manifest, dict) or manifest.get("packageFormatVersion") != PACKAGE_FORMAT_VERSION:
@@ -612,6 +621,8 @@ class MenuService:
                 dish = parse_archived_dish(raw)
             except (ValidationError, ValueError, TypeError) as exc:
                 raise _package_invalid("a dish snapshot is malformed") from exc
+            if dish.dish_id in dishes or dish.visuals.icon_16_asset_id is None:
+                raise _package_invalid("duplicate dish ID or missing pixel icon")
             dishes[dish.dish_id] = dish
         referenced = {item.dish_id for item in menu.items}
         if not referenced <= dishes.keys():
@@ -637,9 +648,55 @@ class MenuService:
                 images[asset_id] = _sanitize_image(entries[name], kind)
             prepared.append((dish, images))
 
+        local_fps: dict[UUID, str] = {}
+        existing: dict[str, ArchivedDish] = {}
+        for local in self._archives.list_active():
+            if local.visuals.icon_16_asset_id is None:
+                continue
+            try:
+                pictures = {key: self._asset_entry(key)[1] for key in _fingerprint_assets(local)}
+            except AppError:
+                # An unrelated incomplete dish must not block a valid import.
+                continue
+            fp = _dish_fingerprint(local, pictures)
+            local_fps[local.dish_id] = fp
+            existing.setdefault(fp, local)
+
+        incoming: dict[UUID, str] = {}
+        for dish, images in prepared:
+            # Re-encoding JPEG is lossy. Match the source bytes for a local
+            # export, or the sanitized bytes actually persisted by an import.
+            raw = {key: entries[asset_files[key]] for key in _fingerprint_assets(dish)}
+            original_fp = _dish_fingerprint(dish, raw)
+            incoming[dish.dish_id] = original_fp if original_fp in existing else _dish_fingerprint(
+                dish, {key: image[0] for key, image in images.items()}
+            )
+
+        template = (menu.template_id if menu.template_id in self._templates.template_ids()
+                    else self._templates.default_template_id())
+        author = menu.imported_from_author or _author(manifest.get("author"))
+        target = menu.model_copy(update={"template_id": template, "imported_from_author": author})
+        # The creator's local or seeded copy has no imported author.
+        candidates = {_menu_fingerprint(target, incoming), _menu_fingerprint(menu, incoming)}
+        for saved in self._menus.list():
+            if not all(block.dish_id in local_fps for block in saved.items):
+                continue
+            if _menu_fingerprint(saved, local_fps) in candidates:
+                raise _error(
+                    "PTS_MENU_DUPLICATE", "This menu already exists in the workshop.", 409,
+                    {"existingMenuId": str(saved.menu_id), "existingMenuTitle": saved.title},
+                )
+
         now = utc_now()
         id_map: dict[UUID, UUID] = {}
+        reused_count = 0
         for dish, images in prepared:
+            fingerprint = incoming[dish.dish_id]
+            reused = existing.get(fingerprint)
+            if reused is not None:
+                id_map[dish.dish_id] = reused.dish_id
+                reused_count += 1
+                continue
             asset_map: dict[UUID, UUID] = {}
             for old_id, (payload, kind, media_type, width, height) in images.items():
                 ref = self._assets.put(
@@ -656,6 +713,7 @@ class MenuService:
             imported = _imported_dish(dish, asset_map, now)
             self._archives.add_immutable(imported, idempotency_key=f"ptsmenu-import:{imported.dish_id}")
             id_map[dish.dish_id] = imported.dish_id
+            existing[fingerprint] = imported
 
         menu_id = uuid4()
         record = self._validated_record(
@@ -663,11 +721,7 @@ class MenuService:
             menu_slug=self._unique_slug(menu.menu_slug, menu_id),
             title=menu.title,
             subtitle=menu.subtitle,
-            template_id=(
-                menu.template_id
-                if menu.template_id in self._templates.template_ids()
-                else self._templates.default_template_id()
-            ),
+            template_id=template,
             layout_preset=menu.layout_preset,
             page_count=menu.page_count,
             items=[
@@ -681,7 +735,7 @@ class MenuService:
                 for item in _ordered(menu.items)
             ],
             origin="IMPORTED",
-            imported_from_author=_author(manifest.get("author")),
+            imported_from_author=author,
             created_at=now,
             updated_at=now,
         )
@@ -689,7 +743,9 @@ class MenuService:
         # Tech Pack T7C: fire-and-forget, never fails the import.
         self._achievements.record(FIRST_IMPORT_MENU)
         self._achievements.check_collection()
-        return self._detail(record, self._active_dishes())
+        return self._detail(record, self._active_dishes()).model_copy(update={
+            "imported_dish_count": len(prepared) - reused_count, "reused_dish_count": reused_count,
+        })
 
     # helpers
     def _get_record(self, menu_id: UUID) -> MenuRecord:
@@ -795,6 +851,49 @@ class MenuService:
 
 
 # --- pure helpers --------------------------------------------------------------
+
+
+def _fingerprint_assets(dish: ArchivedDish) -> list[UUID]:
+    ids = (dish.visuals.icon_16_asset_id, _original_id(dish), dish.visuals.preview_asset_id)
+    return [key for key in ids if key is not None]
+
+
+def _content_digest(data: object) -> str:
+    canonical = json.dumps(data, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+def _dish_fingerprint(dish: ArchivedDish, asset_bytes_map: dict[UUID, bytes]) -> str:
+    def digest(key: UUID | None) -> str | None:
+        return hashlib.sha256(asset_bytes_map[key]).hexdigest() if key is not None else None
+
+    presentation = dish.presentation.model_dump(mode="json", exclude={"gus_comment"})
+    presentation["tags"] = sorted(tag.strip() for tag in dish.presentation.tags)
+    gameplay = dish.gameplay.model_dump(mode="json")
+    gameplay["ingredients"].sort(key=lambda ingredient: ingredient["item_id"])
+    return _content_digest({
+        "presentation": presentation, "gameplay": gameplay,
+        "icon": digest(dish.visuals.icon_16_asset_id), "original": digest(_original_id(dish)),
+        "preview": digest(dish.visuals.preview_asset_id),
+    })
+
+
+def _menu_fingerprint(menu_record: MenuRecord, dish_fp_by_id: dict[UUID, str]) -> str:
+    return _content_digest({
+        "title": menu_record.title.strip(),
+        "subtitle": menu_record.subtitle,
+        "template": menu_record.template_id,
+        "layout": menu_record.layout_preset,
+        "pages": menu_record.page_count,
+        "author": menu_record.imported_from_author,
+        "items": [
+            {
+                **item.model_dump(mode="json", exclude={"block_id", "dish_id", "order_index"}),
+                "dish": dish_fp_by_id[item.dish_id],
+            }
+            for item in _ordered(menu_record.items)
+        ],
+    })
 
 
 def _ordered(items: list[MenuItemBlock]) -> list[MenuItemBlock]:

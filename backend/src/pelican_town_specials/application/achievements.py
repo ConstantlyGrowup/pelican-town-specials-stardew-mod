@@ -22,6 +22,7 @@ from pydantic import Field
 
 from pelican_town_specials.domain.achievements import (
     ACHIEVEMENTS,
+    BASE_ACHIEVEMENT_IDS,
     FIRST_BLUEPRINT_DISH,
     FIRST_FISH_CAUGHT,
     FIRST_GUS_DISH,
@@ -30,6 +31,7 @@ from pelican_town_specials.domain.achievements import (
     FIRST_MOD_EXPORT,
     FIRST_SHOP_BADGE,
     FIVE_DISHES_COLLECTED,
+    PELICAN_TOWN_THANK_YOU,
     AchievementSpec,
     achievement,
     achievement_sticker,
@@ -65,6 +67,7 @@ class AchievementView(StrictModel):
     hint_en: str = Field(alias="hintEn")
     unlocked: bool
     unlocked_at: datetime | None = Field(alias="unlockedAt")
+    reward_bonus_trial_quota: int = Field(default=0, alias="rewardBonusTrialQuota")
     reward_sticker_id: str | None = Field(alias="rewardStickerId")
     reward_sticker_label_zh: str | None = Field(alias="rewardStickerLabelZh")
     reward_sticker_label_en: str | None = Field(alias="rewardStickerLabelEn")
@@ -88,11 +91,17 @@ class AchievementService:
         *,
         collection_counts: CollectionCounts | None = None,
         existing_state: ExistingStateProbe | None = None,
+        all_shop_badges_owned: Callable[[], bool] | None = None,
+        on_grand_finale_unlocked: Callable[[], None] | None = None,
         clock: Callable[[], datetime] = utc_now,
     ) -> None:
         self._store = store
         self._collection_counts = collection_counts
         self._existing_state = existing_state
+        self._all_shop_badges_owned = all_shop_badges_owned
+        self._on_grand_finale_unlocked = on_grand_finale_unlocked
+        self._finale_lock = Lock()
+        self._bonus_confirmed = False
         self._clock = clock
         self._sync_lock = Lock()
         self._synced = False
@@ -126,6 +135,34 @@ class AchievementService:
 
     def unlock(self, achievement_id: str) -> AchievementUnlockView | None:
         """Unlock once; ``None`` when it was already unlocked (timestamp kept)."""
+        if achievement_id == PELICAN_TOWN_THANK_YOU:
+            self.check_grand_finale()
+            return None
+        unlocked = self._unlock(achievement_id)
+        if unlocked:
+            self.check_grand_finale()
+        return unlocked
+
+    def check_grand_finale(self) -> None:
+        """Retry delivery after interruption. The trial ledger owns the durable grant ID."""
+        try:
+            with self._finale_lock:
+                if self._bonus_confirmed:
+                    return
+                earned = self._store.read().unlocked
+                if PELICAN_TOWN_THANK_YOU not in earned:
+                    if not all(key in earned for key in BASE_ACHIEVEMENT_IDS):
+                        return
+                    if not self._all_shop_badges_owned or not self._all_shop_badges_owned():
+                        return
+                    self._unlock(PELICAN_TOWN_THANK_YOU)
+                if self._on_grand_finale_unlocked:
+                    self._on_grand_finale_unlocked()
+                self._bonus_confirmed = True
+        except Exception:  # noqa: BLE001 - rewards must not fail the earning action
+            _log_failure("grand_finale")
+
+    def _unlock(self, achievement_id: str) -> AchievementUnlockView | None:
         spec = achievement(achievement_id)
         if spec is None:
             raise ValueError(f"unknown achievement: {achievement_id}")
@@ -184,6 +221,7 @@ class AchievementService:
             except Exception:  # noqa: BLE001 - backfill must fail open
                 _log_failure("backfill")
         self.check_collection()
+        self.check_grand_finale()
         return tuple(newly)
 
 
@@ -260,6 +298,7 @@ def _view(spec: AchievementSpec, unlocked_at: str | None) -> AchievementView:
         hintEn=spec.hint_en,
         unlocked=unlocked_at is not None,
         unlockedAt=moment,
+        rewardBonusTrialQuota=spec.reward_bonus_trial_quota,
         rewardStickerId=sticker.sticker_id if sticker else None,
         rewardStickerLabelZh=sticker.label_zh if sticker else None,
         rewardStickerLabelEn=sticker.label_en if sticker else None,

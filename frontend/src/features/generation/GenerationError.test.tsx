@@ -458,3 +458,27 @@ describe("GenerationError", () => {
     });
   });
 });
+
+
+it.each(["PTS_GEN_LOW_CONFIDENCE", "PTS_IMAGE_INPUT_UNSUPPORTED", "PTS_PROVIDER_IMAGE_INVALID"])(
+  "offers a new photo first for %s",
+  (code) => {
+    const replace = vi.fn();
+    render(<GenerationError error={envelope(code, "")} onReplacePhoto={replace} onRetry={vi.fn()} />);
+    const buttons = screen.getAllByRole("button");
+    expect(buttons[0]).toHaveTextContent("更换照片重新鉴定");
+    expect(buttons[0]).toHaveClass("btn-primary");
+    expect(buttons[1]).not.toHaveClass("btn-primary");
+    fireEvent.click(buttons[0]);
+    expect(replace).toHaveBeenCalledOnce();
+  },
+);
+
+it("keeps continuation first for a transient failure", () => {
+  render(<GenerationError error={envelope("PTS_PROVIDER_UNAVAILABLE", "", { progressSaved: true })}
+    onReplacePhoto={vi.fn()} onRetry={vi.fn()} />);
+  const buttons = screen.getAllByRole("button");
+  expect(buttons[0]).toHaveClass("btn-primary");
+  expect(buttons[0]).toHaveTextContent(catalogs["zh-CN"].continueGeneration);
+  expect(buttons[1]).toHaveTextContent("更换照片");
+});

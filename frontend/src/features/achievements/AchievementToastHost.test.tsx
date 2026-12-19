@@ -28,6 +28,7 @@ function achievement(id: string, titleZh: string, unlocked: boolean, sticker?: s
     hintEn: "hint",
     unlocked,
     unlockedAt: unlocked ? "2026-12-17T08:30:00Z" : null,
+    rewardBonusTrialQuota: 0,
     rewardStickerId: sticker ? `ach-${id}` : null,
     rewardStickerLabelZh: sticker ?? null,
     rewardStickerLabelEn: sticker ? `${sticker} EN` : null,
@@ -175,4 +176,18 @@ describe("AchievementToastHost (Tech Pack T7C)", () => {
     expect(toastFor("栈桥初甩竿")).toBeNull();
     expect(toastFor("威利的常客")).not.toBeNull();
   });
+});
+
+
+it("refreshes the trial and provider caches for the final reward", async () => {
+  const client = new QueryClient();
+  const finale = { ...achievement("pelican_town_thank_you", "鹈鹕镇的致谢", false), rewardBonusTrialQuota: 1 };
+  client.setQueryData(ACHIEVEMENTS_QUERY_KEY, { ...wall([]), achievements: [finale] });
+  client.setQueryData(["trial"], { limit: 2 });
+  client.setQueryData(["settings", "provider"], {});
+  renderHost(client);
+  client.setQueryData(ACHIEVEMENTS_QUERY_KEY, { ...wall([]), achievements: [{ ...finale, unlocked: true }] });
+  expect(await screen.findByText(/\+1 次公共试用额度/)).toBeVisible();
+  expect(client.getQueryState(["trial"])?.isInvalidated).toBe(true);
+  expect(client.getQueryState(["settings", "provider"])?.isInvalidated).toBe(true);
 });

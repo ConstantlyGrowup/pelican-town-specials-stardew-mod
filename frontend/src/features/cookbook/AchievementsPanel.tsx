@@ -4,6 +4,7 @@ import { GamePixelTooltip } from "../../components/ui/GamePixelTooltip";
 import { ParchmentSkeleton } from "../../components/ui/ParchmentSkeleton";
 import { useCopy, useLocale } from "../../i18n/locale";
 import {
+  GRAND_FINALE,
   achievementBadgeUrl,
   achievementHint,
   achievementStickerLabel,
@@ -18,7 +19,7 @@ import {
 const BLUEPRINT_LINK = "/create?mode=blueprint";
 
 /**
- * Cookbook tab 3 (Tech Pack T7C): the 8-badge achievement wall and the full
+ * Cookbook tab 3 (Tech Pack T7C): the achievement wall and the full
  * sticker cabinet (Willy's 4 badges + 6 achievement stickers).
  */
 export function AchievementsPanel({ data }: { data: AchievementsView }) {
@@ -32,6 +33,8 @@ export function AchievementsPanel({ data }: { data: AchievementsView }) {
   });
   const stickers = manifest.data?.unlockedStickers ?? [];
   const ownedStickers = stickers.filter((sticker) => sticker.unlocked).length;
+  const baseCount = data.achievements.filter((item) => item.id !== GRAND_FINALE && item.unlocked).length;
+  const badgeCount = stickers.filter((item) => item.unlocked && item.id.startsWith("reward-")).length;
   const dateFormat = new Intl.DateTimeFormat(locale, { year: "numeric", month: "short", day: "numeric" });
 
   function earnedOn(item: AchievementView): string | null {
@@ -56,13 +59,14 @@ export function AchievementsPanel({ data }: { data: AchievementsView }) {
         <h2 id="achievement-wall-title">{copy.achievementsWallTitle}</h2>
         <ul className="achievement-wall__grid">
           {data.achievements.map((item) => {
+            const finale = item.id === GRAND_FINALE;
             const title = achievementTitle(item, locale);
             const sticker = achievementStickerLabel(item, locale);
             const date = earnedOn(item);
             return (
               <li
                 key={item.id}
-                className={`achievement-card${item.unlocked ? " is-unlocked" : " is-locked"}`}
+                className={`achievement-card${item.unlocked ? " is-unlocked" : " is-locked"}${finale ? " achievement-card--finale" : ""}`}
                 aria-label={`${title} · ${item.unlocked ? copy.achievementDone : copy.achievementLocked}`}
               >
                 <img
@@ -76,8 +80,19 @@ export function AchievementsPanel({ data }: { data: AchievementsView }) {
                   <strong className="achievement-card__title">{title}</strong>
                   {item.unlocked ? (
                     <span className="achievement-card__done">✓ {date ?? copy.achievementDone}</span>
+                  ) : finale ? (
+                    <strong className="achievement-card__progress">
+                      {copy.achievementFinaleProgress.replace("{base}", String(baseCount))
+                        .replace("{badges}", manifest.data ? String(badgeCount) : "—")}
+                    </strong>
                   ) : (
                     <span className="achievement-card__hint">{achievementHint(item, locale)}</span>
+                  )}
+                  {finale && <span className="achievement-card__thanks">{copy.achievementFinaleThanks}</span>}
+                  {item.rewardBonusTrialQuota > 0 && (
+                    <span className="achievement-card__bonus">
+                      {copy.achievementBonus.replace("{amount}", String(item.rewardBonusTrialQuota))}
+                    </span>
                   )}
                   {item.unlocked && item.rewardStickerSpriteUrl && sticker && (
                     <span className="achievement-card__reward">

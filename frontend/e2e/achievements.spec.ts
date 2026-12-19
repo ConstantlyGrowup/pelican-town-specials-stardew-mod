@@ -27,6 +27,7 @@ const ACHIEVEMENTS: Array<[string, string, string | null, string | null]> = [
   ["first_fish_caught", "栈桥初甩竿", null, null],
   ["first_shop_badge", "威利的常客", null, null],
   ["five_dishes_collected", "小镇名厨", "ach-kitchen-spark", "秘制美味星芒"],
+  ["pelican_town_thank_you", "鹈鹕镇的致谢", null, null],
 ];
 
 function wall(unlocked: Set<string>) {
@@ -38,12 +39,13 @@ function wall(unlocked: Set<string>) {
     hintEn: "explore",
     unlocked: unlocked.has(id),
     unlockedAt: unlocked.has(id) ? "2026-12-17T08:30:00Z" : null,
+    rewardBonusTrialQuota: id === "pelican_town_thank_you" ? 1 : 0,
     rewardStickerId: stickerId,
     rewardStickerLabelZh: stickerZh,
     rewardStickerLabelEn: stickerZh,
     rewardStickerSpriteUrl: stickerId ? `/api/v1/pixel-studio/sprites/stickers/${stickerId}` : null,
   }));
-  return { unlockedCount: unlocked.size, totalCount: 8, achievements };
+  return { unlockedCount: unlocked.size, totalCount: achievements.length, achievements };
 }
 
 function manifest(unlocked: Set<string>) {
@@ -89,6 +91,8 @@ const importedDishes = [
 ];
 
 const importedMenu = {
+  importedDishCount: 3,
+  reusedDishCount: 0,
   menuId: MENU_ID,
   menuSlug: "friend-menu",
   title: "好友的星九克菜单",
@@ -224,9 +228,15 @@ test.describe("Achievements and menu unboxing (Tech Pack T7C)", () => {
     await toast.click();
 
     await expect(page).toHaveURL(/\/cookbook\?tab=achievements$/);
-    await expect(page.getByRole("tab", { name: "成就与贴纸 (2/8)" })).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByRole("tab", { name: "成就与贴纸 (2/9)" })).toHaveAttribute("aria-selected", "true");
     const wallPanel = page.getByRole("region", { name: "成就勋章墙" });
-    await expect(wallPanel.getByRole("listitem")).toHaveCount(8);
+    await expect(wallPanel.getByRole("listitem")).toHaveCount(9);
+    const finale = wallPanel.getByRole("listitem").last();
+    await expect(finale).toContainText("鹈鹕镇的致谢");
+    await expect(finale).toContainText("基础成就 2/8 · 威利徽章 0/4");
+    await expect(finale).toContainText("+1 次公共试用额度");
+    await expect(finale).toHaveCSS("grid-column-start", "1");
+    await expect(finale).toHaveCSS("grid-column-end", "-1");
     await expect(wallPanel.locator(".achievement-card.is-unlocked")).toHaveCount(2);
     await expect(wallPanel.getByRole("listitem", { name: "第一次导入菜单 · 已达成" })).toContainText("远方来信火漆印");
     const cabinet = page.getByRole("region", { name: "贴纸陈列柜" });

@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useSyncExternalStore } from "react";
+import { PROVIDER_SETTINGS_QUERY, TRIAL_STATUS_QUERY } from "../settings/settingsQueries";
 import { PIXEL_STUDIO_MANIFEST_QUERY_KEY } from "../fishing/fishingQueries";
 import {
   ACHIEVEMENTS_QUERY_KEY,
@@ -28,6 +29,10 @@ export function useAchievementWatcher(): AchievementView[] {
   useEffect(() => {
     if (!query.data) return;
     const fresh = observeAchievements(query.data);
+    if (fresh.some((item) => item.rewardBonusTrialQuota > 0)) {
+      void queryClient.invalidateQueries({ queryKey: PROVIDER_SETTINGS_QUERY });
+      void queryClient.invalidateQueries({ queryKey: TRIAL_STATUS_QUERY });
+    }
     if (fresh.some((item) => item.rewardStickerId)) {
       // A reward sticker can be dragged onto a blueprint right away.
       void queryClient.invalidateQueries({ queryKey: PIXEL_STUDIO_MANIFEST_QUERY_KEY });

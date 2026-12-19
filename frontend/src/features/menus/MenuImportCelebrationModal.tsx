@@ -45,14 +45,22 @@ export function MenuImportCelebrationModal({
   const copy = useCopy();
   const dishes = importedDishes(menu);
   const count = String(dishes.length);
-  const from = menu.importedFromAuthor
-    ? copy.menuUnboxFrom.replace("{author}", menu.importedFromAuthor).replace("{count}", count)
-    : copy.menuUnboxFromFriend.replace("{count}", count);
+  const author = menu.importedFromAuthor;
+  const reused = menu.reusedDishCount > 0;
+  const description = author
+    ? (reused ? copy.menuUnboxedBy : copy.menuUnboxFrom).replace("{count}", count).replace("{author}", () => author)
+    : (reused ? copy.menuUnboxed : copy.menuUnboxFromFriend).replace("{count}", count);
+  const summary = reused
+    ? [
+        menu.importedDishCount > 0 && copy.menuNewDishes.replace("{count}", String(menu.importedDishCount)),
+        copy.menuReusedDishes.replace("{count}", String(menu.reusedDishCount)),
+      ].filter(Boolean).join(" · ")
+    : copy.menuUnboxCount.replace("{count}", count);
 
   return (
     <PixelModal
       title={menu.title}
-      description={from}
+      description={description}
       onClose={onClose}
       className="import-unboxing"
       footer={
@@ -75,7 +83,7 @@ export function MenuImportCelebrationModal({
           height={180}
         />
       </figure>
-      <section className="import-unboxing__tray" aria-label={copy.menuUnboxShelf}>
+      <section className="import-unboxing__tray" aria-label={reused ? summary : copy.menuUnboxShelf}>
         <ul className="import-unboxing__dishes">
           {dishes.map((dish, index) => (
             <li
@@ -99,7 +107,7 @@ export function MenuImportCelebrationModal({
           className="import-unboxing__count"
           style={{ "--unbox-delay": `${dishes.length * UNBOX_STAGGER_MS}ms` } as CSSProperties}
         >
-          {copy.menuUnboxCount.replace("{count}", count)}
+          {summary}
         </p>
       </section>
     </PixelModal>

@@ -12,11 +12,12 @@ import {
   type ProviderSettingsValues,
 } from "./providerForm";
 
+import { fetchTrialStatus, PROVIDER_SETTINGS_QUERY, TRIAL_STATUS_QUERY } from "./settingsQueries";
+
 type ProviderKeyStatus = components["schemas"]["ProviderKeyStatus"];
 type ProviderChannel =
   paths["/api/v1/settings/provider/keys/{channel}"]["put"]["parameters"]["path"]["channel"];
 type TrialStatus = components["schemas"]["TrialStatus"];
-const PROVIDER_SETTINGS_QUERY = ["provider-settings"] as const;
 
 // Transient status/error messages store a catalog key so a live message
 // re-localizes when the user switches the UI language (M7-T25-I18N-001).
@@ -55,10 +56,6 @@ export function SettingsPage() {
   >({});
   const [keyBusy, setKeyBusy] = useState(false);
   const [reuseSavedChatKey, setReuseSavedChatKey] = useState(false);
-  // `null` means "still loading or the trial status endpoint failed"; the
-  // panel simply stays quiet so a transient network failure never crashes the
-  // Settings page or masks the personal provider form.
-  const [trialStatus, setTrialStatus] = useState<TrialStatus | null>(null);
   const [trialMessage, setTrialMessage] = useState<SettingsMessageKey | null>(null);
   const [preferenceBusy, setPreferenceBusy] = useState(false);
 
@@ -88,7 +85,7 @@ export function SettingsPage() {
         throw new Error("load failed");
       }
       setLoadError(null);
-      reset(fromView(data));
+      if (!formState.isDirty) reset(fromView(data));
       return data;
     },
   });
@@ -103,17 +100,9 @@ export function SettingsPage() {
       providerSettings.imageModel.trim(),
     );
 
-  useQuery({
-    queryKey: ["trial-status"],
-    queryFn: async () => {
-      const { data, error } = await apiClient.GET("/api/v1/settings/provider/trial");
-      if (error || !data) {
-        setTrialStatus(null);
-        throw new Error("trial status load failed");
-      }
-      setTrialStatus(data);
-      return data;
-    },
+  const { data: trialStatus } = useQuery({
+    queryKey: TRIAL_STATUS_QUERY,
+    queryFn: fetchTrialStatus,
   });
 
   async function onEnableTrial() {
@@ -122,7 +111,7 @@ export function SettingsPage() {
       setTrialMessage("trialEnableFailed");
       return;
     }
-    setTrialStatus(data);
+    queryClient.setQueryData(TRIAL_STATUS_QUERY, data);
     setTrialMessage(null);
   }
 
@@ -132,7 +121,7 @@ export function SettingsPage() {
       setTrialMessage("trialExitFailed");
       return;
     }
-    setTrialStatus(data);
+    queryClient.setQueryData(TRIAL_STATUS_QUERY, data);
     setTrialMessage(null);
   }
 
@@ -147,7 +136,7 @@ export function SettingsPage() {
       setTrialMessage("trialPreferenceFailed");
       return;
     }
-    setTrialStatus(data);
+    queryClient.setQueryData(TRIAL_STATUS_QUERY, data);
     setTrialMessage(null);
   }
 
@@ -205,7 +194,7 @@ export function SettingsPage() {
     setUpdatedKeyStatus({});
     setSaveMessage("settingsSaved");
     // Saving personal provider params auto-exits trial mode (T30-TRIAL-004).
-    await queryClient.invalidateQueries({ queryKey: ["trial-status"] });
+    await queryClient.invalidateQueries({ queryKey: TRIAL_STATUS_QUERY });
   }
 
   function onReuseChatSettings() {
@@ -251,7 +240,7 @@ export function SettingsPage() {
       if (channel === "image") {
         setReuseSavedChatKey(false);
       }
-      await queryClient.invalidateQueries({ queryKey: ["trial-status"] });
+      await queryClient.invalidateQueries({ queryKey: TRIAL_STATUS_QUERY });
     } catch {
       setKeyMessages((previous) => ({ ...previous, [channel]: "saveFailed" }));
     } finally {

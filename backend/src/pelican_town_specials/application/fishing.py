@@ -164,6 +164,7 @@ class FishingService:
 
         _before, after = self._store.update(buy)
         self._achievements.record(FIRST_SHOP_BADGE)
+        self._achievements.check_grand_finale()
         return WillyShopPurchaseView(
             purchasedStickerId=badge.sticker_id,
             shop=_shop_view(after),

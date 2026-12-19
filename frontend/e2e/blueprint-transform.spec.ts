@@ -61,10 +61,14 @@ test("transform handles redraw a real sprite and undo one gesture at a time", as
   await expect(box).toHaveCount(0);
   await page.locator(".pixel-placed__pick").click();
 
-  const canvas = await bounds(page.locator(".pixel-canvas"));
-  await page.mouse.move(small.cx, small.cy);
+  // Reselecting the layer can scroll the viewport. Measure it again before dragging.
+  await box.hover();
+  const selected = await bounds(box);
+  const surface = page.locator(".pixel-canvas");
+  const canvas = await bounds(surface);
   await page.mouse.down();
-  await page.mouse.move(small.cx, canvas.y + small.height / 2, { steps: 5 });
+  await expect(surface).toHaveAttribute("data-dragging", "move");
+  await page.mouse.move(selected.cx, canvas.y + selected.height / 2, { steps: 5 });
   await page.mouse.up();
   const remove = box.locator(".pixel-transform-remove");
   await expect(box).toHaveAttribute("data-near-top", "true");

@@ -54,11 +54,13 @@ async def handle_app_error(request: Request, exc: Exception) -> JSONResponse:
     del request
     app_error = cast(AppError, exc)
     request_id = _request_id()
-    log_event(
-        logging.ERROR,
-        request_id=str(request_id),
-        error_code=app_error.code,
-    )
+    # A duplicate import is a read-only lookup, including the workspace log.
+    if app_error.code != "PTS_MENU_DUPLICATE":
+        log_event(
+            logging.ERROR,
+            request_id=str(request_id),
+            error_code=app_error.code,
+        )
     envelope = ErrorEnvelope(
         error=ErrorPayload.from_app_error(app_error, request_id=request_id)
     )

@@ -87,6 +87,11 @@ function AchievementToast({ achievement, onDone }: { achievement: AchievementVie
         <span className="achievement-toast__text">
           <span className="achievement-toast__kicker">{copy.achievementToastKicker}</span>
           <strong className="achievement-toast__title">{title}</strong>
+          {achievement.rewardBonusTrialQuota > 0 && (
+            <span className="achievement-toast__reward">
+              {copy.achievementBonus.replace("{amount}", String(achievement.rewardBonusTrialQuota))}
+            </span>
+          )}
           {sticker && (
             <span className="achievement-toast__reward">
               {copy.achievementToastSticker.replace("{name}", sticker)}

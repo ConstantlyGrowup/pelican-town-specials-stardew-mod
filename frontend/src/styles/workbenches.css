@@ -1215,6 +1215,44 @@
   line-height: 1.4;
 }
 
+.achievement-card.achievement-card--finale {
+  grid-column: 1 / -1;
+  grid-template-columns: 64px minmax(0, 1fr);
+  align-items: center;
+  gap: 16px;
+  padding: 16px;
+  border: 4px double #ae762a;
+  background: linear-gradient(115deg, #ffe2a1, #fffdf3 50%, #f5e2b4);
+  box-shadow: inset 0 0 0 3px #fff8de, 0 3px 0 #a67336;
+}
+
+.achievement-card--finale .achievement-card__badge {
+  width: 64px;
+  height: 64px;
+}
+
+.achievement-card--finale .achievement-card__title {
+  font-size: 19px;
+}
+
+.achievement-card__progress,
+.achievement-card__thanks {
+  color: #65401c;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.achievement-card__bonus {
+  justify-self: start;
+  padding: 3px 8px;
+  border: 1px solid #b37b25;
+  border-radius: 6px;
+  background: #ffe5a0;
+  color: #643407;
+  font-weight: 700;
+  font-size: 14px;
+}
+
 .achievement-card__reward {
   display: flex;
   flex-wrap: wrap;

@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { apiClient, assetUrl } from "../../api/client";
-import { uploadImage } from "../../api/uploadImage";
+import { isSupportedPhoto, uploadImage } from "../../api/uploadImage";
 import type { components } from "../../api/generated/schema";
 import { PreviewOptionToggle } from "../../components/PreviewOptionToggle";
 import blueprintEaselUrl from "../../assets/ui/t7/icon-blueprint-easel.png";
@@ -70,8 +70,7 @@ export function CreateDishPage() {
 
   async function upload(file?: File) {
     if (!file || busy || revealing) return;
-    if (file.size > 20 * 1024 * 1024 ||
-        !(file.type ? /^image\/(jpe?g|png|webp)$/i.test(file.type) : /\.(jpe?g|png|webp)$/i.test(file.name))) {
+    if (!isSupportedPhoto(file)) {
       setError("uploadHint");
       return;
     }

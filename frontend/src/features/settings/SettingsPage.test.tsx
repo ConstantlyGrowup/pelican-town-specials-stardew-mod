@@ -243,14 +243,14 @@ describe("settings onboarding samples (T5B)", () => {
     server.use(
       http.get("/api/v1/settings/provider", () => HttpResponse.json(settingsView)),
       http.get("/api/v1/settings/provider/trial", () =>
-        HttpResponse.json({ ...trialStatusAvailable, limit: 1, remaining: 1, claimedAttempts: 0 }),
+        HttpResponse.json({ ...trialStatusAvailable, limit: 2, remaining: 2, claimedAttempts: 0 }),
       ),
     );
   });
 
-  it("shows the single real trial as remaining / limit", async () => {
+  it("shows the two base attempts as remaining / limit", async () => {
     renderPageWithLocale();
-    expect(await screen.findByTestId("trial-quota")).toHaveTextContent("剩余 1 / 1 次真实免费试用");
+    expect(await screen.findByTestId("trial-quota")).toHaveTextContent("剩余 2 / 2 次真实免费试用");
   });
 
   it("no longer renders the official samples section", async () => {

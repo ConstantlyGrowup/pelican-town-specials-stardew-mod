@@ -17,6 +17,7 @@ from pelican_town_specials.application.drafts import (
     DraftSortBy,
     DraftSortOrder,
     DraftView,
+    ReplaceDraftPhotoRequest,
 )
 from pelican_town_specials.domain.archive import CookbookDishDetail
 
@@ -80,6 +81,11 @@ def patch_draft(
     request: Request,
 ) -> DraftView:
     return DraftView.from_draft(_service(request).patch_draft(draft_id, body))
+
+
+@router.post("/drafts/{draft_id}/replace-photo", response_model=DraftView, response_model_by_alias=True)
+def replace_draft_photo(draft_id: UUID, body: ReplaceDraftPhotoRequest, request: Request) -> DraftView:
+    return DraftView.from_draft(_service(request).replace_photo(draft_id, body))
 
 
 @router.post(

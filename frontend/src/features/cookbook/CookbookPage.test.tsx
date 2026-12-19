@@ -528,3 +528,20 @@ describe("cookbook", () => {
     expect(screen.getByRole("heading", { level: 1, name: "春日面碗" })).toBeVisible();
   });
 });
+
+
+it("shows real base and shop progress on the final full-width badge", async () => {
+  const finale = {
+    ...achievementWall.achievements[1], id: "pelican_town_thank_you", titleZh: "鹈鹕镇的致谢",
+    rewardBonusTrialQuota: 1, rewardStickerId: null,
+  };
+  server.use(http.get("/api/v1/achievements", () => HttpResponse.json({
+    ...achievementWall, totalCount: 9, achievements: [...achievementWall.achievements, finale],
+  })));
+  renderInRouter(["/cookbook?tab=achievements"]);
+  const item = (await screen.findByText("鹈鹕镇的致谢")).closest("li")!;
+  expect(item).toHaveClass("achievement-card--finale");
+  expect(item.querySelector("img")).toHaveAttribute("src", expect.stringContaining("ach-pelican-town-thanks"));
+  await waitFor(() => expect(item).toHaveTextContent("基础成就 2/8 · 威利徽章 1/4"));
+  expect(item).toHaveTextContent("+1 次公共试用额度");
+});

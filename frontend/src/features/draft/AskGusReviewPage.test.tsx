@@ -882,7 +882,7 @@ describe("ask gus review", () => {
     expect(screen.queryByText(copy.generationInProgress)).toBeNull();
     expect(screen.queryByText(copy.gusWaitingTitle)).toBeNull();
     expect(screen.queryByRole("region", { name: copy.fishingTitle })).toBeNull();
-    expect(screen.getByRole("button", { name: copy.retryGeneration })).toBeVisible();
+    expect(screen.getByRole("button", { name: "原图重试" })).toBeVisible();
   });
 
   it("hydrates a saved-progress error after reload with a continue action", async () => {
@@ -1439,4 +1439,89 @@ describe("M13 Task 59 regeneration instructions", () => {
     await screen.findByText(copy.preparingNewResult);
     expect(calls).toBe(1);
   });
+});
+
+
+it("uploads, replaces the failed draft in place and restarts with its preview flag", async () => {
+  const calls: unknown[] = [];
+  const failed = askGusDraft({ status: "FAILED", presentation: null, gameplay: null, visuals: null });
+  server.use(
+    http.get("/api/v1/drafts/:draft_id", () => HttpResponse.json(failed)),
+    http.get("/api/v1/drafts/:draft_id/generation", () => HttpResponse.json(successfulProgress({
+      status: "FAILED", generatePreview: true,
+      error: { code: "PTS_GEN_LOW_CONFIDENCE", message: "retry", retryable: false, requestId: "r" },
+    }))),
+    http.post("/api/v1/assets/images", () => {
+      calls.push("upload");
+      return HttpResponse.json({ assetId: "new-photo" });
+    }),
+    http.post("/api/v1/drafts/draft-1/replace-photo", async ({ request }) => {
+      calls.push(await request.json());
+      return HttpResponse.json({ ...failed, status: "DRAFT", revision: 4,
+        source: { ...source, originalImageAssetId: "new-photo" } });
+    }),
+    http.post("/api/v1/drafts/draft-1/generate", async ({ request }) => {
+      calls.push([new URL(request.url).searchParams.get("restart"), await request.json()]);
+      return new Response(new ReadableStream(), { headers: { "Content-Type": "application/x-ndjson" } });
+    }),
+  );
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  renderPage(client);
+  const choose = await screen.findByRole("button", { name: "更换照片重新鉴定" });
+  const input = document.querySelector<HTMLInputElement>('input[type="file"]')!;
+  expect(input.accept).toBe("image/jpeg,image/png,image/webp");
+  const click = vi.spyOn(input, "click");
+  fireEvent.click(choose);
+  expect(click).toHaveBeenCalledOnce();
+  fireEvent.change(input, { target: { files: [new File(["x"], "plate.png", { type: "image/png" })] } });
+  await waitFor(() => expect(calls).toEqual([
+    "upload", { originalImageAssetId: "new-photo" }, ["true", { generatePreview: true }],
+  ]));
+  expect(client.getQueryData(["draft", "draft-1"])).toMatchObject({ revision: 4, status: "DRAFT" });
+});
+
+it("allows a replacement after reload without an attempt", async () => {
+  server.use(http.get("/api/v1/drafts/:draft_id", () => HttpResponse.json(
+    askGusDraft({ status: "FAILED", presentation: null, gameplay: null, visuals: null }),
+  )));
+  renderPage();
+  expect(await screen.findByRole("button", { name: "更换照片" })).toBeVisible();
+});
+
+it("keeps the previous dish and error banner when replacement fails", async () => {
+  server.use(
+    http.get("/api/v1/drafts/:draft_id", () => HttpResponse.json(askGusDraft())),
+    http.get("/api/v1/drafts/:draft_id/generation", () => HttpResponse.json(successfulProgress({
+      status: "FAILED", kind: "FULL_REGENERATE",
+      error: { code: "PTS_PROVIDER_UNAVAILABLE", message: "offline", retryable: true, requestId: "r" },
+    }))),
+    http.post("/api/v1/assets/images", () => HttpResponse.json({ assetId: "new-photo" })),
+    http.post("/api/v1/drafts/draft-1/replace-photo", () => HttpResponse.json({}, { status: 409 })),
+  );
+  renderPage();
+  fireEvent.click(await screen.findByRole("button", { name: "更换照片" }));
+  fireEvent.change(document.querySelector('input[type="file"]')!, {
+    target: { files: [new File(["x"], "plate.png", { type: "image/png" })] },
+  });
+  expect(await screen.findByText(copy.uploadFailed)).toBeVisible();
+  expect(screen.getByText("offline").closest('[role="alert"]')).toBeVisible();
+  expect(screen.getByText("南瓜汤")).toBeVisible();
+});
+
+
+it("shows the current quota on a result badge after the bonus arrives", async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  server.use(
+    http.get("/api/v1/drafts/:draft_id", () => HttpResponse.json(askGusDraft())),
+    http.get("/api/v1/drafts/:draft_id/generation", () =>
+      HttpResponse.json(successfulProgress({ trialUsed: true, trialRemaining: 0 })),
+    ),
+    http.get("/api/v1/settings/provider/trial", () => HttpResponse.json({ remaining: 1, limit: 3 })),
+  );
+  renderPage(client);
+  expect(await screen.findByText(copy.trialUsageBadge.replace("{remaining}", "0"))).toBeVisible();
+  client.setQueryData(["achievements"], {
+    achievements: [{ id: "pelican_town_thank_you", unlocked: true, rewardBonusTrialQuota: 1 }],
+  });
+  expect(await screen.findByText(copy.trialUsageBadge.replace("{remaining}", "1"))).toBeVisible();
 });
