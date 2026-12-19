@@ -100,6 +100,9 @@ function menu(items: unknown[], overrides: Record<string, unknown> = {}) {
     pageCount: 1,
     items,
     origin: "LOCAL",
+    authorName: null,
+    effectiveAuthorName: "D20261218",
+    defaultAuthorName: "D20261218",
     importedFromAuthor: null,
     createdAt: "2026-12-04T00:00:00Z",
     updatedAt: "2026-12-04T00:00:00Z",
@@ -211,6 +214,18 @@ function drag(blockId: string, under: () => Element[]) {
   fireEvent.pointerDown(card(blockId), { button: 0, clientX: 10, clientY: 10 });
   fireEvent.pointerMove(window, { clientX: 80, clientY: 90 });
   fireEvent.pointerUp(window, { clientX: 80, clientY: 90 });
+}
+
+function indicator(pages: string, total: number) {
+  return copy.menuPageIndicator.replace("{page}", pages).replace("{total}", String(total));
+}
+
+function facingPage() {
+  return screen.queryByRole("group", { name: copy.menuFacingPage });
+}
+
+function visiblePages() {
+  return [...document.querySelectorAll<HTMLElement>("[data-menu-page]")].map((page) => Number(page.dataset.menuPage) + 1);
 }
 
 async function save() {
@@ -388,7 +403,10 @@ describe("MenuEditorPage", () => {
 
     expect(pageCanvas(1)).toBeInTheDocument();
     expect(pageCanvas(2)).toBeInTheDocument();
-    expect(screen.getByText(copy.menuPageIndicator.replace("{page}", "2").replace("{total}", "2"))).toBeInTheDocument();
+    expect(screen.getByText(indicator("1–2", 2))).toBeInTheDocument();
+    // Two pages are one open spread: nothing to turn and no blank page.
+    expect(screen.queryByRole("button", { name: copy.menuNextPage })).toBeNull();
+    expect(facingPage()).toBeNull();
     const secondPage = document.querySelector('[data-menu-page="1"]') as Element;
     drag("b-1", () => [secondPage]);
 
@@ -398,30 +416,115 @@ describe("MenuEditorPage", () => {
     expect(within(pageCanvas(2)).getByText("榛果拿铁")).toBeInTheDocument();
   });
 
-  it("turns three or more pages into a book with flip navigation", async () => {
+  it("opens three pages as a book whose last spread keeps a blank facing page", async () => {
     initialMenu = menu(
-      [item(latte, "b-1"), item(oolong, "b-2", { pageIndex: 1, orderIndex: 1 })],
+      [item(latte, "b-1"), item(oolong, "b-2", { pageIndex: 2, orderIndex: 1 })],
       { pageCount: 3 },
     );
     renderEditor();
-    await screen.findByText(copy.menuPageIndicator.replace("{page}", "1").replace("{total}", "3"));
-    expect(screen.queryByRole("region", { name: copy.menuCanvasPageLabel.replace("{page}", "2") })).toBeNull();
+    await screen.findByText(indicator("1–2", 3));
+    expect(visiblePages()).toEqual([1, 2]);
+    expect(facingPage()).toBeNull();
+    expect(screen.getByRole("button", { name: copy.menuPrevPage })).toBeDisabled();
 
     fireEvent.click(screen.getByRole("button", { name: copy.menuNextPage }));
-    expect(screen.getByText(copy.menuPageIndicator.replace("{page}", "2").replace("{total}", "3"))).toBeInTheDocument();
-    expect(within(pageCanvas(2)).getByText("桃桃乌龙")).toBeInTheDocument();
+    expect(screen.getByText(indicator("3", 3))).toBeInTheDocument();
+    expect(visiblePages()).toEqual([3]);
+    expect(within(pageCanvas(3)).getByText("桃桃乌龙")).toBeInTheDocument();
     expect(document.querySelector(".menu-book__leaf")).toHaveClass("is-flip-next");
+    expect(screen.getByRole("button", { name: copy.menuNextPage })).toBeDisabled();
+
+    // The blank page is the same paper at the same 3:4 size.
+    const blank = facingPage() as HTMLElement;
+    expect(blank.style.aspectRatio).toBe("1200 / 1600");
+    expect(blank.innerHTML).toContain("/api/v1/menu-templates/tavern-oak/paper");
 
     fireEvent.click(screen.getByRole("button", { name: copy.menuPrevPage }));
     expect(document.querySelector(".menu-book__leaf")).toHaveClass("is-flip-prev");
-    expect(screen.getByRole("button", { name: copy.menuPrevPage })).toBeDisabled();
+    expect(visiblePages()).toEqual([1, 2]);
+  });
 
-    // Deleting page 2 keeps its dish by moving it onto page 1.
-    fireEvent.click(screen.getByRole("button", { name: copy.menuNextPage }));
+  it("turns the blank facing page into page 4 in place", async () => {
+    initialMenu = menu([item(latte, "b-1")], { pageCount: 3 });
+    renderEditor();
+    fireEvent.click(await screen.findByRole("button", { name: copy.menuNextPage }));
+    const leaf = document.querySelector(".menu-book__leaf");
+    fireEvent.click(
+      within(facingPage() as HTMLElement).getByRole("button", { name: copy.menuAddFacingPage.replace("{page}", "4") }),
+    );
+
+    expect(visiblePages()).toEqual([3, 4]);
+    expect(facingPage()).toBeNull();
+    expect(screen.getByText(indicator("3–4", 4))).toBeInTheDocument();
+    // The same spread stays open: no second page turn.
+    expect(document.querySelector(".menu-book__leaf")).toBe(leaf);
+    expect(document.querySelector(".is-active-page")).toHaveAttribute("data-menu-page", "3");
+    expect((await save()).pageCount).toBe(4);
+  });
+
+  it("turns to the new spread when a third page is added", async () => {
+    initialMenu = menu([item(latte, "b-1")], { pageCount: 2 });
+    renderEditor();
+    await screen.findByText(indicator("1–2", 2));
+    expect(document.querySelector(".is-flip-next")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: copy.menuAddPage }));
+    expect(visiblePages()).toEqual([3]);
+    expect(facingPage()).not.toBeNull();
+    expect(document.querySelector(".menu-book__leaf")).toHaveClass("is-flip-next");
+    expect(document.querySelector(".is-active-page")).toHaveAttribute("data-menu-page", "2");
+  });
+
+  it("drags a card between the two pages of a later spread", async () => {
+    initialMenu = menu([item(latte, "b-1", { pageIndex: 2 })], { pageCount: 4 });
+    renderEditor();
+    fireEvent.click(await screen.findByRole("button", { name: copy.menuNextPage }));
+    expect(visiblePages()).toEqual([3, 4]);
+    const right = document.querySelector('[data-menu-page="3"]') as Element;
+    drag("b-1", () => [right]);
+    expect(within(pageCanvas(4)).getByText("榛果拿铁")).toBeInTheDocument();
+    expect((await save()).items[0]).toMatchObject({ pageIndex: 3 });
+  });
+
+  it("adds dishes to whichever side of the spread was clicked", async () => {
+    initialMenu = menu([item(latte, "b-1")], { pageCount: 4 });
+    renderEditor();
+    fireEvent.click(await screen.findByRole("button", { name: copy.menuNextPage }));
+    expect(document.querySelector(".is-active-page")).toHaveAttribute("data-menu-page", "2");
+    fireEvent.pointerDown(document.querySelector('[data-menu-page="3"]') as Element, { button: 0 });
+    expect(document.querySelector(".is-active-page")).toHaveAttribute("data-menu-page", "3");
+    fireEvent.click(screen.getByRole("button", { name: copy.menuOpenPicker }));
+    expect(
+      screen.getByRole("button", { name: copy.menuAddDishToPage.replace("{name}", "枫糖可颂").replace("{page}", "4") }),
+    ).toBeEnabled();
+  });
+
+  it("always lands on a real spread when pages are removed", async () => {
+    initialMenu = menu(
+      [item(latte, "b-1"), item(oolong, "b-2", { pageIndex: 4, orderIndex: 1 })],
+      { pageCount: 5 },
+    );
+    renderEditor();
+    const next = await screen.findByRole("button", { name: copy.menuNextPage });
+    fireEvent.click(next);
+    fireEvent.click(next);
+    expect(visiblePages()).toEqual([5]);
+
+    // Page 5 goes away; its dish moves to page 4 and the book follows it.
     fireEvent.click(screen.getByRole("button", { name: copy.menuRemovePage }));
     expect(screen.getByText(copy.menuPageMerged)).toBeInTheDocument();
+    expect(screen.getByText(indicator("3–4", 4))).toBeInTheDocument();
+    expect(within(pageCanvas(4)).getByText("桃桃乌龙")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: copy.menuRemovePage }));
+    expect(visiblePages()).toEqual([3]);
+    expect(facingPage()).not.toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: copy.menuRemovePage }));
+    expect(screen.getByText(indicator("1–2", 2))).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: copy.menuRemovePage }));
+    expect(screen.getByText(indicator("1", 1))).toBeInTheDocument();
+    expect(visiblePages()).toEqual([1]);
     const body = await save();
-    expect(body.pageCount).toBe(2);
+    expect(body.pageCount).toBe(1);
     expect(body.items.map((entry) => entry.pageIndex)).toEqual([0, 0]);
   });
 
@@ -550,5 +653,62 @@ describe("MenuEditorPage", () => {
     fireEvent.change(await screen.findByLabelText(copy.menuSlugField), { target: { value: "taken" } });
     fireEvent.click(screen.getByRole("button", { name: copy.menuSave }));
     expect(await screen.findByText(copy.menuSlugInvalid)).toBeInTheDocument();
+  });
+});
+
+describe("MenuEditorPage author name (Tech Pack T9D)", () => {
+  const note = (author: string) => copy.menuAuthorNote.replace("{author}", author);
+
+  it("signs the paper with the install's default author until a name is typed", async () => {
+    renderEditor();
+    const field = await screen.findByLabelText(copy.menuAuthorField);
+    expect(field).toHaveValue("");
+    expect(field).toHaveAttribute("placeholder", "默认：D20261218");
+    expect(field).toHaveAttribute("maxLength", "60");
+    expect(within(pageCanvas(1)).getByText("— D20261218 —")).toBeInTheDocument();
+    expect(screen.getByText(note("D20261218"))).toBeInTheDocument();
+
+    fireEvent.change(field, { target: { value: " 小林的厨房 " } });
+    expect(within(pageCanvas(1)).getByText("— 小林的厨房 —")).toBeInTheDocument();
+    expect(screen.getByText(note("小林的厨房"))).toBeInTheDocument();
+    expect(await save()).toMatchObject({ authorName: "小林的厨房" });
+  });
+
+  it("saves a blank author as none", async () => {
+    initialMenu = menu([item(latte, "b-1")], { authorName: "小林", effectiveAuthorName: "小林" });
+    renderEditor();
+    const field = await screen.findByLabelText(copy.menuAuthorField);
+    expect(field).toHaveValue("小林");
+    fireEvent.change(field, { target: { value: "   " } });
+    expect(within(pageCanvas(1)).getByText("— D20261218 —")).toBeInTheDocument();
+    expect(await save()).toMatchObject({ authorName: null });
+  });
+
+  it("keeps the friend's name on an imported menu", async () => {
+    initialMenu = menu([item(latte, "b-1")], {
+      origin: "IMPORTED",
+      importedFromAuthor: "D20260101",
+      effectiveAuthorName: "D20260101",
+    });
+    renderEditor();
+    const field = await screen.findByLabelText(copy.menuAuthorField);
+    expect(field).toHaveAttribute("placeholder", "默认：D20260101");
+    expect(screen.getByText(copy.menuImportedFrom.replace("{author}", "D20260101"))).toBeInTheDocument();
+    expect(within(pageCanvas(1)).getByText("— D20260101 —")).toBeInTheDocument();
+    expect(screen.queryByText(note("D20260101"))).toBeNull();
+  });
+
+  it("hands the typed author to the poster", async () => {
+    renderEditor();
+    fireEvent.change(await screen.findByLabelText(copy.menuAuthorField), { target: { value: "小林" } });
+    fireEvent.click(screen.getByRole("button", { name: copy.menuExport }));
+    fireEvent.click(screen.getByRole("button", { name: copy.menuExportPosterPage }));
+    await waitFor(() =>
+      expect(poster.renderMenuPoster).toHaveBeenCalledWith(
+        expect.objectContaining({ authorName: "小林" }),
+        expect.anything(),
+        0,
+      ),
+    );
   });
 });

@@ -83,11 +83,12 @@ def build_manifest(
     pack_slug: str,
     version: str,
     description: str,
+    display_author: str | None = None,
 ) -> dict[str, Any]:
     """Build the manifest.json document (design 14.4)."""
     return {
         "Name": f"Pelican Town Specials - {pack_slug}",
-        "Author": author_name,
+        "Author": display_author or author_name,
         "Version": version,
         "Description": description,
         "UniqueID": build_mod_id(author_name=author_name, pack_slug=pack_slug),

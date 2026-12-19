@@ -608,6 +608,7 @@ async function installApiRoutes(page: Page, state: JourneyState): Promise<void> 
   await page.route("/api/v1/menus/family", (route) => route.fulfill({
     json: {
       menuId: "family", title: "家庭菜单", menuSlug: "family-menu", subtitle: null, origin: "LOCAL",
+      authorName: null, effectiveAuthorName: "D20260806", defaultAuthorName: "D20260806", importedFromAuthor: null,
       templateId: "tavern-oak", layoutPreset: "TWO_HERO", pageCount: 1,
       items: state.menuDishIds?.map((dishId, index) => ({
         blockId: "block-" + index, dishId, pageIndex: 0, orderIndex: index,

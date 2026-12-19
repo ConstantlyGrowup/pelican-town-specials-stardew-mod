@@ -1,12 +1,14 @@
 import { GamePixelTooltip } from "../../components/ui/GamePixelTooltip";
-import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
 import { assetUrl } from "../../api/client";
 import { useCopy } from "../../i18n/locale";
-import { itemBlurb, itemPrice, itemTitle, itemsOnPage, type MenuDraft, type MenuTemplateView } from "./menuDraft";
+import { itemBlurb, itemPrice, itemTitle, itemsOnPage, menuAuthor, type MenuDraft, type MenuTemplateView } from "./menuDraft";
 import {
   CANVAS_HEIGHT,
   CANVAS_WIDTH,
   MENU_FONT_STACK,
+  SIGNATURE_FONT_SIZE,
+  SIGNATURE_PADDING,
   cardLayout,
   cardTypography,
   classicRowLayout,
@@ -14,6 +16,7 @@ import {
   imageAssetId,
   layoutBlocks,
   pixelIconRect,
+  signatureRect,
   toFreeform,
   type FreeformBox,
   type Rect,
@@ -95,6 +98,12 @@ export function MenuCanvas({
   const [scale, setScale] = useState(FALLBACK_SCALE);
   const [gesture, setGesture] = useState<Gesture | null>(null);
   const [preview, setPreview] = useState<{ blockId: string; rect: Rect } | null>(null);
+
+  // Right size from the first frame: turning a page mounts new canvases.
+  useLayoutEffect(() => {
+    const width = frameRef.current?.clientWidth ?? 0;
+    if (width > 0) setScale(width / CANVAS_WIDTH);
+  }, []);
 
   useEffect(() => {
     const frame = frameRef.current;
@@ -220,6 +229,19 @@ export function MenuCanvas({
               {draft.subtitle}
             </div>
           )}
+        </div>
+
+        <div className="menu-canvas__signature" style={px(signatureRect(body))}>
+          <span
+            style={{
+              padding: `0 ${SIGNATURE_PADDING}px`,
+              color: template.secondaryTextColor,
+              backgroundColor: template.cardBackgroundColor,
+              fontSize: SIGNATURE_FONT_SIZE,
+            }}
+          >
+            {`— ${menuAuthor(draft)} —`}
+          </span>
         </div>
 
         {items.length === 0 && (

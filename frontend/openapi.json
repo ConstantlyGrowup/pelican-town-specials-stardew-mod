@@ -3490,6 +3490,18 @@
             ],
             "title": "Subtitle"
           },
+          "authorName": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 60
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Authorname"
+          },
           "templateId": {
             "anyOf": [
               {
@@ -4870,6 +4882,25 @@
             ],
             "title": "Subtitle"
           },
+          "authorName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Authorname"
+          },
+          "effectiveAuthorName": {
+            "type": "string",
+            "title": "Effectiveauthorname"
+          },
+          "defaultAuthorName": {
+            "type": "string",
+            "title": "Defaultauthorname"
+          },
           "templateId": {
             "type": "string",
             "title": "Templateid"
@@ -4924,6 +4955,9 @@
           "menuSlug",
           "title",
           "subtitle",
+          "authorName",
+          "effectiveAuthorName",
+          "defaultAuthorName",
           "templateId",
           "layoutPreset",
           "pageCount",
@@ -5440,6 +5474,21 @@
             ],
             "title": "Subtitle"
           },
+          "authorName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Authorname"
+          },
+          "effectiveAuthorName": {
+            "type": "string",
+            "title": "Effectiveauthorname"
+          },
           "templateId": {
             "type": "string",
             "title": "Templateid"
@@ -5484,6 +5533,8 @@
           "menuSlug",
           "title",
           "subtitle",
+          "authorName",
+          "effectiveAuthorName",
           "templateId",
           "layoutPreset",
           "pageCount",
@@ -6742,6 +6793,18 @@
               }
             ],
             "title": "Subtitle"
+          },
+          "authorName": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 60
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Authorname"
           },
           "templateId": {
             "type": "string",

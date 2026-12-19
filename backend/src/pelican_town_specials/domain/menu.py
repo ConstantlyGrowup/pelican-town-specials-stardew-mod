@@ -94,6 +94,8 @@ class MenuRecord(_MenuModel):
     menu_slug: str
     title: str = Field(min_length=1, max_length=60)
     subtitle: str | None = Field(default=None, max_length=120)
+    # Tech Pack T9D: who signs this menu; None means the install's default author.
+    author_name: str | None = Field(default=None, max_length=60)
     template_id: str = Field(min_length=1, max_length=64)
     layout_preset: MenuLayoutPreset = MenuLayoutPreset.FOUR_GRID
     page_count: int = Field(default=1, ge=1, le=MAX_MENU_PAGES)
@@ -118,9 +120,9 @@ class MenuRecord(_MenuModel):
             raise ValueError("title must not be blank")
         return stripped
 
-    @field_validator("subtitle", mode="before")
+    @field_validator("subtitle", "author_name", mode="before")
     @classmethod
-    def _blank_subtitle(cls, value: object) -> object:
+    def _blank_text(cls, value: object) -> object:
         return _clean_optional_text(value)
 
     @field_validator("created_at", "updated_at")

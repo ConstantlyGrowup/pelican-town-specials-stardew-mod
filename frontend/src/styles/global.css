@@ -3377,6 +3377,20 @@ input.pixel-custom-color {
   text-overflow: ellipsis;
 }
 
+.menu-canvas__signature {
+  position: absolute;
+  display: flex;
+  justify-content: center;
+}
+
+.menu-canvas__signature span {
+  max-width: 100%;
+  overflow: hidden;
+  line-height: 32px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
 .menu-canvas__empty {
   position: absolute;
   display: grid;
@@ -3779,63 +3793,134 @@ input.pixel-custom-color {
   margin: 0 auto;
 }
 
-.menu-pages.is-spread {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
-.menu-pages.is-book {
-  max-width: 640px;
-  margin: 0 auto;
-  perspective: 1400px;
-}
-
+/* Tech Pack T9D: from two pages on, the menu is an open book. */
 .menu-book__leaf {
-  transform-origin: left center;
-  transform-style: preserve-3d;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
 }
 
-.menu-book__leaf.is-flip-next {
+.menu-book__leaf > .menu-page:first-child > .menu-canvas-frame {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.menu-book__leaf > .menu-page:last-child > .menu-canvas-frame {
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+
+/* The fold: both papers darken softly towards the spine. */
+.menu-book__leaf > .menu-page > .menu-canvas-frame::after {
+  content: "";
+  position: absolute;
+  z-index: 3;
+  top: 0;
+  bottom: 0;
+  width: 9%;
+  pointer-events: none;
+}
+
+.menu-book__leaf > .menu-page:first-child > .menu-canvas-frame::after {
+  right: 0;
+  background: linear-gradient(to left, rgba(46, 29, 18, 0.42), rgba(46, 29, 18, 0.14) 28%, transparent);
+}
+
+.menu-book__leaf > .menu-page:last-child > .menu-canvas-frame::after {
+  left: 0;
+  background: linear-gradient(to right, rgba(46, 29, 18, 0.42), rgba(46, 29, 18, 0.14) 28%, transparent);
+}
+
+/* Turning forward lays a new left page down from the spine; back, a right one. */
+.menu-book__leaf.is-flip-next > .menu-page:first-child {
+  position: relative;
+  z-index: 1;
+  transform-origin: right center;
   animation: menu-flip-next 560ms ease-out both;
 }
 
-.menu-book__leaf.is-flip-prev {
-  transform-origin: right center;
+.menu-book__leaf.is-flip-prev > .menu-page:last-child {
+  position: relative;
+  z-index: 1;
+  transform-origin: left center;
   animation: menu-flip-prev 560ms ease-out both;
+}
+
+.menu-book__leaf.is-flip-next > .menu-page:last-child,
+.menu-book__leaf.is-flip-prev > .menu-page:first-child {
+  animation: menu-page-reveal 560ms ease-out both;
 }
 
 @keyframes menu-flip-next {
   from {
-    transform: perspective(1400px) rotateY(-80deg);
-    opacity: 0.4;
+    transform: perspective(1800px) rotateY(88deg);
   }
   to {
-    transform: perspective(1400px) rotateY(0deg);
-    opacity: 1;
+    transform: perspective(1800px) rotateY(0deg);
   }
 }
 
 @keyframes menu-flip-prev {
   from {
-    transform: perspective(1400px) rotateY(80deg);
-    opacity: 0.4;
+    transform: perspective(1800px) rotateY(-88deg);
   }
   to {
-    transform: perspective(1400px) rotateY(0deg);
-    opacity: 1;
+    transform: perspective(1800px) rotateY(0deg);
+  }
+}
+
+@keyframes menu-page-reveal {
+  from {
+    filter: brightness(0.72);
+  }
+  to {
+    filter: brightness(1);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .menu-book__leaf.is-flip-next,
-  .menu-book__leaf.is-flip-prev {
-    animation: menu-fade-in 1ms linear both;
+  .menu-book__leaf > .menu-page {
+    animation: none !important;
   }
 }
 
-@keyframes menu-fade-in {
-  from {
-    opacity: 0;
-  }
+/* The blank right-hand page after an odd last page. */
+.menu-facing__paper {
+  position: absolute;
+  inset: 0;
+  background-size: 100% 100%;
+  opacity: 0.55;
+}
+
+.menu-facing__content {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  gap: 24px;
+  place-content: center;
+  justify-items: center;
+}
+
+.menu-facing__ornament {
+  width: 84px;
+  opacity: 0.32;
+}
+
+.menu-facing__add {
+  padding: 8px 14px;
+  color: inherit;
+  font-family: var(--pts-font-pixel);
+  font-size: 16px;
+  background: transparent;
+  border: 2px dashed currentcolor;
+  border-radius: var(--pts-radius-control);
+  cursor: pointer;
+  opacity: 0.85;
+}
+
+.menu-facing__add:is(:hover, :focus-visible) {
+  opacity: 1;
+  border-style: solid;
 }
 
 .menu-page {
@@ -3846,7 +3931,7 @@ input.pixel-custom-color {
 .menu-page__label {
   justify-self: center;
   padding: 2px 10px;
-  color: var(--pts-highlight);
+  color: var(--pts-ink-soft);
   font-size: 13px;
   font-weight: 600;
 }
@@ -3854,6 +3939,11 @@ input.pixel-custom-color {
 .menu-page__label.is-active {
   color: var(--pts-ink);
   background: #f4c852;
+}
+
+.menu-canvas-frame.is-active-page,
+.menu-canvas-frame.is-drop-target {
+  z-index: 2;
 }
 
 .menu-canvas-frame.is-active-page {
@@ -4022,9 +4112,18 @@ input.pixel-custom-color {
   font-weight: 600;
 }
 
-@media (max-width: 1100px) {
-  .menu-pages.is-spread {
-    grid-template-columns: 1fr;
+@media (max-width: 760px) {
+  .menu-book__leaf {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+
+  .menu-book__leaf > .menu-page > .menu-canvas-frame {
+    border-radius: var(--pts-radius-control) !important;
+  }
+
+  .menu-book__leaf > .menu-page > .menu-canvas-frame::after {
+    display: none;
   }
 }
 

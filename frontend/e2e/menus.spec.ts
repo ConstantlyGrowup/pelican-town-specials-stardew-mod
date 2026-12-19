@@ -9,6 +9,7 @@ import { expect, test, type Page, type Route } from "@playwright/test";
 
 const CSRF = "e2e-csrf-token";
 const MENU_ID = "11111111-1111-4111-8111-111111111111";
+const DEFAULT_AUTHOR = "D20261204";
 const TINY_PNG = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAJUlEQVR4nGM8UaHxn4ECwESJ5lEDIICJgULANGoAw2gYMFAeBgAB6gKHluAefQAAAABJRU5ErkJggg==",
   "base64",
@@ -43,9 +44,12 @@ function menuView(items: unknown[], body: Record<string, unknown> = {}) {
     pageCount: 1,
     origin: "LOCAL",
     importedFromAuthor: null,
+    authorName: null,
+    defaultAuthorName: DEFAULT_AUTHOR,
     createdAt: "2026-12-04T00:00:00Z",
     updatedAt: "2026-12-04T00:00:00Z",
     ...body,
+    effectiveAuthorName: (body.authorName as string | null | undefined) ?? DEFAULT_AUTHOR,
     items,
   };
 }
@@ -116,6 +120,8 @@ async function install(page: Page, state: State) {
               menuSlug: state.menu.menuSlug,
               title: state.menu.title,
               subtitle: null,
+              authorName: state.menu.authorName,
+              effectiveAuthorName: state.menu.effectiveAuthorName,
               templateId: state.menu.templateId,
               layoutPreset: state.menu.layoutPreset,
               pageCount: state.menu.pageCount,
@@ -252,6 +258,8 @@ test.describe("Menu Studio", () => {
     await expect(first.locator(".menu-card.is-classic")).toHaveCount(1);
     await expect(first.locator(".menu-card img")).toHaveCount(0);
 
+    // The first-run hint leaves the page and moves the canvas up; measure after that.
+    await expect(page.locator(".coachmark")).toHaveCount(0);
     // Drag the line from page 1 onto the empty second page.
     const row = first.locator("[data-block-id]").first();
     const from = await row.boundingBox();
@@ -268,5 +276,61 @@ test.describe("Menu Studio", () => {
     expect(state.menu?.pageCount).toBe(2);
     expect(state.menu?.layoutPreset).toBe("CLASSIC_LIST");
     expect((state.menu?.items as Array<Record<string, unknown>>)[0]).toMatchObject({ pageIndex: 1 });
+  });
+
+  test("signs the menu and turns it like an open book", async ({ page }) => {
+    const state: State = { menu: null, exports: 0 };
+    await install(page, state);
+    await page.setViewportSize({ width: 1360, height: 860 });
+    await page.goto("/menus");
+    await page.getByRole("button", { name: "新建菜单" }).click();
+
+    const author = page.getByLabel("菜单作者（可选）");
+    const first = page.getByRole("region", { name: "菜单画布 第 1 页" });
+    await expect(author).toHaveAttribute("placeholder", `默认：${DEFAULT_AUTHOR}`);
+    await expect(first.getByText(`— ${DEFAULT_AUTHOR} —`)).toBeVisible();
+    await author.fill("小林的厨房");
+    await expect(first.getByText("— 小林的厨房 —")).toBeVisible();
+
+    // The third page opens a new spread: page 3 on the left, blank paper on the right.
+    await page.getByRole("button", { name: "+ 增加一页" }).click();
+    await expect(page.getByText("第 1–2 / 2 页")).toBeVisible();
+    await page.getByRole("button", { name: "+ 增加一页" }).click();
+    await expect(page.getByText("第 3 / 3 页")).toBeVisible();
+    const third = page.getByRole("region", { name: "菜单画布 第 3 页" }).locator("xpath=..");
+    const blank = page.getByRole("group", { name: "留白对页" });
+    await page.waitForFunction(() => document.getAnimations().every((animation) => animation.playState !== "running"));
+    const [left, right] = [await third.boundingBox(), await blank.boundingBox()];
+    if (!left || !right) throw new Error("missing pages");
+    expect(Math.abs(left.width - right.width)).toBeLessThan(1);
+    expect(Math.abs(left.height - right.height)).toBeLessThan(1);
+    expect(Math.abs(left.x + left.width - right.x)).toBeLessThan(1);
+    expect(Math.abs(left.y - right.y)).toBeLessThan(1);
+
+    await blank.getByRole("button", { name: "＋ 增加第 4 页" }).click();
+    await expect(page.getByText("第 3–4 / 4 页")).toBeVisible();
+    await expect(blank).toHaveCount(0);
+    await page.getByRole("button", { name: "上一页" }).click();
+    await expect(page.getByText("第 1–2 / 4 页")).toBeVisible();
+
+    await page.getByRole("button", { name: "保存" }).click();
+    await expect(page.getByText("菜单已保存。")).toBeVisible();
+    expect(state.menu).toMatchObject({ authorName: "小林的厨房", pageCount: 4 });
+    await page.getByRole("link", { name: "返回菜单工坊" }).click();
+    await expect(page.getByText("作者：小林的厨房")).toBeVisible();
+  });
+
+  test("stacks the two pages on a narrow window", async ({ page }) => {
+    const state: State = { menu: null, exports: 0 };
+    await install(page, state);
+    await page.setViewportSize({ width: 700, height: 900 });
+    await page.goto("/menus");
+    await page.getByRole("button", { name: "新建菜单" }).click();
+    await page.getByRole("button", { name: "+ 增加一页" }).click();
+    const boxes = await Promise.all(
+      [1, 2].map((number) => page.getByRole("region", { name: `菜单画布 第 ${number} 页` }).boundingBox()),
+    );
+    expect(boxes[1]!.y).toBeGreaterThanOrEqual(boxes[0]!.y + boxes[0]!.height);
+    expect(boxes[0]!.width).toBeGreaterThan(400);
   });
 });

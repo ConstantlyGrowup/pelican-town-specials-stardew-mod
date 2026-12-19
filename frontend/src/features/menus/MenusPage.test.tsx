@@ -20,6 +20,8 @@ let menus = [
     menuSlug: "spring-tea",
     title: "春日茶点",
     subtitle: "午后小憩",
+    authorName: null as string | null,
+    effectiveAuthorName: "D20261201",
     templateId: "kutea-scroll",
     layoutPreset: "FOUR_GRID",
     itemCount: 3,
@@ -161,6 +163,7 @@ describe("MenusPage", () => {
     renderPage();
     const card = (await screen.findByText("春日茶点")).closest("li") as HTMLElement;
     expect(within(card).getByText("3 道菜 · 苦茶竹简茶卷")).toBeInTheDocument();
+    expect(within(card).getByText(copy.menuAuthorNote.replace("{author}", "D20261201"))).toBeInTheDocument();
     expect(within(card).getByText(copy.menuOriginImported)).toBeInTheDocument();
   });
 

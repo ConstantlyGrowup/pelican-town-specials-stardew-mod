@@ -29,6 +29,10 @@ export type MenuDraft = {
   menuSlug: string;
   title: string;
   subtitle: string | null;
+  /** What the player typed; blank means "use the fallback". */
+  authorName: string | null;
+  /** The friend an imported menu came from, or this install's default author. */
+  fallbackAuthorName: string;
   templateId: string;
   layoutPreset: LayoutPreset;
   pageCount: number;
@@ -51,6 +55,8 @@ export function draftFromView(view: MenuDetailView): MenuDraft {
     menuSlug: view.menuSlug,
     title: view.title,
     subtitle: view.subtitle,
+    authorName: view.authorName,
+    fallbackAuthorName: view.importedFromAuthor ?? view.defaultAuthorName,
     templateId: view.templateId,
     layoutPreset: view.layoutPreset,
     pageCount: view.pageCount,
@@ -83,6 +89,7 @@ export function toUpdateBody(draft: MenuDraft): UpdateMenuRequest {
     menuSlug: draft.menuSlug.trim(),
     title: draft.title.trim(),
     subtitle: blankToNull(draft.subtitle),
+    authorName: blankToNull(draft.authorName),
     templateId: draft.templateId,
     layoutPreset: draft.layoutPreset,
     pageCount: draft.pageCount,
@@ -102,6 +109,11 @@ export function toUpdateBody(draft: MenuDraft): UpdateMenuRequest {
       h: item.h,
     })),
   };
+}
+
+/** The name shown on the paper and poster; mirrors the API's effectiveAuthorName. */
+export function menuAuthor(draft: MenuDraft): string {
+  return blankToNull(draft.authorName) ?? draft.fallbackAuthorName;
 }
 
 export function itemTitle(item: DraftItem): string {
@@ -137,6 +149,17 @@ export function sameDraft(a: MenuDraft | null, b: MenuDraft | null): boolean {
 
 export function itemsOnPage(draft: MenuDraft, pageIndex: number): DraftItem[] {
   return draft.items.filter((item) => item.pageIndex === pageIndex);
+}
+
+/** The open book (Tech Pack T9D): pages 1–2, 3–4 and 5–6 always face each other. */
+export function spreadOf(pageIndex: number): number {
+  return Math.floor(pageIndex / 2);
+}
+
+/** Pages shown on one spread; an odd last page has nothing on its right. */
+export function spreadPages(spreadIndex: number, pageCount: number): { left: number; right: number | null } {
+  const left = spreadIndex * 2;
+  return { left, right: left + 1 < pageCount ? left + 1 : null };
 }
 
 /** Swap two blocks: they trade places (and pages) in the reading order. */

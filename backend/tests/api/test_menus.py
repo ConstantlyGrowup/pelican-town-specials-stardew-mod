@@ -654,3 +654,164 @@ def test_new_ids_on_another_machine_do_not_defeat_content_deduplication(
     assert duplicate.status_code == 409
     assert duplicate.json()["error"]["details"]["existingMenuId"] == first["menuId"]
     assert len(friend.archives.list_active()) == 2
+
+
+# --- Tech Pack T9D: an optional author name on the menu -------------------------
+
+
+def _signed_menu(shop: Shop, author: str | None, *, seed: int = 70) -> dict[str, Any]:
+    """A saved one-dish menu that compiles into a mod, signed by ``author``."""
+    dish = _archive_dish(shop, name="署名拿铁", with_preview=True, seed=seed, valid_hash=True)
+    menu = shop.post("/api/v1/menus", {"title": "署名菜单", "dishIds": [str(dish.dish_id)]})
+    return _sign(shop, menu, author)
+
+
+def _sign(shop: Shop, menu: dict[str, Any], author: str | None) -> dict[str, Any]:
+    body = {key: menu[key] for key in ("title", "subtitle", "templateId", "layoutPreset", "pageCount")}
+    items = [
+        {"blockId": item["blockId"], "dishId": item["dishId"], "displayMode": item["displayMode"]}
+        for item in menu["items"]
+    ]
+    return shop.put(
+        f"/api/v1/menus/{menu['menuId']}",
+        {**body, "menuSlug": "signed-menu", "authorName": author, "items": items},
+    )
+
+
+def _export_package(shop: Shop, menu: dict[str, Any]) -> bytes:
+    response = shop.client.get(f"/api/v1/menus/{menu['menuId']}/export-package", headers=shop.headers)
+    assert response.status_code == 200, response.text
+    return response.content
+
+
+def _mod_manifest(shop: Shop, menu: dict[str, Any], key: str) -> tuple[dict[str, Any], dict[str, Any]]:
+    export = shop.post(f"/api/v1/menus/{menu['menuId']}/export-mod", {}, **{"Idempotency-Key": key})
+    assert export["status"] == "SUCCEEDED", export
+    return export, _mod_files(shop, export)["manifest.json"]
+
+
+def _friend_with_other_author(root: Path) -> Shop:
+    """A second install whose default author name differs from today's."""
+    metadata = _open_shop(root).workspace.root / "app-state" / "workspace.json"
+    stored = json.loads(metadata.read_text(encoding="utf-8"))
+    metadata.write_text(json.dumps({**stored, "authorName": "D20200101"}), encoding="utf-8")
+    friend = _open_shop(root)
+    assert friend.workspace.author_name == "D20200101"
+    return friend
+
+
+def test_an_unsigned_menu_uses_the_install_author_everywhere(shop: Shop) -> None:
+    default = shop.workspace.author_name
+    created = shop.post("/api/v1/menus", {"dishIds": []})
+    assert (created["authorName"], created["effectiveAuthorName"]) == (None, default)
+
+    menu = _signed_menu(shop, "   ")
+    assert (menu["authorName"], menu["effectiveAuthorName"], menu["defaultAuthorName"]) == (None, default, default)
+    summary = next(item for item in shop.get("/api/v1/menus")["items"] if item["menuId"] == menu["menuId"])
+    assert (summary["authorName"], summary["effectiveAuthorName"]) == (None, default)
+
+    manifest = json.loads(_entries(_export_package(shop, menu))["menu-manifest.json"])
+    assert (manifest["author"], manifest["menu"]["authorName"]) == (default, None)
+    export, mod = _mod_manifest(shop, menu, "unsigned")
+    assert mod["Author"] == export["authorName"] == default
+    assert mod["UniqueID"] == f"{default}.PelicanTownSpecials.SignedMenu"
+
+
+@pytest.mark.parametrize("author", ["小林的厨房", "Robin O'Hara", "大厨👩‍🍳"])
+def test_a_signed_menu_shows_its_author_everywhere_with_a_safe_mod_id(
+    shop: Shop, tmp_path: Path, author: str
+) -> None:
+    default = shop.workspace.author_name
+    menu = _signed_menu(shop, f"  {author} ")
+    assert (menu["authorName"], menu["effectiveAuthorName"]) == (author, author)
+    assert menu["defaultAuthorName"] == default
+    assert shop.get("/api/v1/menus")["items"][0]["effectiveAuthorName"] == author
+
+    package = _export_package(shop, menu)
+    manifest = json.loads(_entries(package)["menu-manifest.json"])
+    assert manifest["author"] == manifest["menu"]["authorName"] == author
+
+    export, mod = _mod_manifest(shop, menu, "signed")
+    assert mod["Author"] == export["authorName"] == author
+    assert mod["UniqueID"] == export["uniqueId"] == f"{default}.PelicanTownSpecials.SignedMenu"
+    assert mod["UniqueID"].isascii()
+    # The saved record reads back with the human-readable name.
+    assert shop.get(f"/api/v1/exports/{export['exportId']}")["authorName"] == author
+
+    friend = _friend_with_other_author(tmp_path / "friend")
+    imported = friend.upload(package).json()
+    assert imported["authorName"] == imported["importedFromAuthor"] == imported["effectiveAuthorName"] == author
+    assert imported["defaultAuthorName"] == "D20200101"
+    _, friend_mod = _mod_manifest(friend, imported, "friend-signed")
+    assert friend_mod["Author"] == author
+    assert friend_mod["UniqueID"] == "D20200101.PelicanTownSpecials.SignedMenu"
+
+
+def test_changing_only_the_author_keeps_the_mod_id(shop: Shop) -> None:
+    menu = _signed_menu(shop, None)
+    _, before = _mod_manifest(shop, menu, "before")
+    _, after = _mod_manifest(shop, _sign(shop, menu, "小林"), "after")
+    assert (before["Author"], after["Author"]) == (shop.workspace.author_name, "小林")
+    assert before["UniqueID"] == after["UniqueID"]
+
+
+def test_signed_packages_are_still_recognised_as_duplicates(shop: Shop, tmp_path: Path) -> None:
+    package = _export_package(shop, _signed_menu(shop, "小林的厨房"))
+    friend = _friend_with_other_author(tmp_path / "friend")
+    first = friend.upload(package)
+    assert first.status_code == 201, first.text
+    # The friend again, the creator's own copy, and the friend's re-export sent back.
+    returned = _export_package(friend, first.json())
+    for target, data in ((friend, package), (shop, package), (shop, returned), (friend, returned)):
+        duplicate = target.upload(data)
+        assert duplicate.status_code == 409, duplicate.text
+        assert duplicate.json()["error"]["code"] == "PTS_MENU_DUPLICATE"
+
+    # A menu signed by somebody else is a different menu, but its dishes are reused.
+    other = json.loads(_entries(package)["menu-manifest.json"])
+    other["author"] = other["menu"]["authorName"] = "别人"
+    changed = friend.upload(_repack({**_entries(package), "menu-manifest.json": json.dumps(other).encode()}))
+    assert changed.status_code == 201
+    assert changed.json()["reusedDishCount"] == 1
+
+
+def test_clearing_the_author_of_an_imported_menu_falls_back_to_its_source(shop: Shop, tmp_path: Path) -> None:
+    friend = _friend_with_other_author(tmp_path / "friend")
+    imported = friend.upload(_export_package(shop, _signed_menu(shop, "小林"))).json()
+    cleared = _sign(friend, imported, None)
+    assert (cleared["authorName"], cleared["effectiveAuthorName"]) == (None, "小林")
+    assert json.loads(_entries(_export_package(friend, cleared))["menu-manifest.json"])["author"] == "小林"
+
+
+def test_menus_and_packages_from_before_author_names_still_work(shop: Shop, tmp_path: Path) -> None:
+    menu = _signed_menu(shop, None)
+    path = shop.workspace.root / "menus" / menu["menuId"] / "record.json"
+    stored = json.loads(path.read_text(encoding="utf-8"))
+    del stored["authorName"]
+    path.write_text(json.dumps(stored), encoding="utf-8")
+    assert shop.get(f"/api/v1/menus/{menu['menuId']}")["effectiveAuthorName"] == shop.workspace.author_name
+
+    entries = _entries(_export_package(shop, menu))
+    manifest = json.loads(entries["menu-manifest.json"])
+    del manifest["menu"]["authorName"]
+    entries["menu-manifest.json"] = json.dumps(manifest).encode()
+    friend = _friend_with_other_author(tmp_path / "friend")
+    imported = friend.upload(_repack(entries)).json()
+    assert imported["authorName"] is None
+    assert imported["effectiveAuthorName"] == shop.workspace.author_name
+    assert friend.upload(_repack(entries)).status_code == 409
+
+
+def test_author_names_are_limited_and_stripped_of_hidden_characters(shop: Shop, tmp_path: Path) -> None:
+    menu = _signed_menu(shop, "小林")
+    too_long = shop.client.post("/api/v1/menus", json={"authorName": "长" * 61}, headers=shop.mutation)
+    assert too_long.status_code == 422
+    created = shop.post("/api/v1/menus", {"authorName": " 小林 "})
+    assert created["authorName"] == "小林"
+
+    entries = _entries(_export_package(shop, menu))
+    manifest = json.loads(entries["menu-manifest.json"])
+    manifest["menu"]["authorName"] = "小\u202e林\n"
+    entries["menu-manifest.json"] = json.dumps(manifest).encode()
+    imported = _open_shop(tmp_path / "friend").upload(_repack(entries)).json()
+    assert imported["authorName"] == imported["importedFromAuthor"] == "小林"

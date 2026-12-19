@@ -59,6 +59,21 @@ export function gridRect(preset: Exclude<LayoutPreset, "FREEFORM">, index: numbe
   };
 }
 
+/** Tech Pack T9D: the author's name tag in the strip below the dishes. */
+export const SIGNATURE_FONT_SIZE = 26;
+export const SIGNATURE_PADDING = 14;
+const SIGNATURE_WIDTH = 600;
+
+/** The area the (centred) name tag may fill; it shrinks to fit the name. */
+export function signatureRect(body: Rect): Rect {
+  return {
+    x: Math.round(body.x + (body.width - SIGNATURE_WIDTH) / 2),
+    y: body.y + body.height + 8,
+    width: SIGNATURE_WIDTH,
+    height: 32,
+  };
+}
+
 function clamp01(value: number): number {
   return Math.min(1, Math.max(0, value));
 }

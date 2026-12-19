@@ -4,11 +4,13 @@
  */
 
 import { assetUrl } from "../../api/client";
-import { itemBlurb, itemPrice, itemTitle, itemsOnPage, type MenuDraft, type MenuTemplateView } from "./menuDraft";
+import { itemBlurb, itemPrice, itemTitle, itemsOnPage, menuAuthor, type MenuDraft, type MenuTemplateView } from "./menuDraft";
 import {
   CANVAS_HEIGHT,
   CANVAS_WIDTH,
   MENU_FONT_STACK,
+  SIGNATURE_FONT_SIZE,
+  SIGNATURE_PADDING,
   cardLayout,
   cardTypography,
   classicRowLayout,
@@ -17,6 +19,7 @@ import {
   imageAssetId,
   layoutBlocks,
   pixelIconRect,
+  signatureRect,
   wrapText,
   type Rect,
 } from "./menuLayout";
@@ -105,6 +108,18 @@ export async function renderMenuPoster(
   } else {
     context.fillText(titleLine, centerX, header.y + header.height / 2);
   }
+
+  // The author's name tag, in the same place as on the editor canvas.
+  const tag = signatureRect(template.bodySafeRect);
+  context.font = `400 ${SIGNATURE_FONT_SIZE}px ${MENU_FONT_STACK}`;
+  const signature =
+    wrapText(`— ${menuAuthor(draft)} —`, tag.width - SIGNATURE_PADDING * 2, (value) => context.measureText(value).width, 1)[0] ?? "";
+  const tagWidth = context.measureText(signature).width + SIGNATURE_PADDING * 2;
+  const tagCenter = tag.x + tag.width / 2;
+  context.fillStyle = template.cardBackgroundColor;
+  context.fillRect(tagCenter - tagWidth / 2, tag.y, tagWidth, tag.height);
+  context.fillStyle = template.secondaryTextColor;
+  context.fillText(signature, tagCenter, tag.y + tag.height / 2);
 
   const rects = layoutBlocks(draft.layoutPreset, pageItems, template.bodySafeRect);
   const classic = draft.layoutPreset === "CLASSIC_LIST";

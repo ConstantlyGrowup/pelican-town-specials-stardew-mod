@@ -115,11 +115,14 @@ class ExportService:
         *,
         idempotency_key: str,
         dish_overrides: Mapping[UUID, ArchivedDish] | None = None,
+        author_name: str | None = None,
     ) -> ExportRecord:
         """Validate and compile; ``dish_overrides`` swaps in read-only menu edits.
 
         The overrides (Tech Pack T4B menu name/blurb/price edits) only feed this
         export's validation, hashes and compiled mod; the archive is untouched.
+        ``author_name`` (Tech Pack T9D) is the human-readable manifest ``Author``;
+        the ``UniqueID`` always keeps the install's ASCII author name.
         """
         normalized_key = idempotency_key.strip()
         if not normalized_key:
@@ -127,9 +130,11 @@ class ExportService:
 
         now = utc_now()
         export_id = uuid4()
+        display_author = author_name or self._workspace.author_name
         initial = self._new_record(
             export_id=export_id,
             spec=spec,
+            author_name=display_author,
             status=ExportStatus.VALIDATING,
             validation=self._empty_report(now),
             dish_content_hashes={},
@@ -171,7 +176,7 @@ class ExportService:
             )
         )
         try:
-            zip_bytes = self._compile(spec, dishes, export_id)
+            zip_bytes = self._compile(spec, dishes, export_id, display_author)
         except (ExportValidationError, ModCompileError, ValueError) as exc:
             return self._fail_record(
                 building,
@@ -233,10 +238,12 @@ class ExportService:
             raise self._open_folder_error()
         self._open_folder(target)
 
-    def _compile(self, spec: ExportSpec, dishes: list[ArchivedDish], export_id: UUID) -> bytes:
+    def _compile(
+        self, spec: ExportSpec, dishes: list[ArchivedDish], export_id: UUID, display_author: str
+    ) -> bytes:
         staging = self._workspace.staging_dir / f"export-{export_id}"
         staging.mkdir(parents=True, exist_ok=True)
-        artifact = self._compiler.compile(spec, dishes, staging)
+        artifact = self._compiler.compile(spec, dishes, staging, display_author=display_author)
         return artifact.zip_path.read_bytes()
 
     def _resolve_dishes(self, dish_ids: list[UUID]) -> list[ArchivedDish]:
@@ -248,6 +255,7 @@ class ExportService:
         *,
         export_id: UUID,
         spec: ExportSpec,
+        author_name: str,
         status: ExportStatus,
         validation: ValidationReport,
         dish_content_hashes: dict[str, str],
@@ -257,7 +265,7 @@ class ExportService:
             schema_version=1,
             exportId=export_id,
             spec=spec,
-            author_name=self._workspace.author_name,
+            author_name=author_name,
             uniqueId=build_mod_id(
                 author_name=self._workspace.author_name,
                 pack_slug=spec.pack_slug,

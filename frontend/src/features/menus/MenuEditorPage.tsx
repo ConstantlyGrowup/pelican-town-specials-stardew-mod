@@ -6,16 +6,20 @@ import type { components } from "../../api/generated/schema";
 import { useCopy, useLocale } from "../../i18n/locale";
 import { CookbookPickerModal } from "./CookbookPickerModal";
 import { MenuCanvas, type DropTarget } from "./MenuCanvas";
+import { MenuFacingPage } from "./MenuFacingPage";
 import {
   addPage,
   draftFromView,
   itemTitle,
   itemsOnPage,
+  menuAuthor,
   menuSlugForTitle,
   moveToPage,
   removeItem,
   removePage,
   sameDraft,
+  spreadOf,
+  spreadPages,
   swapItems,
   toUpdateBody,
   type DraftItem,
@@ -290,26 +294,26 @@ export function MenuEditorPage() {
     update({ layoutPreset: preset });
   }
 
-  function goToPage(page: number) {
-    if (!draft || page < 0 || page >= draft.pageCount || page === activePage) return;
-    setFlip(page > activePage ? "next" : "prev");
-    setActivePage(page);
+  /** Make a page active, turning the book only when it is on another spread. */
+  function openPage(target: number) {
+    const turn = spreadOf(target) - spreadOf(activePage);
+    if (turn !== 0) setFlip(turn > 0 ? "next" : "prev");
+    setActivePage(target);
   }
 
   function onAddPage() {
     if (!draft || draft.pageCount >= MAX_MENU_PAGES) return;
     const page = draft.pageCount;
     change(addPage);
-    setFlip("next");
-    setActivePage(page);
+    openPage(page);
   }
 
   function onRemovePage() {
     if (!draft || draft.pageCount <= 1) return;
     const hadItems = itemsOnPage(draft, activePage).length > 0;
     change((current) => removePage(current, activePage));
-    setActivePage((page) => Math.max(0, page - 1));
-    setFlip("prev");
+    // Follow the dishes: they moved to the page before this one.
+    openPage(Math.max(0, activePage - 1));
     if (hadItems) setMessage({ key: "menuPageMerged", tone: "ok" });
   }
 
@@ -385,6 +389,12 @@ export function MenuEditorPage() {
   const inMenu = new Set(draft.items.map((item) => item.dishId));
   const full = draft.items.length >= MAX_MENU_ITEMS;
   const page = Math.min(activePage, draft.pageCount - 1);
+  const spread = spreadOf(page);
+  const spreadCount = Math.ceil(draft.pageCount / 2);
+  const facing = spreadPages(spread, draft.pageCount);
+  const pageRange = facing.right === null ? String(facing.left + 1) : `${facing.left + 1}–${facing.right + 1}`;
+  const author = menuAuthor(draft);
+  const importedFrom = origin?.origin === "IMPORTED" ? origin.author ?? copy.menuUnknownAuthor : null;
   const presetLabels: Record<LayoutPreset, string> = {
     TWO_HERO: copy.menuPresetTwoHero,
     FOUR_GRID: copy.menuPresetFourGrid,
@@ -435,10 +445,11 @@ export function MenuEditorPage() {
             ← {copy.menuBackToList}
           </Link>
           <h1>{draft.title || copy.menuStudioTitle}</h1>
-          {origin?.origin === "IMPORTED" && (
-            <p className="menu-origin-note">
-              {copy.menuImportedFrom.replace("{author}", origin.author ?? copy.menuUnknownAuthor)}
-            </p>
+          {importedFrom !== null && (
+            <p className="menu-origin-note">{copy.menuImportedFrom.replace("{author}", () => importedFrom)}</p>
+          )}
+          {author !== importedFrom && (
+            <p className="menu-origin-note">{copy.menuAuthorNote.replace("{author}", () => author)}</p>
           )}
         </div>
         <div className="menu-toolbar" role="toolbar" aria-label={copy.menuToolbarLabel}>
@@ -491,6 +502,15 @@ export function MenuEditorPage() {
               value={draft.subtitle ?? ""}
               maxLength={120}
               onChange={(event) => update({ subtitle: event.target.value })}
+            />
+          </label>
+          <label className="menu-field">
+            <span>{copy.menuAuthorField}</span>
+            <input
+              value={draft.authorName ?? ""}
+              maxLength={60}
+              placeholder={copy.menuAuthorPlaceholder.replace("{author}", () => draft.fallbackAuthorName)}
+              onChange={(event) => update({ authorName: event.target.value })}
             />
           </label>
           <fieldset className="menu-fieldset">
@@ -567,8 +587,8 @@ export function MenuEditorPage() {
                 <button
                   className="btn btn-small"
                   type="button"
-                  onClick={() => goToPage(page - 1)}
-                  disabled={page === 0}
+                  onClick={() => openPage((spread - 1) * 2)}
+                  disabled={spread === 0}
                   aria-label={copy.menuPrevPage}
                 >
                   ◀
@@ -577,7 +597,7 @@ export function MenuEditorPage() {
             )}
             <span className="menu-page-bar__indicator" aria-live="polite">
               {copy.menuPageIndicator
-                .replace("{page}", String(page + 1))
+                .replace("{page}", pageRange)
                 .replace("{total}", String(draft.pageCount))}
             </span>
             {draft.pageCount >= 3 && (
@@ -585,8 +605,8 @@ export function MenuEditorPage() {
                 <button
                   className="btn btn-small"
                   type="button"
-                  onClick={() => goToPage(page + 1)}
-                  disabled={page >= draft.pageCount - 1}
+                  onClick={() => openPage((spread + 1) * 2)}
+                  disabled={spread >= spreadCount - 1}
                   aria-label={copy.menuNextPage}
                 >
                   ▶
@@ -612,12 +632,21 @@ export function MenuEditorPage() {
             <p className="hint">{copy.menuTemplateMissing}</p>
           ) : draft.pageCount === 1 ? (
             <div className="menu-pages is-single">{canvasFor(0)}</div>
-          ) : draft.pageCount === 2 ? (
-            <div className="menu-pages is-spread">{[0, 1].map(canvasFor)}</div>
           ) : (
-            <div className="menu-pages is-book" data-page={page}>
-              <div key={`${page}-${flip ?? "none"}`} className={`menu-book__leaf${flip ? ` is-flip-${flip}` : ""}`}>
-                {canvasFor(page)}
+            <div className="menu-pages is-book-spread" data-spread={spread}>
+              <div key={`${spread}-${flip ?? "none"}`} className={`menu-book__leaf${flip ? ` is-flip-${flip}` : ""}`}>
+                {canvasFor(facing.left)}
+                {facing.right !== null ? (
+                  canvasFor(facing.right)
+                ) : (
+                  <div className="menu-page">
+                    <MenuFacingPage
+                      template={template}
+                      nextPage={draft.pageCount < MAX_MENU_PAGES ? draft.pageCount + 1 : null}
+                      onAddPage={onAddPage}
+                    />
+                  </div>
+                )}
               </div>
             </div>
           )}

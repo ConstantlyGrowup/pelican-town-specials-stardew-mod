@@ -203,6 +203,9 @@ export function MenusPage() {
                       .replace("{count}", String(menu.itemCount))
                       .replace("{template}", templateLabel(menu.templateId))}
                   </span>
+                  <span className="menu-summary__meta">
+                    {copy.menuAuthorNote.replace("{author}", () => menu.effectiveAuthorName)}
+                  </span>
                   <span className="menu-summary__icons" aria-hidden="true">
                     {menu.icon16AssetIds.map((id) => (
                       <img key={id} src={assetUrl(id) ?? ""} alt="" width={24} height={24} />

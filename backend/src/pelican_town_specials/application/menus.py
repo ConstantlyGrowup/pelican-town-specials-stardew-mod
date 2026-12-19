@@ -270,6 +270,9 @@ class MenuDetailView(StrictModel):
     menu_slug: str
     title: str
     subtitle: str | None
+    author_name: str | None
+    effective_author_name: str
+    default_author_name: str
     template_id: str
     layout_preset: MenuLayoutPreset
     page_count: int
@@ -285,6 +288,8 @@ class MenuSummaryView(StrictModel):
     menu_slug: str
     title: str
     subtitle: str | None
+    author_name: str | None
+    effective_author_name: str
     template_id: str
     layout_preset: MenuLayoutPreset
     page_count: int
@@ -310,6 +315,7 @@ def _coerce_uuid(value: object) -> object:
 class CreateMenuRequest(StrictModel):
     title: str | None = Field(default=None, max_length=60)
     subtitle: str | None = Field(default=None, max_length=120)
+    author_name: str | None = Field(default=None, max_length=60)
     template_id: str | None = Field(default=None, max_length=64)
     layout_preset: MenuLayoutPreset | None = None
     dish_ids: list[UUID] = Field(default_factory=list, max_length=MAX_MENU_ITEMS)
@@ -362,6 +368,7 @@ class UpdateMenuRequest(StrictModel):
     menu_slug: str = Field(min_length=2, max_length=48)
     title: str = Field(min_length=1, max_length=60)
     subtitle: str | None = Field(default=None, max_length=120)
+    author_name: str | None = Field(default=None, max_length=60)
     template_id: str = Field(min_length=1, max_length=64)
     layout_preset: MenuLayoutPreset
     page_count: int = Field(default=1, ge=1, le=MAX_MENU_PAGES)
@@ -455,6 +462,7 @@ class MenuService:
             menu_slug=self._unique_slug(f"menu-{menu_id.hex[:8]}", menu_id),
             title=(request.title or "").strip() or _default_title(len(items)),
             subtitle=request.subtitle,
+            author_name=request.author_name,
             template_id=template_id,
             layout_preset=request.layout_preset or _preset_for(len(items)),
             items=items,
@@ -509,6 +517,7 @@ class MenuService:
             menu_slug=request.menu_slug,
             title=request.title,
             subtitle=request.subtitle,
+            author_name=request.author_name,
             template_id=request.template_id,
             layout_preset=request.layout_preset,
             page_count=request.page_count,
@@ -559,7 +568,10 @@ class MenuService:
             }
         )
         return self._exports.create_export(
-            spec, idempotency_key=idempotency_key, dish_overrides=overrides
+            spec,
+            idempotency_key=idempotency_key,
+            dish_overrides=overrides,
+            author_name=record.author_name,
         )
 
     # .ptsmenu export
@@ -581,7 +593,7 @@ class MenuService:
         manifest = {
             "packageFormatVersion": PACKAGE_FORMAT_VERSION,
             "app": "PelicanTownSpecials",
-            "author": self._workspace.author_name,
+            "author": self._effective_author(record),
             "menu": record.model_dump(by_alias=True, mode="json"),
         }
         files[MANIFEST_NAME] = _json_bytes(manifest)
@@ -674,9 +686,12 @@ class MenuService:
 
         template = (menu.template_id if menu.template_id in self._templates.template_ids()
                     else self._templates.default_template_id())
-        author = menu.imported_from_author or _author(manifest.get("author"))
-        target = menu.model_copy(update={"template_id": template, "imported_from_author": author})
-        # The creator's local or seeded copy has no imported author.
+        signed = _author(menu.author_name)
+        author = signed or menu.imported_from_author or _author(manifest.get("author"))
+        target = menu.model_copy(
+            update={"template_id": template, "author_name": signed, "imported_from_author": author}
+        )
+        # The creator's own unsigned (or seeded) copy has no author to compare.
         candidates = {_menu_fingerprint(target, incoming), _menu_fingerprint(menu, incoming)}
         for saved in self._menus.list():
             if not all(block.dish_id in local_fps for block in saved.items):
@@ -721,6 +736,7 @@ class MenuService:
             menu_slug=self._unique_slug(menu.menu_slug, menu_id),
             title=menu.title,
             subtitle=menu.subtitle,
+            author_name=signed,
             template_id=template,
             layout_preset=menu.layout_preset,
             page_count=menu.page_count,
@@ -748,6 +764,10 @@ class MenuService:
         })
 
     # helpers
+    def _effective_author(self, record: MenuRecord) -> str:
+        """The one name shown and shared for a menu (Tech Pack T9D)."""
+        return record.author_name or record.imported_from_author or self._workspace.author_name
+
     def _get_record(self, menu_id: UUID) -> MenuRecord:
         try:
             return self._menus.get(menu_id)
@@ -809,6 +829,8 @@ class MenuService:
             menu_slug=record.menu_slug,
             title=record.title,
             subtitle=record.subtitle,
+            author_name=record.author_name,
+            effective_author_name=self._effective_author(record),
             template_id=record.template_id,
             layout_preset=record.layout_preset,
             page_count=record.page_count,
@@ -839,10 +861,13 @@ class MenuService:
             menu_slug=record.menu_slug,
             title=record.title,
             subtitle=record.subtitle,
+            author_name=record.author_name,
+            effective_author_name=self._effective_author(record),
             template_id=record.template_id,
             layout_preset=record.layout_preset,
             page_count=record.page_count,
             items=items,
+            default_author_name=self._workspace.author_name,
             origin=record.origin,
             imported_from_author=record.imported_from_author,
             created_at=_iso(record.created_at),
@@ -885,7 +910,7 @@ def _menu_fingerprint(menu_record: MenuRecord, dish_fp_by_id: dict[UUID, str]) -
         "template": menu_record.template_id,
         "layout": menu_record.layout_preset,
         "pages": menu_record.page_count,
-        "author": menu_record.imported_from_author,
+        "author": menu_record.author_name or menu_record.imported_from_author,
         "items": [
             {
                 **item.model_dump(mode="json", exclude={"block_id", "dish_id", "order_index"}),
@@ -1147,7 +1172,8 @@ def _imported_dish(dish: ArchivedDish, asset_map: dict[UUID, UUID], now: Any) ->
 def _author(value: object) -> str | None:
     if not isinstance(value, str):
         return None
-    cleaned = "".join(ch for ch in value if ch.isprintable()).strip()
+    # Keep the zero-width joiner: emoji such as a cook are built with it.
+    cleaned = "".join(ch for ch in value if ch.isprintable() or ch == "\u200d").strip()
     return cleaned[:60] or None
 
 

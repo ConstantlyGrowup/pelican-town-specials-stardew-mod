@@ -10,6 +10,7 @@ import {
   imageAssetId,
   layoutBlocks,
   pixelIconRect,
+  signatureRect,
   toFreeform,
   wrapText,
   type Rect,
@@ -23,6 +24,15 @@ function inside(rect: Rect) {
   expect(rect.x + rect.width).toBeLessThanOrEqual(body.x + body.width + 1);
   expect(rect.y + rect.height).toBeLessThanOrEqual(body.y + body.height + 1);
 }
+
+describe("author signature (Tech Pack T9D)", () => {
+  it("sits centred between the dishes and the paper's bottom edge", () => {
+    const rect = signatureRect(body);
+    expect(rect.y).toBeGreaterThanOrEqual(body.y + body.height);
+    expect(rect.y + rect.height).toBeLessThanOrEqual(1550);
+    expect(rect.x + rect.width / 2).toBe(600);
+  });
+});
 
 describe("menu layout presets", () => {
   it("stacks two featured dishes full width", () => {

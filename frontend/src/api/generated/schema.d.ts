@@ -1451,6 +1451,8 @@ export interface components {
             title?: string | null;
             /** Subtitle */
             subtitle?: string | null;
+            /** Authorname */
+            authorName?: string | null;
             /** Templateid */
             templateId?: string | null;
             layoutPreset?: components["schemas"]["MenuLayoutPreset"] | null;
@@ -1946,6 +1948,12 @@ export interface components {
             title: string;
             /** Subtitle */
             subtitle: string | null;
+            /** Authorname */
+            authorName: string | null;
+            /** Effectiveauthorname */
+            effectiveAuthorName: string;
+            /** Defaultauthorname */
+            defaultAuthorName: string;
             /** Templateid */
             templateId: string;
             layoutPreset: components["schemas"]["MenuLayoutPreset"];
@@ -2116,6 +2124,10 @@ export interface components {
             title: string;
             /** Subtitle */
             subtitle: string | null;
+            /** Authorname */
+            authorName: string | null;
+            /** Effectiveauthorname */
+            effectiveAuthorName: string;
             /** Templateid */
             templateId: string;
             layoutPreset: components["schemas"]["MenuLayoutPreset"];
@@ -2591,6 +2603,8 @@ export interface components {
             title: string;
             /** Subtitle */
             subtitle?: string | null;
+            /** Authorname */
+            authorName?: string | null;
             /** Templateid */
             templateId: string;
             layoutPreset: components["schemas"]["MenuLayoutPreset"];
