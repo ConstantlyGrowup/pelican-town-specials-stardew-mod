@@ -34,15 +34,16 @@ export const PROGRESS_START = 0.22;
  * faster-filling meter that drains slowly, and swims calmly; the rare fish get
  * a narrow bar and nervous darting.
  *
- * Tech Pack T9B: every tier is a real tug of war now. Bars are smaller, a fish
- * outside the bar costs more, and all fish swim livelier.
+ * Tech Pack T9B: every tier is a real tug of war now. The follow-up eased the
+ * top end: with ordinary 200 ms reactions the rare fish had become impossible,
+ * and a badge nobody can earn keeps nobody playing.
  */
 export const BAR_SIZE_EASY = 0.28;
-export const BAR_SIZE_HARD = 0.16;
+export const BAR_SIZE_HARD = 0.22;
 export const PROGRESS_GAIN_EASY = 0.17;
-export const PROGRESS_GAIN_HARD = 0.12;
+export const PROGRESS_GAIN_HARD = 0.14;
 export const PROGRESS_LOSS_EASY = 0.1;
-export const PROGRESS_LOSS_HARD = 0.21;
+export const PROGRESS_LOSS_HARD = 0.13;
 
 /** The hardest bar, kept for callers that have no species at hand. */
 export const BAR_SIZE = BAR_SIZE_HARD;
@@ -83,8 +84,8 @@ export const HOOK_TARGET_SPAN = 0.35;
 
 export const PERFECT_MULTIPLIER = 1.25;
 export const TREASURE_CHANCE = 0.2;
-export const TREASURE_GOLD_MIN = 60;
-export const TREASURE_GOLD_MAX = 160;
+export const TREASURE_GOLD_MIN = 100;
+export const TREASURE_GOLD_MAX = 240;
 export const TREASURE_GAIN_PER_SECOND = 0.55;
 export const TREASURE_LOSS_PER_SECOND = 0.3;
 export const MAX_CATCH_GOLD = 10_000;
@@ -284,17 +285,18 @@ function reel(state: FishingState, dt: number, holding: boolean, random: Random)
 
 function stepFish(state: FishingState, species: FishSpecies, dt: number, random: Random) {
   const difficulty = species.difficulty;
+  const dart = species.motion === "DART";
   let target = state.fishTarget;
   // Harder fish change their mind far more often (easy ones roughly every 1.5 s).
-  const retargetRate = 0.65 + difficulty * difficulty * 3.8;
+  // A darting fish leaps across the whole meter, so it pauses longer in between.
+  const retargetRate = 0.65 + difficulty * difficulty * (dart ? 1 : 2);
   if (random() < retargetRate * dt) {
     target = nextTarget(state.fishPosition, species, random);
   }
-  const dart = species.motion === "DART";
-  const stiffness = (dart ? 30 : 6) + difficulty * (dart ? 34 : 22);
+  const stiffness = (dart ? 20 : 6) + difficulty * 16;
   const damping = dart ? 7 : 4.2;
   let velocity = state.fishVelocity + ((target - state.fishPosition) * stiffness - state.fishVelocity * damping) * dt;
-  const maxSpeed = 0.38 + difficulty * (dart ? 2.9 : 1.95);
+  const maxSpeed = 0.38 + difficulty * (dart ? 1.35 : 1.25);
   velocity = Math.min(Math.max(velocity, -maxSpeed), maxSpeed);
   let position = state.fishPosition + velocity * dt;
   if (position < FISH_MIN || position > FISH_MAX) {

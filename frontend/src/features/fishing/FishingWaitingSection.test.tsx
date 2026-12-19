@@ -76,7 +76,7 @@ function scripted(...values: number[]): Random {
  */
 const heldSunfish = () => scripted(0, 0, 0.5, 1);
 
-/** The same Sunfish plus a 160 G chest surfacing at 0.85, inside the top bar. */
+/** The same Sunfish plus a 240 G chest surfacing at 0.85, inside the top bar. */
 const sunfishWithChest = () => scripted(0, 0, 0.1, 1, 0, 1, 1);
 
 /** A Largemouth Bass that bites after 3.7 s. */
@@ -236,9 +236,9 @@ describe("FishingWaitingSection", () => {
     fireEvent.keyUp(window, { code: "Space" });
 
     expect(stage()).toHaveAttribute("data-phase", "CAUGHT");
-    expect(screen.getByText("宝箱 +160G")).toBeInTheDocument();
-    await waitFor(() => expect(catches).toEqual([{ speciesId: "sunfish", goldEarned: 190, perfect: false }]));
-    expect(screen.getByTestId("fishing-round")).toHaveTextContent("本轮钓获 1 条 · 本轮赚取 190G");
+    expect(screen.getByText("宝箱 +240G")).toBeInTheDocument();
+    await waitFor(() => expect(catches).toEqual([{ speciesId: "sunfish", goldEarned: 270, perfect: false }]));
+    expect(screen.getByTestId("fishing-round")).toHaveTextContent("本轮钓获 1 条 · 本轮赚取 270G");
     expect(screen.queryByText(/累计 5 条/)).toBeNull();
     expect(screen.getByRole("button", { name: copy.fishingCastAgain })).toBeInTheDocument();
   });
