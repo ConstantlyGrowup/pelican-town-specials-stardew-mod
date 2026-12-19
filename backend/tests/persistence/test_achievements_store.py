@@ -155,9 +155,10 @@ def test_unknown_achievement_ids_are_rejected_by_unlock(ledger: Path) -> None:
 
 @pytest.mark.parametrize(
     ("total", "own", "unlocked"),
-    [(9, 4, False), (10, 0, True), (6, 5, True), (12, 12, True), (0, 0, False)],
+    # Showcase dishes never count, however many there are (Tech Pack T9B).
+    [(9, 4, False), (10, 0, False), (30, 4, False), (5, 5, True), (12, 12, True), (0, 0, False)],
 )
-def test_the_collection_milestone_counts_ten_dishes_or_five_of_your_own(
+def test_the_collection_milestone_counts_only_dishes_you_made_or_imported(
     ledger: Path, total: int, own: int, unlocked: bool
 ) -> None:
     service = _service(ledger, collection_counts=lambda: (total, own))

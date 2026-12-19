@@ -21,7 +21,7 @@ from pelican_town_specials.application.pixel_studio import (
     PixelStudioService,
 )
 from pelican_town_specials.application.trial import TrialAccessService
-from pelican_town_specials.domain.fishing import REWARD_STICKER_IDS
+from pelican_town_specials.domain.fishing import REWARD_STICKER_IDS, WILLY_SHOP_BADGES
 from pelican_town_specials.persistence.fishing_stats import (
     FISHING_STATS_FILE,
     FishingStatsStore,
@@ -324,18 +324,18 @@ def test_v1_files_migrate_without_losing_history_or_badges(pond: Pond) -> None:
 
 
 def test_the_shop_lists_badges_with_prices_and_affordability(pond: Pond) -> None:
-    pond.catch("largemouth-bass", 400)
+    pond.catch("largemouth-bass", 1300)
 
     shop = pond.client.get("/api/v1/fishing/shop", headers=pond.headers).json()
 
-    assert shop["goldBalance"] == 400
+    assert shop["goldBalance"] == 1300
     assert shop["totalFishCaught"] == 1
     assert shop["speciesCatchCounts"] == {"largemouth-bass": 1}
     assert [(item["stickerId"], item["priceGold"], item["canAfford"]) for item in shop["items"]] == [
-        ("reward-golden-star", 150, True),
-        ("reward-pearl-glaze", 350, True),
-        ("reward-iridium-sparkle", 600, False),
-        ("reward-legend-crown", 1200, False),
+        ("reward-golden-star", 500, True),
+        ("reward-pearl-glaze", 1200, True),
+        ("reward-iridium-sparkle", 2500, False),
+        ("reward-legend-crown", 5000, False),
     ]
     first = shop["items"][0]
     assert first["labelZh"] == "垂钓金星奖章"
@@ -350,7 +350,7 @@ def _buy(pond: Pond, sticker_id: str) -> Any:
 
 
 def test_purchase_paths(pond: Pond) -> None:
-    pond.catch("pufferfish", 200)
+    pond.catch("lava-eel", 700)
 
     # Not enough gold: refused, nothing spent.
     before = pond.stats_path.read_bytes()
@@ -365,19 +365,19 @@ def test_purchase_paths(pond: Pond) -> None:
     assert bought.status_code == 200, bought.text
     body = bought.json()
     assert body["purchasedStickerId"] == "reward-golden-star"
-    assert body["shop"]["goldBalance"] == 50
-    assert body["stats"]["goldSpent"] == 150
+    assert body["shop"]["goldBalance"] == 200
+    assert body["stats"]["goldSpent"] == 500
     assert body["stats"]["purchasedStickerIds"] == ["reward-golden-star"]
     assert body["stats"]["unlockedStickerIds"] == ["reward-golden-star"]
     assert pond.manifest_stickers()["reward-golden-star"] is True
     stored = json.loads(pond.stats_path.read_text(encoding="utf-8"))
-    assert (stored["goldSpent"], stored["totalGoldEarned"]) == (150, 200)
+    assert (stored["goldSpent"], stored["totalGoldEarned"]) == (500, 700)
 
     # Buying it again is refused without spending.
     again = _buy(pond, "reward-golden-star")
     assert again.status_code == 409
     assert again.json()["error"]["code"] == "PTS_FISHING_BADGE_ALREADY_OWNED"
-    assert pond.client.get("/api/v1/fishing/stats", headers=pond.headers).json()["goldBalance"] == 50
+    assert pond.client.get("/api/v1/fishing/stats", headers=pond.headers).json()["goldBalance"] == 200
 
     # Unknown badges do not exist.
     unknown = _buy(pond, "reward-unicorn")
@@ -403,6 +403,32 @@ def test_legacy_unlocked_badges_cannot_be_bought_twice(pond: Pond) -> None:
 
     assert response.status_code == 409
     assert response.json()["error"]["code"] == "PTS_FISHING_BADGE_ALREADY_OWNED"
+
+
+def test_badges_bought_at_the_old_prices_stay_owned(pond: Pond) -> None:
+    # Bought for 150G before Tech Pack T9B raised the price to 500G.
+    pond.stats_path.write_text(
+        json.dumps(
+            {
+                "schemaVersion": 2,
+                "totalFishCaught": 2,
+                "totalGoldEarned": 200,
+                "goldSpent": 150,
+                "caughtSpeciesIds": ["pufferfish"],
+                "speciesCatchCounts": {"pufferfish": 2},
+                "unlockedStickerIds": ["reward-golden-star"],
+                "purchasedStickerIds": ["reward-golden-star"],
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    shop = pond.client.get("/api/v1/fishing/shop", headers=pond.headers).json()
+
+    star = shop["items"][0]
+    assert (star["stickerId"], star["priceGold"], star["owned"]) == ("reward-golden-star", 500, True)
+    assert (shop["goldBalance"], shop["goldSpent"]) == (50, 150)
+    assert pond.manifest_stickers()["reward-golden-star"] is True
 
 
 def test_purchase_requires_the_mutation_csrf_header(pond: Pond) -> None:
@@ -444,8 +470,8 @@ def test_manifest_lists_reward_stickers_and_points_to_the_shop(pond: Pond) -> No
     stickers = body["unlockedStickers"]
     assert [sticker["id"] for sticker in stickers] == list(REWARD_STICKER_IDS)
     assert stickers[0]["labelZh"] == "垂钓金星奖章"
-    assert stickers[0]["unlockHintZh"] == "在「收集品 → 威利的商店」用 150G 钓鱼金币兑换"
-    assert stickers[3]["unlockHintEn"] == "Redeem for 600G at Willy's Shop in Cookbook"
+    assert stickers[0]["unlockHintZh"] == "在「收集品 → 威利的商店」用 500G 钓鱼金币兑换"
+    assert stickers[3]["unlockHintEn"] == "Redeem for 2500G at Willy's Shop in Cookbook"
     sprite = pond.client.get(stickers[0]["spriteUrl"], headers=pond.headers)
     assert sprite.status_code == 200
     old = pond.client.get(
@@ -458,8 +484,12 @@ def test_the_shipped_sticker_manifest_points_to_the_shop() -> None:
     manifest = json.loads(
         (_REPO_ROOT / PIXEL_STUDIO_DIR / "stickers" / "manifest.json").read_text(encoding="utf-8")
     )
-    hints = {entry["id"]: entry["unlockHintZh"] for entry in manifest["stickers"]}
-    assert hints["reward-legend-crown"] == "在「收集品 → 威利的商店」用 1200G 钓鱼金币兑换"
+    entries = {entry["id"]: entry for entry in manifest["stickers"]}
+    # The hints quote a price, so they must follow the shop's single source.
+    for badge in WILLY_SHOP_BADGES:
+        entry = entries[badge.sticker_id]
+        assert entry["unlockHintZh"] == f"在「收集品 → 威利的商店」用 {badge.price_gold}G 钓鱼金币兑换"
+        assert entry["unlockHintEn"] == f"Redeem for {badge.price_gold}G at Willy's Shop in Cookbook"
 
 
 def test_missing_reward_pngs_are_skipped_without_errors(tmp_path: Path) -> None:

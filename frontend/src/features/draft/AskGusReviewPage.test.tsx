@@ -13,6 +13,13 @@ import {
 } from "../generation/generationStore";
 import { AskGusReviewPage } from "./AskGusReviewPage";
 
+// Canvas drawing is browser-only; the waiting corner's state machine is not.
+vi.mock("../fishing/fishingRenderer", () => ({
+  CANVAS_WIDTH: 368,
+  CANVAS_HEIGHT: 96,
+  createFishingRenderer: () => ({ draw: () => undefined }),
+}));
+
 const copy = catalogs["zh-CN"];
 
 const server = setupServer();
@@ -1221,6 +1228,132 @@ describe("ask gus review", () => {
 
     await waitFor(() => expect(cancelSpy).toHaveBeenCalledTimes(1));
   });
+});
+
+describe("Tech Pack T9B waiting hub", () => {
+  /** A first round whose stream the test drives line by line. */
+  async function startStreamedRound() {
+    let current: Record<string, unknown> = { status: "DRAFT", revision: 1, presentation: null, gameplay: null };
+    const encoder = new TextEncoder();
+    let push: (event: unknown) => void = () => undefined;
+    let close: () => void = () => undefined;
+    let opened = false;
+    server.use(
+      http.get("/api/v1/drafts/:draft_id", () => HttpResponse.json(askGusDraft(current))),
+      http.post("/api/v1/drafts/:draft_id/generate", () => {
+        current = { ...current, status: "GENERATING" };
+        const body = new ReadableStream<Uint8Array>({
+          start(controller) {
+            push = (event) => controller.enqueue(encoder.encode(JSON.stringify(event) + "\n"));
+            close = () => controller.close();
+            opened = true;
+          },
+        });
+        return new Response(body, { status: 200, headers: { "Content-Type": "application/x-ndjson" } });
+      }),
+    );
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: copy.startGeneration }));
+    await waitFor(() => expect(opened).toBe(true));
+    push({ type: "attempt.started", attemptId: "a-1" });
+    push({ type: "stage.started", stage: "INPUT_VALIDATION", ordinal: 1, total: 8 });
+    push({ type: "stage.succeeded", stage: "INPUT_VALIDATION", ordinal: 1, total: 8 });
+    push({ type: "stage.started", stage: "DISH_ANALYSIS", ordinal: 2, total: 8 });
+    const finish = (outcome: "success" | "error") => {
+      if (outcome === "success") {
+        current = { status: "REVIEWABLE", revision: 3 };
+        push({ type: "attempt.succeeded", attemptId: "a-1", draftRevision: 3, draft: {} });
+      } else {
+        current = { ...current, status: "FAILED" };
+        push({
+          type: "attempt.failed",
+          attemptId: "a-1",
+          error: {
+            code: "PTS_GEN_LOW_CONFIDENCE",
+            message: "图片识别置信度过低，请换一张更清晰的照片。",
+            retryable: false,
+            requestId: "req-1",
+            recommendedAction: "",
+          },
+        });
+      }
+      close();
+    };
+    return { finish };
+  }
+
+  const scrolled: Element[] = [];
+  const originalScroll = Element.prototype.scrollIntoView;
+  beforeEach(() => {
+    scrolled.length = 0;
+    Element.prototype.scrollIntoView = function record(this: Element) {
+      scrolled.push(this);
+    };
+  });
+  afterEach(() => {
+    Element.prototype.scrollIntoView = originalScroll;
+  });
+
+  it("shows one progress card, beside the river, while Gus works", async () => {
+    await startStreamedRound();
+
+    const hub = await screen.findByTestId("gus-waiting-hub");
+    const progress = await within(hub).findByRole("region", { name: copy.generationProgressHeading });
+    expect(progress).toHaveClass("generation-card--panel");
+    await waitFor(() => expect(within(progress).getByText("13%")).toBeVisible());
+    expect(within(hub).getByRole("region", { name: copy.fishingTitle })).toBeVisible();
+    // Never a second, full-width progress banner.
+    expect(screen.getAllByRole("region", { name: copy.generationProgressHeading })).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: copy.cancelGeneration })).toHaveLength(1);
+    expect(screen.queryByText(copy.generationInProgress)).toBeNull();
+  });
+
+  it("keeps the reattached status and its actions in the side column", async () => {
+    server.use(
+      http.get("/api/v1/drafts/:draft_id", () =>
+        HttpResponse.json(askGusDraft({ status: "GENERATING", revision: 3 })),
+      ),
+    );
+    renderPage();
+
+    const hub = await screen.findByTestId("gus-waiting-hub");
+    const side = hub.querySelector(".gus-waiting-hub__side") as HTMLElement;
+    expect(within(side).getByText(copy.generationInProgress)).toBeVisible();
+    expect(within(side).getByRole("button", { name: copy.refreshDraft })).toBeVisible();
+    expect(screen.getAllByText(copy.generationInProgress)).toHaveLength(1);
+  });
+
+  it.each([
+    ["success", "格斯已经鉴定好啦！", "结束钓鱼并查看结果", ".gus-layout"],
+    ["error", "格斯鉴定遇到了一点问题", "结束钓鱼并查看原因", ".gus-result-panel > div"],
+  ] as const)(
+    "settles the side card on %s without cutting the cast, then goes straight there on request",
+    async (outcome, title, action, target) => {
+      const { finish } = await startStreamedRound();
+      const hub = await screen.findByTestId("gus-waiting-hub");
+      fireEvent.click(within(hub).getByRole("button", { name: copy.fishingCastButton }));
+      const stage = within(hub).getByRole("button", { name: copy.fishingStageLabel });
+
+      finish(outcome);
+
+      expect(await within(hub).findByRole("status")).toHaveTextContent(title);
+      expect(stage).toBeInTheDocument();
+      expect(stage).toHaveAttribute("data-phase", "WAITING_BITE");
+      expect(screen.queryByRole("region", { name: copy.generationProgressHeading })).toBeNull();
+      expect(screen.queryByRole("dialog")).toBeNull();
+
+      fireEvent.click(within(hub).getByRole("button", { name: action }));
+
+      expect(screen.queryByTestId("gus-waiting-hub")).toBeNull();
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(scrolled).toEqual([document.querySelector(target)]);
+      if (outcome === "success") {
+        expect(await screen.findByRole("heading", { name: "南瓜汤" })).toBeVisible();
+      } else {
+        expect(screen.getByText("图片识别置信度过低，请换一张更清晰的照片。")).toBeVisible();
+      }
+    },
+  );
 });
 
 describe("M13 Task 59 regeneration instructions", () => {

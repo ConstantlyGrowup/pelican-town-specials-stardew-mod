@@ -29,9 +29,8 @@ ACH_STARDROP_GEM: Final = "ach-stardrop-gem"
 ACH_FOREST_LEAF: Final = "ach-forest-leaf"
 ACH_KITCHEN_SPARK: Final = "ach-kitchen-spark"
 
-# ``five_dishes_collected``: 10+ dishes in the cookbook, or 5 the player made
-# or imported (showcase dishes seeded by onboarding do not count toward the 5).
-COLLECTION_TOTAL_THRESHOLD: Final = 10
+# ``five_dishes_collected``: 5 dishes the player made or imported. The showcase
+# dishes seeded by onboarding never count (Tech Pack T9B).
 COLLECTION_OWN_THRESHOLD: Final = 5
 
 
@@ -116,8 +115,8 @@ _BASE_ACHIEVEMENTS: Final[tuple[AchievementSpec, ...]] = (
         FIVE_DISHES_COLLECTED,
         "小镇名厨",
         "Town Master Chef",
-        "收集品中累计拥有 10 道以上料理（或 5 道自创/导入料理）",
-        "Collect 10+ dishes in your Cookbook",
+        "收集品中累计拥有 5 道自创或好友导入的料理",
+        "Collect 5 dishes you created or imported",
         ACH_KITCHEN_SPARK,
     ),
 )
@@ -175,7 +174,8 @@ def sticker_unlock_hint_en(sticker: AchievementStickerSpec) -> str:
 
 
 def collection_milestone_reached(total_dishes: int, own_dishes: int) -> bool:
-    return total_dishes >= COLLECTION_TOTAL_THRESHOLD or own_dishes >= COLLECTION_OWN_THRESHOLD
+    """Only the player's own dishes count; ``total_dishes`` includes the showcase."""
+    return own_dishes >= COLLECTION_OWN_THRESHOLD
 
 
 class AchievementRecorder(Protocol):

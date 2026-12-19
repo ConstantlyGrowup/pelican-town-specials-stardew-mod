@@ -13,15 +13,17 @@ const stickersRoot = resolve(process.cwd(), "..", "resources", "pixel-studio", "
 
 type Pond = {
   finished: boolean;
+  /** Gus's round ends in an error instead of a dish. */
+  failed?: boolean;
   catches: Array<Record<string, unknown>>;
 };
 
-function draft(finished: boolean) {
+function draft(finished: boolean, failed = false) {
   return {
     draftId: "ask-gus",
     mode: "ASK_GUS",
     baseTemplateVersion: null,
-    status: finished ? "REVIEWABLE" : "GENERATING",
+    status: failed ? "FAILED" : finished ? "REVIEWABLE" : "GENERATING",
     revision: finished ? 3 : 1,
     source: { originalImageAssetId: "asset-1", contextText: null, language: "zh-CN" },
     presentation: finished
@@ -54,17 +56,19 @@ function draft(finished: boolean) {
   };
 }
 
-function progress(finished: boolean) {
+function progress(finished: boolean, failed = false) {
+  const settled = finished || failed;
   return {
     draftId: "ask-gus",
-    active: !finished,
+    active: !settled,
     attempt: {
       attemptId: "a-1",
       draftId: "ask-gus",
       kind: "INITIAL",
       sourceRevision: 1,
-      status: finished ? "SUCCEEDED" : "RUNNING",
-      currentStage: finished ? null : "DISH_ANALYSIS",
+      status: failed ? "FAILED" : finished ? "SUCCEEDED" : "RUNNING",
+      currentStage: settled ? null : "DISH_ANALYSIS",
+      totalStages: 8,
       stages: [
         {
           stage: "INPUT_VALIDATION",
@@ -76,8 +80,15 @@ function progress(finished: boolean) {
         },
       ],
       startedAt: "2026-08-04T00:00:00Z",
-      finishedAt: finished ? "2026-08-04T00:00:09Z" : null,
-      error: null,
+      finishedAt: settled ? "2026-08-04T00:00:09Z" : null,
+      error: failed
+        ? {
+            code: "PTS_GEN_LOW_CONFIDENCE",
+            message: "图片识别置信度过低，请换一张更清晰的照片。",
+            retryable: false,
+            requestId: "req-1",
+          }
+        : null,
     },
   };
 }
@@ -122,15 +133,15 @@ async function installRoutes(page: Page, pond: Pond): Promise<void> {
       newlyUnlockedStickerIds: [],
     });
   });
-  await page.route("/api/v1/drafts/ask-gus/generation", (route) => json(route, progress(pond.finished)));
-  await page.route("/api/v1/drafts/ask-gus", (route) => json(route, draft(pond.finished)));
+  await page.route("/api/v1/drafts/ask-gus/generation", (route) => json(route, progress(pond.finished, pond.failed)));
+  await page.route("/api/v1/drafts/ask-gus", (route) => json(route, draft(pond.finished, pond.failed)));
   await page.route("/api/v1/assets/**", (route) => route.fulfill({ status: 404 }));
 }
 
 /**
  * A scripted Math.random makes the cast deterministic (Tech Pack T4B tuning):
  * a Sunfish bites after 2.2 s and swims up to 0.80; holding the mouse parks
- * the green bar at the top over it, landing it after ~6.3 s for 30 G.
+ * the green bar at the top over it, landing it after ~6 s for 30 G.
  */
 async function pinRandom(page: Page) {
   // Installed right before the cast: other code draws from Math.random while
@@ -178,7 +189,9 @@ test.describe("Ask Gus fishing corner", () => {
 
     // Gus finishes while the fish is still on the line.
     pond.finished = true;
-    await expect(corner.getByRole("status")).toContainText("Gus 的新菜出锅啦");
+    const hub = page.getByTestId("gus-waiting-hub");
+    await expect(hub.getByRole("status")).toContainText("格斯已经鉴定好啦！");
+    await expect(hub.getByRole("button", { name: "结束钓鱼，立刻查看" })).toBeVisible();
     await expect(stage).toHaveAttribute("data-phase", "REELING");
     await expect(page.getByRole("heading", { name: "南瓜汤" })).toBeVisible();
 
@@ -196,6 +209,49 @@ test.describe("Ask Gus fishing corner", () => {
     await expect(dialog).toHaveCount(0);
     await expect(corner).toHaveCount(0);
     expect(brokenImages).toEqual([]);
+  });
+
+  test("a failed round can be looked at mid-cast, with no popup on the way", async ({ page }) => {
+    const pond: Pond = { finished: false, catches: [] };
+    await installRoutes(page, pond);
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto("/drafts/ask-gus");
+    const hub = page.getByTestId("gus-waiting-hub");
+    await hub.getByRole("button", { name: "🎣 甩竿钓鱼打发时间" }).click();
+    await expect(hub.getByRole("button", { name: "结束钓鱼", exact: true })).toBeVisible();
+
+    pond.failed = true;
+    await expect(hub.getByRole("status")).toContainText("格斯鉴定遇到了一点问题", { timeout: 8_000 });
+    await expect(hub.getByRole("button", { name: "结束钓鱼，查看详情" })).toBeVisible();
+    await hub.getByRole("button", { name: "结束钓鱼并查看原因" }).click();
+
+    await expect(hub).toHaveCount(0);
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page.getByText("图片识别置信度过低，请换一张更清晰的照片。")).toBeInViewport();
+    expect(pond.catches).toEqual([]);
+  });
+
+  test("the waiting hub fills its width beside Gus's progress and stacks on narrow windows", async ({ page }) => {
+    const pond: Pond = { finished: false, catches: [] };
+    await installRoutes(page, pond);
+    for (const [width, columns] of [[1440, 2], [1280, 2], [901, 2], [900, 1], [390, 1], [320, 1]] as const) {
+      await page.setViewportSize({ width, height: 800 });
+      await page.goto("/drafts/ask-gus");
+      const progress = page.getByRole("region", { name: "生成进度" });
+      await expect(progress).toHaveCount(1);
+      const layout = await page.getByTestId("gus-waiting-hub").evaluate((hub) => {
+        const box = (selector: string) => hub.querySelector(selector)!.getBoundingClientRect();
+        return {
+          columns: getComputedStyle(hub).gridTemplateColumns.split(" ").length,
+          gap: box(".fishing-corner").width - box(".fishing-river").width,
+          overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        };
+      });
+      expect(layout.columns, `${width}px columns`).toBe(columns);
+      // The river spans its whole column: no dead space beside it.
+      expect(Math.abs(layout.gap), `${width}px river`).toBeLessThan(1);
+      expect(layout.overflow, `${width}px overflow`).toBeLessThanOrEqual(0);
+    }
   });
 
   test("players who never fished go straight to the dish with no popup", async ({ page }) => {

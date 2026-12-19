@@ -2868,10 +2868,6 @@ input.pixel-custom-color {
   position: relative;
   display: grid;
   gap: 12px;
-  padding: 16px;
-  background: var(--pts-canvas);
-  border: 2px solid var(--pts-wood);
-  box-shadow: var(--pts-shadow-pixel-small);
 }
 
 .fishing-corner__heading {
@@ -2910,8 +2906,7 @@ input.pixel-custom-color {
 
 .fishing-corner__intro {
   display: grid;
-  gap: 10px;
-  justify-items: start;
+  gap: 12px;
 }
 
 .fishing-corner__intro .hint {
@@ -2921,7 +2916,7 @@ input.pixel-custom-color {
 
 .fishing-river {
   display: block;
-  width: min(100%, 640px);
+  width: 100%;
   height: auto;
   border: 2px solid var(--pts-wood);
 }
@@ -2932,7 +2927,7 @@ input.pixel-custom-color {
 }
 
 .fishing-stage {
-  width: min(100%, 736px);
+  width: 100%;
   line-height: 0;
   background: #382212;
   border: 2px solid var(--pts-ink);
@@ -3011,35 +3006,8 @@ input.pixel-custom-color {
   gap: 8px;
 }
 
-.fishing-actions .btn,
-.fishing-cheer-banner .btn {
+.fishing-actions .btn {
   white-space: nowrap;
-}
-
-.fishing-cheer-banner {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px 16px;
-  padding: 10px 14px;
-  color: var(--pts-ink);
-  background: #fff0c6;
-  border: 2px solid #e89a3a;
-  box-shadow: inset 0 -3px 0 #f4c852;
-  animation: fishing-cheer var(--pts-motion-moment) var(--pts-ease-step) 2;
-}
-
-.fishing-cheer-banner p {
-  flex: 1 1 280px;
-  margin: 0;
-  font-weight: 600;
-}
-
-@keyframes fishing-cheer {
-  50% {
-    background: #fad98b;
-  }
 }
 
 .fishing-celebration {
@@ -5620,7 +5588,6 @@ main > h1,
 .preview-option__photo,
 .preview-option__tooltip,
 .blueprint-buff,
-.fishing-cheer-banner,
 .menu-template,
 .menu-summary__thumb,
 .menu-canvas__empty,

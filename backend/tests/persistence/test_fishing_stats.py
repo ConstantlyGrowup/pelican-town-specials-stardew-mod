@@ -159,11 +159,13 @@ def test_a_refused_update_writes_nothing(tmp_path: Path) -> None:
 
 def test_willy_shop_catalog_matches_the_badges() -> None:
     assert [(badge.sticker_id, badge.price_gold) for badge in WILLY_SHOP_BADGES] == [
-        ("reward-golden-star", 150),
-        ("reward-pearl-glaze", 350),
-        ("reward-iridium-sparkle", 600),
-        ("reward-legend-crown", 1200),
+        ("reward-golden-star", 500),
+        ("reward-pearl-glaze", 1200),
+        ("reward-iridium-sparkle", 2500),
+        ("reward-legend-crown", 5000),
     ]
+    # The whole shelf is a long-term goal (Tech Pack T9B).
+    assert sum(badge.price_gold for badge in WILLY_SHOP_BADGES) == 9200
     assert {badge.sticker_id for badge in WILLY_SHOP_BADGES} == set(REWARD_STICKER_IDS)
     assert shop_badge("reward-legend-crown") is WILLY_SHOP_BADGES[-1]
     assert shop_badge("nope") is None

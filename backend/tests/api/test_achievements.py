@@ -152,6 +152,11 @@ def test_five_dishes_of_your_own_unlock_town_master_chef(shop: Shop, tmp_path: P
 
     assert "five_dishes_collected" in _unlocked(friend.client, friend.headers)
     assert _stickers(friend.client, friend.headers)["ach-kitchen-spark"] is True
+    chef = next(
+        item for item in _wall(friend.client, friend.headers)["achievements"] if item["id"] == "five_dishes_collected"
+    )
+    assert chef["hintZh"] == "收集品中累计拥有 5 道自创或好友导入的料理"
+    assert chef["hintEn"] == "Collect 5 dishes you created or imported"
 
 
 def test_archiving_an_ask_gus_dish_unlocks_gus_approval(tmp_path: Path) -> None:
@@ -181,7 +186,7 @@ def test_archiving_a_blueprint_dish_unlocks_the_pixel_chef(tmp_path: Path) -> No
 def test_fishing_and_willys_shop_unlock_their_achievements(shop: Shop) -> None:
     catch = shop.client.post(
         "/api/v1/fishing/catches",
-        json={"speciesId": "carp", "goldEarned": 200, "perfect": False},
+        json={"speciesId": "carp", "goldEarned": 500, "perfect": False},
         headers=shop.mutation,
     )
     assert catch.status_code == 200
@@ -287,7 +292,7 @@ def test_grand_finale_requires_all_eight_and_four_and_recovers_on_restart(
     trial = app.trial_service
     assert len(BASE_ACHIEVEMENT_IDS) == 8
     service.record(*BASE_ACHIEVEMENT_IDS[:-1])
-    shop.post("/api/v1/fishing/catches", {"speciesId": "carp", "goldEarned": 6000, "perfect": True}, status=200)
+    shop.post("/api/v1/fishing/catches", {"speciesId": "carp", "goldEarned": 9200, "perfect": True}, status=200)
     if badge_last:
         service.record(BASE_ACHIEVEMENT_IDS[-1])
     for badge in REWARD_STICKER_IDS:

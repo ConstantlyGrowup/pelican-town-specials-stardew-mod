@@ -1,7 +1,7 @@
 /**
  * Pure, frame-rate independent fishing state machine (Tech Pack T3B).
  *
- *   IDLE → WAITING_BITE (1.2–3.2 s) → BITE_WINDOW (1.1 s) → REELING → CAUGHT | ESCAPED
+ *   IDLE → WAITING_BITE (2.2–5.2 s) → BITE_WINDOW (0.95 s) → REELING → CAUGHT | ESCAPED
  *
  * Positions on the vertical meter run from 0 (bottom) to 1 (top). The green
  * bar falls under gravity, rises while the player holds, and bounces softly
@@ -24,31 +24,34 @@ export type FishingPhase =
 // Tech Pack T4B tuning: a natural wait, then a tug of war.
 export const BITE_WAIT_MIN = 2.2;
 export const BITE_WAIT_MAX = 5.2;
-export const BITE_WINDOW_SECONDS = 1.1;
+export const BITE_WINDOW_SECONDS = 0.95;
 
 export const PROGRESS_START = 0.22;
 
 /*
  * T6A2 follow-up: difficulty tiers. Everything that makes reeling hard scales
- * with the species' difficulty (0..1): an easy fish gets a wide green bar, a
- * fast-filling meter that drains slowly, and swims calmly; the rare fish keep
- * the old narrow bar and nervous darting.
+ * with the species' difficulty (0..1): an easy fish gets a wider green bar, a
+ * faster-filling meter that drains slowly, and swims calmly; the rare fish get
+ * a narrow bar and nervous darting.
+ *
+ * Tech Pack T9B: every tier is a real tug of war now. Bars are smaller, a fish
+ * outside the bar costs more, and all fish swim livelier.
  */
-export const BAR_SIZE_EASY = 0.36;
-export const BAR_SIZE_HARD = 0.2;
-export const PROGRESS_GAIN_EASY = 0.22;
-export const PROGRESS_GAIN_HARD = 0.13;
-export const PROGRESS_LOSS_EASY = 0.06;
-export const PROGRESS_LOSS_HARD = 0.17;
+export const BAR_SIZE_EASY = 0.28;
+export const BAR_SIZE_HARD = 0.16;
+export const PROGRESS_GAIN_EASY = 0.17;
+export const PROGRESS_GAIN_HARD = 0.12;
+export const PROGRESS_LOSS_EASY = 0.1;
+export const PROGRESS_LOSS_HARD = 0.21;
 
 /** The hardest bar, kept for callers that have no species at hand. */
 export const BAR_SIZE = BAR_SIZE_HARD;
 
 type DifficultyCarrier = { difficulty: number } | null | undefined;
 
-/** Eased so the common low and mid tiers stay friendly and the rare fish ramp up. */
+/** Slightly eased: the low tier stays friendly, the mid tier already puts up a fight. */
 function lerp(easy: number, hard: number, difficulty: number): number {
-  const d = Math.min(Math.max(difficulty, 0), 1) ** 1.5;
+  const d = Math.min(Math.max(difficulty, 0), 1) ** 1.15;
   return easy + (hard - easy) * d;
 }
 
@@ -80,8 +83,8 @@ export const HOOK_TARGET_SPAN = 0.35;
 
 export const PERFECT_MULTIPLIER = 1.25;
 export const TREASURE_CHANCE = 0.2;
-export const TREASURE_GOLD_MIN = 80;
-export const TREASURE_GOLD_MAX = 250;
+export const TREASURE_GOLD_MIN = 60;
+export const TREASURE_GOLD_MAX = 160;
 export const TREASURE_GAIN_PER_SECOND = 0.55;
 export const TREASURE_LOSS_PER_SECOND = 0.3;
 export const MAX_CATCH_GOLD = 10_000;
@@ -282,16 +285,16 @@ function reel(state: FishingState, dt: number, holding: boolean, random: Random)
 function stepFish(state: FishingState, species: FishSpecies, dt: number, random: Random) {
   const difficulty = species.difficulty;
   let target = state.fishTarget;
-  // Harder fish change their mind far more often (easy ones roughly every 2 s).
-  const retargetRate = 0.45 + difficulty * difficulty * 3.3;
+  // Harder fish change their mind far more often (easy ones roughly every 1.5 s).
+  const retargetRate = 0.65 + difficulty * difficulty * 3.8;
   if (random() < retargetRate * dt) {
     target = nextTarget(state.fishPosition, species, random);
   }
   const dart = species.motion === "DART";
-  const stiffness = (dart ? 26 : 4.5) + difficulty * (dart ? 30 : 18);
+  const stiffness = (dart ? 30 : 6) + difficulty * (dart ? 34 : 22);
   const damping = dart ? 7 : 4.2;
   let velocity = state.fishVelocity + ((target - state.fishPosition) * stiffness - state.fishVelocity * damping) * dt;
-  const maxSpeed = 0.28 + difficulty * (dart ? 2.6 : 1.6);
+  const maxSpeed = 0.38 + difficulty * (dart ? 2.9 : 1.95);
   velocity = Math.min(Math.max(velocity, -maxSpeed), maxSpeed);
   let position = state.fishPosition + velocity * dt;
   if (position < FISH_MIN || position > FISH_MAX) {

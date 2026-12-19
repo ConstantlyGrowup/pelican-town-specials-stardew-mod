@@ -1,6 +1,6 @@
 import "@testing-library/jest-dom/vitest";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
 import type { ReactElement } from "react";
@@ -72,15 +72,12 @@ function scripted(...values: number[]): Random {
 /**
  * Bite after 2.2 s, a Sunfish, no chest, and on the hook it swims up to 0.80
  * where it stays. Holding the whole time parks the green bar at the top over
- * it: landed after ~6.3 s for 30 G (not perfect: it slips while both rise).
+ * it: landed after ~6 s for 30 G (not perfect: it slips while both rise).
  */
 const heldSunfish = () => scripted(0, 0, 0.5, 1);
 
-/** The same Sunfish plus a 250 G chest surfacing at 0.85, inside the top bar. */
+/** The same Sunfish plus a 160 G chest surfacing at 0.85, inside the top bar. */
 const sunfishWithChest = () => scripted(0, 0, 0.1, 1, 0, 1, 1);
-
-/** A Pufferfish (roll 0.9) caught the same way after ~7 s for 200 G. */
-const heldPufferfish = () => scripted(0, 0.9, 0.5, 1);
 
 /** A Largemouth Bass that bites after 3.7 s. */
 const bassAt: Random = () => 0.5;
@@ -149,9 +146,56 @@ describe("FishingWaitingSection", () => {
 
       expect(screen.queryByRole("region", { name: copy.fishingTitle })).not.toBeInTheDocument();
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-      expect(screen.queryByText(copy.fishingDishReadyBanner)).not.toBeInTheDocument();
+      expect(screen.queryByText(copy.gusSettledSuccessTitle)).not.toBeInTheDocument();
     },
   );
+
+  it("sets the river beside Gus's progress in one hub card while he works", () => {
+    renderSection({
+      generationOutcome: "running",
+      random: heldSunfish(),
+      progressPanel: <p>progress panel</p>,
+    });
+
+    const hub = screen.getByTestId("gus-waiting-hub");
+    expect(hub).not.toHaveClass("is-solo");
+    expect(hub).toContainElement(screen.getByRole("region", { name: copy.fishingTitle }));
+    const side = hub.querySelector(".gus-waiting-hub__side");
+    expect(side).toContainElement(screen.getByText("progress panel"));
+    expect(side).not.toContainElement(screen.getByRole("region", { name: copy.fishingTitle }));
+  });
+
+  it("puts the rod away mid-reel without touching the round or the fish already landed", async () => {
+    const onShowResult = vi.fn();
+    // A landed sunfish, then a second cast dropped halfway.
+    const random = scripted(0, 0, 0.5, 1);
+    const progressPanel = <p>progress panel</p>;
+    const view = renderSection({ generationOutcome: "running", random, onShowResult, progressPanel });
+    castHookAndHold();
+    advance(LANDED_SECONDS);
+    fireEvent.pointerUp(stage(), { button: 0 });
+    expect(stage()).toHaveAttribute("data-phase", "CAUGHT");
+    await waitFor(() => expect(catches).toHaveLength(1));
+
+    fireEvent.click(screen.getByRole("button", { name: copy.fishingCastAgain }));
+    advance(1);
+    expect(stage()).toHaveAttribute("data-phase", "WAITING_BITE");
+    fireEvent.click(screen.getByRole("button", { name: "结束钓鱼" }));
+
+    // Back to the calm river; Gus keeps cooking and the basket is untouched.
+    expect(screen.getByRole("button", { name: copy.fishingCastButton })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: copy.fishingStageLabel })).not.toBeInTheDocument();
+    expect(screen.getByText("progress panel")).toBeInTheDocument();
+    expect(screen.getByTestId("fishing-round")).toHaveTextContent("本轮钓获 1 条 · 本轮赚取 30G");
+    expect(onShowResult).not.toHaveBeenCalled();
+    expect(catches).toHaveLength(1);
+
+    // The landed fish still earns the hand-over once Gus is done.
+    view.update({ generationOutcome: "success", random, onShowResult });
+    expect(await screen.findByRole("dialog", { name: copy.gusHandoffSuccessTitle })).toHaveTextContent(
+      "本次钓到 1 条鱼",
+    );
+  });
 
   it("waits more than two seconds for a bite and lets a missed bite escape", () => {
     renderSection({ generationOutcome: "running", random: heldSunfish() });
@@ -192,9 +236,9 @@ describe("FishingWaitingSection", () => {
     fireEvent.keyUp(window, { code: "Space" });
 
     expect(stage()).toHaveAttribute("data-phase", "CAUGHT");
-    expect(screen.getByText("宝箱 +250G")).toBeInTheDocument();
-    await waitFor(() => expect(catches).toEqual([{ speciesId: "sunfish", goldEarned: 280, perfect: false }]));
-    expect(screen.getByTestId("fishing-round")).toHaveTextContent("本轮钓获 1 条 · 本轮赚取 280G");
+    expect(screen.getByText("宝箱 +160G")).toBeInTheDocument();
+    await waitFor(() => expect(catches).toEqual([{ speciesId: "sunfish", goldEarned: 190, perfect: false }]));
+    expect(screen.getByTestId("fishing-round")).toHaveTextContent("本轮钓获 1 条 · 本轮赚取 190G");
     expect(screen.queryByText(/累计 5 条/)).toBeNull();
     expect(screen.getByRole("button", { name: copy.fishingCastAgain })).toBeInTheDocument();
   });
@@ -213,8 +257,12 @@ describe("FishingWaitingSection", () => {
     expect(stage()).toHaveAttribute("data-phase", "REELING");
     // The very same stage keeps running: no remount, no blank canvas.
     expect(stage().querySelector("canvas")).toBe(canvas);
-    expect(screen.getByRole("status")).toHaveTextContent(copy.fishingDishReadyBanner);
-    expect(screen.getByRole("button", { name: copy.fishingShowDishNow })).toBeInTheDocument();
+    // Only the side card switches to "it's ready".
+    const side = screen.getByTestId("gus-waiting-hub").querySelector(".gus-waiting-hub__side") as HTMLElement;
+    expect(within(side).getByRole("status")).toHaveTextContent("格斯已经鉴定好啦！");
+    expect(within(side).getByRole("button", { name: "结束钓鱼，立刻查看" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "结束钓鱼并查看结果" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "结束钓鱼" })).not.toBeInTheDocument();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 
     advance(2);
@@ -239,28 +287,67 @@ describe("FishingWaitingSection", () => {
     expect(screen.queryByRole("region", { name: copy.fishingTitle })).not.toBeInTheDocument();
   });
 
-  it("shows the dish right away on request and stays quiet without a catch", () => {
+  it.each([
+    ["success", "the stage button", "结束钓鱼并查看结果"],
+    ["success", "the side card", "结束钓鱼，立刻查看"],
+    ["error", "the stage button", "结束钓鱼并查看原因"],
+    ["error", "the side card", "结束钓鱼，查看详情"],
+  ] as const)(
+    "drops the cast at once and goes straight to the %s from %s",
+    (outcome, _where, label) => {
+      const random = heldSunfish();
+      let cornerGoneFirst = false;
+      const onShowResult = vi.fn(() => {
+        // The corner must be gone before the page scrolls, or it lands short.
+        cornerGoneFirst = screen.queryByRole("region", { name: copy.fishingTitle }) === null;
+      });
+      const view = renderSection({ generationOutcome: "running", random, onShowResult });
+      castHookAndHold();
+      advance(0.5);
+
+      view.update({ generationOutcome: outcome, random, onShowResult });
+      expect(stage()).toHaveAttribute("data-phase", "REELING");
+      fireEvent.click(screen.getByRole("button", { name: label }));
+
+      expect(onShowResult).toHaveBeenCalledTimes(1);
+      expect(cornerGoneFirst).toBe(true);
+      expect(screen.queryByRole("region", { name: copy.fishingTitle })).not.toBeInTheDocument();
+      // No second popup on the way, and the dropped fish is not banked.
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      advance(LANDED_SECONDS);
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      expect(catches).toHaveLength(0);
+    },
+  );
+
+  it("can also stop while waiting for a bite after a failed round, keeping earlier fish", async () => {
     const onShowResult = vi.fn();
     const random = heldSunfish();
     const view = renderSection({ generationOutcome: "running", random, onShowResult });
     castHookAndHold();
+    advance(LANDED_SECONDS);
+    fireEvent.pointerUp(stage(), { button: 0 });
+    await waitFor(() => expect(catches).toHaveLength(1));
+    fireEvent.click(screen.getByRole("button", { name: copy.fishingCastAgain }));
+    advance(1);
 
-    view.update({ generationOutcome: "success", random, onShowResult });
-    fireEvent.click(screen.getByRole("button", { name: copy.fishingShowDishNow }));
+    view.update({ generationOutcome: "error", random, onShowResult });
+    expect(stage()).toHaveAttribute("data-phase", "WAITING_BITE");
+    expect(screen.getByRole("status")).toHaveTextContent("格斯鉴定遇到了一点问题");
+    expect(screen.getByTestId("fishing-round")).toHaveTextContent("本轮钓获 1 条 · 本轮赚取 30G");
+    fireEvent.click(screen.getByRole("button", { name: "结束钓鱼并查看原因" }));
 
     expect(onShowResult).toHaveBeenCalledTimes(1);
-    expect(screen.queryByRole("region", { name: copy.fishingTitle })).not.toBeInTheDocument();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    advance(LANDED_SECONDS);
-    expect(catches).toHaveLength(0);
+    expect(catches).toEqual([{ speciesId: "sunfish", goldEarned: 30, perfect: false }]);
   });
 
   it("celebrates earlier catches and new reward stickers when Gus finishes between casts", async () => {
     unlockOnNextCatch = ["reward-golden-star"];
-    const random = heldPufferfish();
+    const random = heldSunfish();
     const view = renderSection({ generationOutcome: "running", random });
     castHookAndHold();
-    advance(7.5);
+    advance(LANDED_SECONDS);
     fireEvent.pointerUp(stage(), { button: 0 });
     expect(stage()).toHaveAttribute("data-phase", "CAUGHT");
     expect(await screen.findByText("✨ 解锁菜品奖励贴纸：垂钓金星奖章")).toBeInTheDocument();
@@ -268,9 +355,9 @@ describe("FishingWaitingSection", () => {
     view.update({ generationOutcome: "success", random });
 
     const dialog = await screen.findByRole("dialog", { name: copy.gusHandoffSuccessTitle });
-    expect(dialog).toHaveTextContent("200G 已存入威利的钱包");
+    expect(dialog).toHaveTextContent("30G 已存入威利的钱包");
     expect(dialog).toHaveTextContent("✨ 新解锁菜品奖励贴纸：垂钓金星奖章");
-    expect(screen.queryByText(copy.fishingDishReadyBanner)).not.toBeInTheDocument();
+    expect(screen.queryByText(copy.gusSettledSuccessTitle)).not.toBeInTheDocument();
   });
 
   it("keeps reeling through a failed round, then offers a retry once the fish is landed", async () => {
@@ -285,7 +372,8 @@ describe("FishingWaitingSection", () => {
 
     expect(stage()).toHaveAttribute("data-phase", "REELING");
     expect(stage().querySelector("canvas")).toBe(canvas);
-    expect(screen.queryByText(copy.fishingDishReadyBanner)).not.toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("格斯鉴定遇到了一点问题");
+    expect(screen.queryByText(copy.gusSettledSuccessTitle)).not.toBeInTheDocument();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     advance(2);
     expect(stage()).toHaveAttribute("data-phase", "REELING");
@@ -348,10 +436,25 @@ describe("FishingWaitingSection", () => {
 
     view.update({ generationOutcome: "cancelled", random: bassAt });
     expect(stage()).toHaveAttribute("data-phase", "WAITING_BITE");
+    expect(screen.getByRole("status")).toHaveTextContent(copy.gusSettledCancelledTitle);
     advance(7);
 
     expect(screen.queryByRole("region", { name: copy.fishingTitle })).not.toBeInTheDocument();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("lets a player stop the last cast of a cancelled round", () => {
+    const onShowResult = vi.fn();
+    const view = renderSection({ generationOutcome: "running", random: bassAt, onShowResult });
+    fireEvent.click(screen.getByRole("button", { name: copy.fishingCastButton }));
+    advance(1);
+    view.update({ generationOutcome: "cancelled", random: bassAt, onShowResult });
+
+    fireEvent.click(screen.getByRole("button", { name: "结束钓鱼" }));
+
+    expect(screen.queryByTestId("gus-waiting-hub")).not.toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(onShowResult).not.toHaveBeenCalled();
   });
 
   it("does not hijack Space typed into a text field", () => {

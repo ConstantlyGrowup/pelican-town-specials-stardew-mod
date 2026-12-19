@@ -1678,3 +1678,314 @@
     transform: none;
   }
 }
+
+/* ==========================================================================
+   Tech Pack T9B: the Ask Gus waiting hub. One warm paper card in a wood edge:
+   the river fills the left column, Gus's progress the right one. When Gus has
+   news mid-cast, only the right column changes.
+   ========================================================================== */
+.gus-waiting-hub {
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(280px, 1fr);
+  align-items: stretch;
+  gap: 20px;
+  margin-bottom: 20px;
+  padding: 18px;
+  background: #fdf5e6;
+  border: 2px solid var(--pts-wood);
+  border-radius: var(--pts-radius-panel);
+  box-shadow: inset 0 0 0 3px rgba(219, 168, 88, 0.22), 0 4px 0 rgba(122, 57, 32, 0.28), var(--pts-shadow-soft);
+}
+
+.gus-waiting-hub.is-solo {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* Heading on top; the river (or the status strip) takes all the height left. */
+.gus-waiting-hub .fishing-corner {
+  grid-template-rows: auto 1fr;
+  border-radius: 0;
+}
+
+.gus-waiting-hub .fishing-corner__intro {
+  grid-template-rows: minmax(0, 1fr) auto;
+}
+
+.gus-waiting-hub .fishing-corner__game {
+  grid-template-rows: auto 1fr auto;
+}
+
+.gus-waiting-hub .fishing-river,
+.gus-waiting-hub .fishing-stage {
+  overflow: hidden;
+  border: 2px solid var(--pts-wood-deep);
+  border-radius: 10px;
+  box-shadow: none;
+}
+
+/* Never shorter than the whole scene; taller, it crops open water, not the jetty. */
+.gus-waiting-hub .fishing-river {
+  height: 100%;
+  min-height: 0;
+  aspect-ratio: 320 / 96;
+  object-fit: cover;
+  object-position: left center;
+}
+
+.gus-waiting-hub .fishing-status {
+  align-content: center;
+  min-height: 48px;
+  padding: 8px 14px;
+  background: #f8e9cf;
+  border-radius: 10px;
+}
+
+.gus-waiting-hub .fishing-stage[data-phase="BITE_WINDOW"] {
+  border-color: #c93b2b;
+  box-shadow: 0 0 0 3px #f6c76a;
+}
+
+.gus-waiting-hub .fishing-corner__intro .btn {
+  width: 100%;
+}
+
+.gus-waiting-hub .fishing-actions {
+  align-items: center;
+}
+
+.gus-waiting-hub__side {
+  display: grid;
+  min-width: 0;
+  padding: 16px;
+  background: #f8e9cf;
+  border: 1.5px solid rgba(103, 45, 27, 0.24);
+  border-radius: var(--pts-radius-card);
+}
+
+/* The settled card brings its own colour and frame. */
+.gus-waiting-hub__side.is-settled {
+  padding: 0;
+  background: none;
+  border: 0;
+}
+
+.gus-waiting-hub__side > .status-banner {
+  align-self: center;
+  margin: 0;
+}
+
+/* Gus's progress, compact: portrait, real percentage, a vertical step list. */
+.generation-card--panel {
+  display: grid;
+  grid-template-rows: auto auto auto 1fr auto;
+  gap: 10px;
+  overflow: visible;
+  background: transparent;
+}
+
+.generation-card--panel::before {
+  content: none;
+}
+
+.generation-panel__head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.generation-panel__head img {
+  width: 48px;
+  height: 48px;
+  image-rendering: pixelated;
+  background: var(--pts-paper);
+  border: 2px solid var(--pts-wood);
+  border-radius: 10px;
+}
+
+.generation-panel__head h2 {
+  flex: 1 1 auto;
+  margin: 0;
+  color: var(--pts-ink);
+  font-family: var(--pts-font-display);
+  font-size: 20px;
+  line-height: 1.2;
+}
+
+.generation-panel__percent {
+  color: var(--pts-wood-deep);
+  font-family: var(--pts-font-pixel);
+  font-size: 24px;
+  font-weight: 400;
+  line-height: 1;
+}
+
+.generation-panel__bar {
+  height: 14px;
+  padding: 2px;
+  background: #4a2315;
+  border-radius: 4px;
+}
+
+.generation-panel__bar span {
+  position: relative;
+  display: block;
+  height: 100%;
+  overflow: hidden;
+  background: #f2b644;
+  border-radius: 2px;
+  box-shadow: inset 0 2px 0 rgba(255, 246, 214, 0.65), inset 0 -2px 0 #c98526;
+  transition: width 360ms steps(6, end);
+}
+
+/* Passing light, so a long step still looks alive. */
+.generation-panel__bar span::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+  background: linear-gradient(90deg, transparent, rgba(255, 250, 230, 0.6), transparent) no-repeat -40px 0 / 40px 100%;
+  animation: generation-panel-glint 2.4s steps(24, end) infinite;
+}
+
+.generation-card--panel .generation-live {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px 12px;
+}
+
+.generation-panel__note {
+  margin: 0;
+  color: var(--pts-ink-soft);
+  font-size: 13px;
+}
+
+.generation-card--panel .generation-stage-list {
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 1px;
+  margin: 0;
+}
+
+.generation-card--panel .generation-stage {
+  min-height: 24px;
+  padding: 1px 8px 1px 3px;
+  background: transparent;
+  border: 0;
+  border-radius: 8px;
+  box-shadow: none;
+}
+
+.generation-card--panel .generation-stage.current {
+  background: #fbe3ab;
+}
+
+.generation-card--panel .generation-stage__marker {
+  width: 18px;
+  height: 18px;
+  flex-basis: 18px;
+  border-width: 1.5px;
+  border-radius: 5px;
+  font-size: 12px;
+  line-height: 1;
+}
+
+.generation-card--panel .generation-stage.current .generation-stage__marker {
+  animation: generation-panel-blink 1.2s steps(2, jump-none) infinite;
+}
+
+.generation-card--panel > .btn {
+  justify-self: start;
+}
+
+/* Gus settled while a cast is still under way. */
+.gus-settled {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 14px;
+  padding: 16px;
+  text-align: center;
+  border-radius: var(--pts-radius-card);
+  animation: gus-settled-in 280ms ease-out both;
+}
+
+.gus-settled img {
+  width: 96px;
+  height: 96px;
+  image-rendering: pixelated;
+  background: var(--pts-paper);
+  border: 3px solid var(--pts-wood);
+  border-radius: 14px;
+}
+
+.gus-settled h2 {
+  margin: 0 0 6px;
+  color: var(--pts-ink);
+  font-family: var(--pts-font-display);
+  font-size: 21px;
+  line-height: 1.3;
+}
+
+.gus-settled p {
+  margin: 0;
+  color: var(--pts-ink-soft);
+  font-size: 14px;
+}
+
+.gus-settled.is-success {
+  background: #ffe9ae;
+  box-shadow: inset 0 0 0 2px #e2a23a, 0 0 18px rgba(242, 182, 68, 0.45);
+}
+
+.gus-settled.is-success img {
+  border-color: #c98526;
+}
+
+.gus-settled.is-error {
+  background: #fbe0d3;
+  box-shadow: inset 0 0 0 2px #c9573f;
+}
+
+.gus-settled.is-error img {
+  border-color: #b53d32;
+}
+
+@keyframes generation-panel-glint {
+  to { background-position: calc(100% + 40px) 0; }
+}
+
+@keyframes generation-panel-blink {
+  from { opacity: 1; }
+  to { opacity: 0.55; }
+}
+
+@keyframes gus-settled-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (max-width: 900px) {
+  .gus-waiting-hub {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+    padding: 14px;
+  }
+
+  .gus-settled {
+    padding-block: 18px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .generation-panel__bar span,
+  .generation-panel__bar span::after,
+  .generation-card--panel .generation-stage.current .generation-stage__marker,
+  .gus-settled {
+    animation: none;
+    transition: none;
+  }
+
+  .generation-panel__bar span::after {
+    display: none;
+  }
+}

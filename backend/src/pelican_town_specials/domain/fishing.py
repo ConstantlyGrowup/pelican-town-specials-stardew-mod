@@ -62,7 +62,9 @@ class WillyShopBadgeSpec:
     price_gold: int
 
 
-# Shelf order (cheapest first). Owning a badge = legacy unlock or purchase.
+# Shelf order (cheapest first). Owning a badge = legacy unlock or purchase, so
+# badges bought before the T9B price rise stay owned. The unlock hints in
+# ``resources/pixel-studio/stickers/manifest.json`` quote these prices.
 WILLY_SHOP_BADGES: Final[tuple[WillyShopBadgeSpec, ...]] = (
     WillyShopBadgeSpec(
         REWARD_GOLDEN_STAR,
@@ -70,7 +72,7 @@ WILLY_SHOP_BADGES: Final[tuple[WillyShopBadgeSpec, ...]] = (
         "Angler's Gold Star",
         "菜品右上角闪烁的暖金五角星，象征金星品质。",
         "A warm gold star twinkling at the corner of a dish: gold-star quality.",
-        150,
+        500,
     ),
     WillyShopBadgeSpec(
         REWARD_PEARL_GLAZE,
@@ -78,7 +80,7 @@ WILLY_SHOP_BADGES: Final[tuple[WillyShopBadgeSpec, ...]] = (
         "Pearl Glaze",
         "晶莹的珊瑚金珠光糖珠，百搭甜品与茶饮。",
         "Glistening coral-gold pearls that suit any dessert or drink.",
-        350,
+        1200,
     ),
     WillyShopBadgeSpec(
         REWARD_IRIDIUM_SPARKLE,
@@ -86,7 +88,7 @@ WILLY_SHOP_BADGES: Final[tuple[WillyShopBadgeSpec, ...]] = (
         "Iridium Sparkle",
         "对角闪烁的紫晶铱星微光，最高品质的荣耀装饰。",
         "Amethyst iridium glints in opposite corners: the highest honour.",
-        600,
+        2500,
     ),
     WillyShopBadgeSpec(
         REWARD_LEGEND_CROWN,
@@ -94,7 +96,7 @@ WILLY_SHOP_BADGES: Final[tuple[WillyShopBadgeSpec, ...]] = (
         "Legend Chef Crown",
         "镶绿宝石的迷你三尖金冠，镇店招牌料理专属。",
         "A tiny emerald-set gold crown for the house signature dish.",
-        1200,
+        5000,
     ),
 )
 

@@ -52,7 +52,7 @@ export const FISH_SPECIES: readonly FishSpecies[] = [
   { id: "largemouth-bass", basePrice: 100, weight: 11, motion: "MIXED", difficulty: 0.56, sprite: fishLargemouthBass, rewardStickerId: null },
   { id: "pufferfish", basePrice: 200, weight: 7, motion: "FLOATER", difficulty: 0.74, sprite: fishPufferfish, rewardStickerId: "reward-golden-star" },
   { id: "lava-eel", basePrice: 700, weight: 4, motion: "SINKER", difficulty: 0.87, sprite: fishLavaEel, rewardStickerId: "reward-pearl-glaze" },
-  { id: "legend", basePrice: 5000, weight: 2, motion: "DART", difficulty: 0.97, sprite: fishLegend, rewardStickerId: "reward-legend-crown" },
+  { id: "legend", basePrice: 2500, weight: 2, motion: "DART", difficulty: 0.97, sprite: fishLegend, rewardStickerId: "reward-legend-crown" },
 ];
 
 export const TOTAL_WEIGHT = FISH_SPECIES.reduce((sum, species) => sum + species.weight, 0);

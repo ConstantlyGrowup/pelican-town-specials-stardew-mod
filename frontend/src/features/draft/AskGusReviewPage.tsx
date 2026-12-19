@@ -367,6 +367,36 @@ export function AskGusReviewPage() {
     generation.begin(undefined, startPreview);
   }
 
+  // Tech Pack T9B: Gus's progress sits beside the river in the waiting hub,
+  // which is on the page for exactly as long as a round runs.
+  const progressPanel = streaming ? (
+    <GenerationProgress
+      variant="panel"
+      currentStage={generation.currentStage}
+      succeededStages={generation.succeededStages}
+      skippedStages={generation.skippedStages}
+      totalStages={generation.totalStages}
+      preparingLabel={copy.preparingNewResult}
+      onCancel={generation.cancel}
+    />
+  ) : running ? (
+    <div className="status-banner status-warning">
+      <p>{copy.generationInProgress}</p>
+      <div className="status-banner__actions">
+        <button
+          className="btn"
+          type="button"
+          onClick={() => void queryClient.invalidateQueries({ queryKey: ["draft", draftId] })}
+        >
+          {copy.refreshDraft}
+        </button>
+        <button className="btn" type="button" onClick={() => void generation.cancel()}>
+          {copy.cancelGeneration}
+        </button>
+      </div>
+    </div>
+  ) : undefined;
+
   return (
     <main className="gus-page">
       <input
@@ -395,16 +425,6 @@ export function AskGusReviewPage() {
         </div>
       </div>
 
-      {streaming && (
-        <GenerationProgress
-          currentStage={generation.currentStage}
-          succeededStages={generation.succeededStages}
-          skippedStages={generation.skippedStages}
-          totalStages={generation.totalStages}
-          preparingLabel={copy.preparingNewResult}
-          onCancel={generation.cancel}
-        />
-      )}
       {failure && !errorInPanel && (
         <div ref={errorRef}>
           <GenerationError error={failure} variant="banner" {...errorActions} />
@@ -413,28 +433,10 @@ export function AskGusReviewPage() {
       {generation.phase === "cancelled" && (
         <p className="status-banner status-warning">{copy.generationCancelled}</p>
       )}
-      {running && generation.phase !== "streaming" && (
-        <div className="status-banner status-warning">
-          <p>{copy.generationInProgress}</p>
-          <div className="status-banner__actions">
-            <button
-              className="btn"
-              type="button"
-              onClick={() =>
-                void queryClient.invalidateQueries({ queryKey: ["draft", draftId] })
-              }
-            >
-              {copy.refreshDraft}
-            </button>
-            <button className="btn" type="button" onClick={() => void generation.cancel()}>
-              {copy.cancelGeneration}
-            </button>
-          </div>
-        </div>
-      )}
 
       <FishingWaitingSection
         generationOutcome={generationOutcome}
+        progressPanel={progressPanel}
         onShowResult={() =>
           (generation.phase === "error" ? errorRef : resultRef).current?.scrollIntoView?.({
             behavior: "smooth",

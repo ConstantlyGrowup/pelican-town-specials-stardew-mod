@@ -5,32 +5,32 @@
       "id": "reward-golden-star",
       "labelZh": "垂钓金星奖章",
       "labelEn": "Angler's Gold Star",
-      "unlockHintZh": "在「收集品 → 威利的商店」用 150G 钓鱼金币兑换",
-      "unlockHintEn": "Redeem for 150G at Willy's Shop in Cookbook",
+      "unlockHintZh": "在「收集品 → 威利的商店」用 500G 钓鱼金币兑换",
+      "unlockHintEn": "Redeem for 500G at Willy's Shop in Cookbook",
       "file": "reward-golden-star.png"
     },
     {
       "id": "reward-pearl-glaze",
       "labelZh": "珠光糖珠点缀",
       "labelEn": "Pearl Glaze",
-      "unlockHintZh": "在「收集品 → 威利的商店」用 350G 钓鱼金币兑换",
-      "unlockHintEn": "Redeem for 350G at Willy's Shop in Cookbook",
+      "unlockHintZh": "在「收集品 → 威利的商店」用 1200G 钓鱼金币兑换",
+      "unlockHintEn": "Redeem for 1200G at Willy's Shop in Cookbook",
       "file": "reward-pearl-glaze.png"
     },
     {
       "id": "reward-legend-crown",
       "labelZh": "传说主厨金冠",
       "labelEn": "Legend Chef Crown",
-      "unlockHintZh": "在「收集品 → 威利的商店」用 1200G 钓鱼金币兑换",
-      "unlockHintEn": "Redeem for 1200G at Willy's Shop in Cookbook",
+      "unlockHintZh": "在「收集品 → 威利的商店」用 5000G 钓鱼金币兑换",
+      "unlockHintEn": "Redeem for 5000G at Willy's Shop in Cookbook",
       "file": "reward-legend-crown.png"
     },
     {
       "id": "reward-iridium-sparkle",
       "labelZh": "铱星紫晶星辉",
       "labelEn": "Iridium Sparkle",
-      "unlockHintZh": "在「收集品 → 威利的商店」用 600G 钓鱼金币兑换",
-      "unlockHintEn": "Redeem for 600G at Willy's Shop in Cookbook",
+      "unlockHintZh": "在「收集品 → 威利的商店」用 2500G 钓鱼金币兑换",
+      "unlockHintEn": "Redeem for 2500G at Willy's Shop in Cookbook",
       "file": "reward-iridium-sparkle.png"
     },
     {
