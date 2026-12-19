@@ -9,10 +9,11 @@ import setup from "../../assets/manual/guide-06-mod-setup.png";
 import bring from "../../assets/manual/guide-07-bring-in-game.png";
 import { GamePixelTooltip } from "../../components/ui/GamePixelTooltip";
 import { PixelModal } from "../../components/ui/PixelModal";
-import { useCopy } from "../../i18n/locale";
+import { useCopy, useLocale } from "../../i18n/locale";
 
 const illustrations = [gus, blueprint, studio, collections, fishing, setup, bring];
 const SETUP_PAGE = 6;
+const LAUNCH_PAGE = 7;
 const downloads = {
   smapi: "https://smapi.io/",
   patcher: "https://www.nexusmods.com/stardewvalley/mods/1915",
@@ -23,6 +24,21 @@ export function PrerequisiteLink({ mod }: { mod: keyof typeof downloads }) {
   return (
     <a className="prerequisite-link" href={downloads[mod]} target="_blank" rel="noopener noreferrer">
       {mod === "smapi" ? copy.installGetSmapi : copy.installGetPatcher} <span aria-hidden="true">↗</span>
+    </a>
+  );
+}
+
+// The official page covers the launch option that keeps Steam playtime and achievements.
+const steamGuide = {
+  "zh-CN": "https://zh.stardewvalleywiki.com/%E6%A8%A1%E7%BB%84:%E5%9C%A8Windows%E4%B8%8A%E5%AE%89%E8%A3%85SMAPI",
+  "en-US": "https://stardewvalleywiki.com/Modding:Installing_SMAPI_on_Windows",
+};
+
+function SteamGuideLink() {
+  const copy = useCopy();
+  return (
+    <a className="prerequisite-link" href={steamGuide[useLocale()]} target="_blank" rel="noopener noreferrer">
+      {copy.guideSteam} <span aria-hidden="true">↗</span>
     </a>
   );
 }
@@ -99,6 +115,7 @@ export function AppGuideModal({ initialPage = 1, onClose }: GuideProps) {
             <PrerequisiteLink mod="patcher" />
           </div>
         )}
+        {page === LAUNCH_PAGE && <div className="guide-links"><SteamGuideLink /></div>}
       </section>
     </PixelModal>,
     document.body,

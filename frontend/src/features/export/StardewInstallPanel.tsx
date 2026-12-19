@@ -8,7 +8,7 @@ import { PrerequisiteLink } from "../guide/AppGuideModal";
 
 type Environment = components["schemas"]["StardewEnvironmentView"];
 type InstallResult = components["schemas"]["ModInstallResultView"];
-type Action = "pick" | "path" | "shortcut" | "install" | "open";
+type Action = "pick" | "path" | "shortcut" | "install" | "open" | "launch";
 const environmentKey = ["stardew", "environment"] as const;
 const errors = {
   PTS_STARDEW_DIR_INVALID: "installInvalid",
@@ -17,6 +17,8 @@ const errors = {
   PTS_STARDEW_PACK_CONFLICT: "installConflict",
   PTS_STARDEW_PACK_DUPLICATE: "installDuplicate",
   PTS_STARDEW_ZIP_INVALID: "installInvalidPack",
+  PTS_STARDEW_SMAPI_MISSING: "installLaunchNoSmapi",
+  PTS_STARDEW_GAME_RUNNING: "installLaunchRunning",
   PTS_EXPORT_NOT_READY: "installInvalidPack",
 } as const;
 const fallback = {
@@ -25,6 +27,7 @@ const fallback = {
   shortcut: "installInvalid",
   install: "installError",
   open: "installOpenError",
+  launch: "installLaunchError",
 } as const;
 
 type ErrorKey = typeof errors[keyof typeof errors] | typeof fallback[Action];
@@ -68,6 +71,7 @@ export function StardewInstallPanel({ exportId }: { exportId: string }) {
   const [dragging, setDragging] = useState(false);
   const [result, setResult] = useState<InstallResult | null>(null);
   const [message, setMessage] = useState<{ key: ErrorKey; folder?: string } | null>(null);
+  const [launched, setLaunched] = useState(false);
   const [action, setAction] = useState<Action | null>(null);
   const client = useQueryClient();
   const query = useQuery({
@@ -81,13 +85,33 @@ export function StardewInstallPanel({ exportId }: { exportId: string }) {
     refetchOnWindowFocus: false,
   });
   const environment = query.data;
+  // Compares file contents, so a menu that changed since can still be updated.
+  const statusKey = ["stardew", "installed", exportId, environment?.modsDir] as const;
+  const status = useQuery({
+    queryKey: statusKey,
+    queryFn: async () => {
+      const { data, error } = await apiClient.GET("/api/v1/exports/{export_id}/install-status", {
+        params: { path: { export_id: exportId } },
+      });
+      if (error || !data) throw new Error("install status unavailable");
+      return data;
+    },
+    enabled: environment?.detected ?? false,
+    retry: false,
+    refetchOnMount: "always",
+    refetchOnWindowFocus: false,
+  });
   const busy = action !== null || query.isFetching;
   const editing = !environment?.detected || changing;
-  const installed = result?.environment.modsDir === environment?.modsDir ? result : null;
+  const canLaunch = !editing && !query.isError && environment.gameExeFound && environment.smapiInstalled;
+  const patcherReady = environment?.contentPatcherInstalled && !environment.contentPatcherOutdated;
+  const inMods = !editing && !query.isError && !status.isError && status.data?.installed === true;
+  const installed = inMods && result?.environment.modsDir === environment.modsDir ? result : null;
 
   async function run(kind: Action, operation: () => Promise<void>) {
     if (busy) return;
     setMessage(null);
+    setLaunched(false);
     setAction(kind);
     try {
       await operation();
@@ -154,6 +178,7 @@ export function StardewInstallPanel({ exportId }: { exportId: string }) {
     });
     if (error || !data) throw error;
     client.setQueryData(environmentKey, data.environment);
+    client.setQueryData(["stardew", "installed", exportId, data.environment.modsDir], { installed: true });
     setResult(data);
   }
 
@@ -162,12 +187,22 @@ export function StardewInstallPanel({ exportId }: { exportId: string }) {
     if (error) throw error;
   }
 
+  async function launch() {
+    const { error } = await apiClient.POST("/api/v1/stardew/launch-game");
+    if (error) throw error;
+    setLaunched(true);
+  }
+
   return (
     <section className="paper-panel install-panel" aria-labelledby="install-title" aria-busy={busy}>
       <div className="install-heading">
         <h2 id="install-title">{copy.installTitle}</h2>
         <button className="btn btn-small" type="button" disabled={busy}
-          onClick={() => { setMessage(null); void query.refetch(); }}>
+          onClick={() => {
+            setMessage(null);
+            void query.refetch();
+            if (environment?.detected) void status.refetch();
+          }}>
           {copy.installRefresh}
         </button>
       </div>
@@ -234,24 +269,36 @@ export function StardewInstallPanel({ exportId }: { exportId: string }) {
         </>
       )}
       <div className="install-actions">
-        <button className="btn btn-primary" type="button" disabled={busy || editing || query.isError}
-          onClick={() => void run("install", install)}>
-          {action === "install" ? copy.installingPack : copy.installAction}
-        </button>
-        {installed && (
+        {!inMods && (
+          <button className="btn btn-primary" type="button" disabled={busy || status.isFetching || editing || query.isError}
+            onClick={() => void run("install", install)}>
+            {action === "install" ? copy.installingPack : copy.installAction}
+          </button>
+        )}
+        {canLaunch && (
+          <button className={inMods ? "btn btn-primary" : "btn"} type="button" disabled={busy}
+            onClick={() => void run("launch", launch)}>
+            {copy.installLaunch}
+          </button>
+        )}
+        {inMods && (
           <button className="btn" type="button" disabled={busy} onClick={() => void run("open", openMods)}>
             {copy.installOpenMods}
           </button>
         )}
       </div>
-      {installed && (
+      {inMods && (
         <div className="install-receipt" role="status">
-          <strong>{(installed.replacedExisting ? copy.installUpdated : copy.installNew)
-            .replace("{pack}", installed.packFolderName)}</strong>
-          {(!environment?.smapiInstalled || !environment.contentPatcherInstalled
-            || environment.contentPatcherOutdated) && <p>{copy.installReminder}</p>}
+          <strong>{installed
+            ? (installed.replacedExisting ? copy.installUpdated : copy.installNew)
+              .replace("{pack}", installed.packFolderName)
+            : copy.installAlready}</strong>
+          {!environment.smapiInstalled || !patcherReady
+            ? <p>{copy.installReminder}</p> : installed && <p>{copy.installRestart}</p>}
         </div>
       )}
+      {canLaunch && !patcherReady && !inMods && <p className="install-note">{copy.installLaunchNoPatcher}</p>}
+      {launched && <p role="status" className="install-note">{copy.installLaunched}</p>}
       {message && <p role="alert" className="status-banner status-error">{copy[message.key].replace("{folder}", () => message.folder ?? "")}</p>}
     </section>
   );

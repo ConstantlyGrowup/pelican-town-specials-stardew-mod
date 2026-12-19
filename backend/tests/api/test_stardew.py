@@ -5,6 +5,7 @@ from __future__ import annotations
 import io
 import json
 import os
+import shutil
 import stat
 import struct
 from pathlib import Path
@@ -294,6 +295,104 @@ def test_a_copy_in_another_folder_blocks_a_second_install(
     assert install(auth_client, exported).status_code == 200
 
 
+def test_recognizes_the_same_menu_already_in_mods(
+    exported: str, services: ApiServices, auth_client: ApiClient, tmp_path: Path
+) -> None:
+    def installed(route: str = exported) -> bool:
+        response = auth_client.client.get(
+            route.replace("install-to-mods", "install-status"), headers=auth_client.session_headers
+        )
+        assert response.status_code == 200
+        return response.json()["installed"]
+
+    assert not installed()  # no game chosen yet
+    root = game(tmp_path / "farm")
+    choose(auth_client, root)
+    assert not installed()
+    target = Path(install(auth_client, exported).json()["installedPath"])
+    assert installed()
+    (target / "config.json").write_text("{}")
+    assert installed()
+
+    # Packing the unchanged menu again gives the same mod. A changed one is an update.
+    dish = services.archive_repository.list_active()[0]
+    for key, version, same in (("again", None, True), ("changed", "9.9.9", False)):
+        body = _export_body([dish.dish_id])
+        if version:
+            body["version"] = version
+        response = auth_client.client.post(
+            "/api/v1/exports", headers={**auth_client.mutation_headers, "Idempotency-Key": key}, json=body
+        )
+        assert response.status_code == 201
+        route = f"/api/v1/exports/{response.json()['exportId']}/install-to-mods"
+        assert route != exported and installed(route) is same
+
+    # One copy unpacked by hand into its own folder still loads; two copies do not.
+    nested = target.parent / "FamilyMenu" / target.name
+    nested.parent.mkdir()
+    target.rename(nested)
+    assert installed()
+    shutil.copytree(nested, target)
+    assert not installed()
+    shutil.rmtree(nested.parent)
+    assert installed()
+
+    sprite = target / "assets" / "objects.png"
+    original = sprite.read_bytes()
+    sprite.write_bytes(original[:-1] + bytes([original[-1] ^ 1]))
+    assert not installed()
+    sprite.unlink()
+    assert not installed()
+    shutil.rmtree(target)
+    assert not installed()
+
+
+def test_launch_opens_only_smapi_in_the_selected_game(
+    auth_client: ApiClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from pelican_town_specials.application import stardew_launch
+
+    started: list[Path] = []
+    running: set[str] = set()
+    monkeypatch.setattr(stardew_launch, "_start", started.append)
+    monkeypatch.setattr(stardew_launch, "_process_names", lambda: running)
+
+    def launch(**kwargs):
+        response = auth_client.client.post(f"{BASE}/launch-game", headers=auth_client.mutation_headers, **kwargs)
+        return response.status_code, response.json()["error"]["code"] if response.content else None
+
+    assert launch() == (409, "PTS_STARDEW_DIR_NOT_CONFIGURED")
+    root = game(tmp_path / "farm")
+    choose(auth_client, root)
+    assert launch() == (409, "PTS_STARDEW_SMAPI_MISSING")
+    smapi = root / "StardewModdingAPI.exe"
+    smapi.touch()
+    for name in ("stardewmoddingapi.exe", "stardew valley.exe"):
+        running.add(name)
+        assert launch() == (409, "PTS_STARDEW_GAME_RUNNING")
+        running.clear()
+    assert started == []
+    # The page cannot choose a program or its arguments.
+    assert launch(json={"path": "C:/Windows/notepad.exe", "args": "x"}) == (204, None)
+    assert started == [smapi]
+    assert auth_client.client.post(f"{BASE}/launch-game").status_code == 403
+
+    def blocked(_: Path) -> None:
+        raise PermissionError("blocked by policy")
+
+    monkeypatch.setattr(stardew_launch, "_start", blocked)
+    assert launch() == (500, "PTS_STARDEW_LAUNCH_FAILED")
+
+
+@pytest.mark.skipif(os.name != "nt", reason="reads the Windows process list")
+def test_process_names_include_this_interpreter() -> None:
+    import sys
+
+    from pelican_town_specials.application import stardew_launch
+
+    assert Path(sys._base_executable).name.lower() in stardew_launch._process_names()  # type: ignore[attr-defined]
+
+
 def test_rollback_after_backup(
     exported: str, auth_client: ApiClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -385,8 +484,6 @@ def test_reject_unsafe_entries_before_writing(
 def test_same_name_folder_appearing_during_extraction_is_preserved(
     exported: str, auth_client: ApiClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    import shutil
-
     root = game(tmp_path / "farm")
     choose(auth_client, root)
     copy = shutil.copyfileobj

@@ -143,6 +143,23 @@ def pack_folder(record: ExportRecordView, mods: Path) -> Path:
     return mods / (PACK_FOLDER_PREFIX + record.spec.pack_slug)
 
 
+def matches_pack(stream: BinaryIO, record: ExportRecordView, folder: Path) -> bool:
+    """Whether a mod folder holds every file of this export, byte for byte."""
+    try:
+        with ZipFile(stream) as archive:
+            for info in _validate(archive, pack_folder(record, folder).name, record.unique_id):
+                if info.is_dir():
+                    continue
+                path = folder.joinpath(*info.filename.split("/")[1:])
+                if redirected(path) or not path.is_file() or path.stat().st_size != info.file_size:
+                    return False
+                if path.read_bytes() != archive.read(info):
+                    return False
+            return True
+    except (BadZipFile, KeyError, ValueError, RecursionError, EOFError, zlib.error, NotImplementedError) as exc:
+        raise _invalid() from exc
+
+
 def install_pack(stream: BinaryIO, record: ExportRecordView, mods: Path) -> tuple[Path, bool]:
     # Never let the archive choose the existing directory to replace.
     target = pack_folder(record, mods)

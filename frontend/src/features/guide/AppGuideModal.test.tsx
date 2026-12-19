@@ -34,6 +34,9 @@ it("pages through all seven illustrations with three steps each, without an auto
   );
   fireEvent.keyDown(document, { key: "ArrowRight" });
   expect(dialog.getByRole("heading", { name: topics[6] })).toBeVisible();
+  expect(dialog.getByRole("link", { name: /Steam/ })).toHaveAttribute(
+    "href", expect.stringContaining("zh.stardewvalleywiki.com"),
+  );
   fireEvent.click(dialog.getByRole("button", { name: /料理蓝图/ }));
   fireEvent.click(back);
   expect(dialog.getByRole("heading", { name: topics[0] })).toBeVisible();
@@ -49,6 +52,9 @@ it("opens directly on the English setup chapter", () => {
   expect(within(dialog).getByRole("button", { current: "page" })).toHaveFocus();
   fireEvent.keyDown(document, { key: "ArrowRight" });
   expect(dialog).toHaveTextContent("7 / 7");
+  expect(within(dialog).getByRole("link", { name: /Steam/ })).toHaveAttribute(
+    "href", "https://stardewvalleywiki.com/Modding:Installing_SMAPI_on_Windows",
+  );
   expect(within(dialog).getByRole("button", { current: "page" })).toHaveFocus();
   fireEvent.keyDown(document, { key: "ArrowLeft" });
   expect(dialog).toHaveTextContent("Content Patcher");

@@ -26,11 +26,13 @@ from pelican_town_specials.persistence.atomic import (
 )
 from pelican_town_specials.persistence.workspace import WorkspacePaths
 
+from .stardew_launch import launch_smapi
 from .stardew_pack import (
     MANIFEST_LIMIT,
     PATCHER_ID,
     duplicate_error,
     install_pack,
+    matches_pack,
     pack_folder,
 )
 from .stardew_paths import (
@@ -66,6 +68,10 @@ class ModInstallResultView(StrictModel):
     pack_folder_name: str
     replaced_existing: bool
     environment: StardewEnvironmentView
+
+
+class ModInstallStatusView(StrictModel):
+    installed: bool
 
 
 def _invalid_path() -> AppError:
@@ -289,6 +295,25 @@ class StardewInstallService:
             self._open_folder(mods)
         except OSError as exc:
             raise _io_error() from exc
+
+    def install_status(self, export_id: UUID) -> ModInstallStatusView:
+        """True only when the game would load exactly this menu already."""
+        with self._lock:
+            record = self._exports.get_export(export_id)
+            location = self._discover()
+            copies = [f for f, _ in _with_id(location.mods, record.unique_id)] if location else []
+            if len(copies) != 1:
+                return ModInstallStatusView(installed=False)
+            try:
+                with self._exports.download_export(export_id) as stream:
+                    return ModInstallStatusView(installed=matches_pack(stream, record, copies[0]))
+            except OSError as exc:
+                raise _io_error() from exc
+
+    def launch_game(self) -> None:
+        # The lock stops a double click from starting two games.
+        with self._lock:
+            launch_smapi(self._require_location().game)
 
     def install_export_to_mods(self, export_id: UUID) -> ModInstallResultView:
         with self._lock:

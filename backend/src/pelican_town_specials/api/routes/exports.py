@@ -12,7 +12,10 @@ from pelican_town_specials.api.dependencies import (
     export_service,
     stardew_install_service,
 )
-from pelican_town_specials.application.stardew_install import ModInstallResultView
+from pelican_town_specials.application.stardew_install import (
+    ModInstallResultView,
+    ModInstallStatusView,
+)
 from pelican_town_specials.domain.export import ExportRecordView, ExportSpec
 from pelican_town_specials.domain.validation import ValidationReport
 
@@ -75,6 +78,11 @@ def download_export(export_id: UUID, request: Request) -> StreamingResponse:
 def open_export_folder(export_id: UUID, request: Request) -> Response:
     export_service(request).open_export_folder(export_id)
     return Response(status_code=204)
+
+
+@router.get("/exports/{export_id}/install-status")
+def inspect_installed_export(export_id: UUID, request: Request) -> ModInstallStatusView:
+    return stardew_install_service(request).install_status(export_id)
 
 
 @router.post("/exports/{export_id}/install-to-mods")

@@ -29,6 +29,7 @@ const farm = {
 const server = setupServer(
   http.get("/api/v1/stardew/environment", () => HttpResponse.json(empty)),
   http.get("/api/v1/exports/:export_id", () => HttpResponse.json(record)),
+  http.get("/api/v1/exports/:export_id/install-status", () => HttpResponse.json({ installed: false })),
 );
 
 beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
@@ -67,6 +68,13 @@ const record = {
   finishedAt: "2026-08-04T00:00:01Z",
   error: null,
 };
+
+/** The button waits until the menu has been compared with the Mods folder. */
+async function clickInstall() {
+  const button = await screen.findByRole("button", { name: /一键装进星露谷 Mods/ });
+  await waitFor(() => expect(button).toBeEnabled());
+  fireEvent.click(button);
+}
 
 function renderInRouter() {
   const queryClient = new QueryClient({
@@ -143,12 +151,10 @@ it("uploads a dropped shortcut, installs, updates and opens the Mods folder", as
   expect(await screen.findByText(farm.modsDir)).toBeVisible();
   expect(uploaded).toMatch(/^multipart\/form-data/);
   expect(append).toHaveBeenCalledWith("file", file);
-  const button = screen.getByRole("button", { name: /一键装进星露谷 Mods/ });
-  fireEvent.click(button);
+  await clickInstall();
   expect(await screen.findByText(/已装入 .*（新装）/)).toBeVisible();
   expect(screen.getByText(/手册第 6 页/)).toBeVisible();
-  fireEvent.click(button);
-  expect(await screen.findByText(/已装入 .*（更新）/)).toBeVisible();
+  expect(screen.queryByRole("button", { name: /一键装进星露谷 Mods/ })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "打开游戏 Mods 文件夹" }));
   await waitFor(() => expect(opened).toHaveBeenCalledOnce());
 });
@@ -196,7 +202,7 @@ it("leaves an existing location intact after invalid input and explains a collis
   expect(await screen.findByRole("alert")).toHaveTextContent("Mods 文件夹");
   expect(screen.getByText(farm.modsDir)).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "取消" }));
-  fireEvent.click(screen.getByRole("button", { name: /一键装进星露谷 Mods/ }));
+  await clickInstall();
   await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("其他作者或旧的应用数据"));
 });
 
@@ -213,8 +219,72 @@ it("keeps the Content Patcher light yellow when its version is too old", async (
   const status = await screen.findByText("v2.0.0 版本过旧，需 2.9.0 或更新");
   expect(status.closest("li")).toHaveAttribute("data-ready", "false");
   expect(screen.getByRole("link", { name: /下载 Content Patcher/ })).toBeVisible();
-  fireEvent.click(screen.getByRole("button", { name: /一键装进星露谷 Mods/ }));
+  await clickInstall();
   expect(await screen.findByText(/手册第 6 页/)).toBeVisible();
+});
+
+it("starts the game through SMAPI whenever the prerequisites are found", async () => {
+  const launched = vi.fn(() => new HttpResponse(null, { status: 204 }));
+  server.use(
+    http.get("/api/v1/stardew/environment", () => HttpResponse.json({ ...farm, smapiInstalled: true })),
+    http.post("/api/v1/stardew/launch-game", launched),
+  );
+  renderInRouter();
+  const start = await screen.findByRole("button", { name: /用 SMAPI 启动游戏/ });
+  expect(screen.getByText(/Content Patcher 还没就绪/)).toBeVisible();
+  fireEvent.click(start);
+  expect(await screen.findByText(/SMAPI 已启动/)).toBeVisible();
+  expect(launched).toHaveBeenCalledOnce();
+  server.use(http.post("/api/v1/stardew/launch-game", () => HttpResponse.json({
+    error: { code: "PTS_STARDEW_GAME_RUNNING", details: {} },
+  }, { status: 409 })));
+  fireEvent.click(start);
+  expect(await screen.findByRole("alert")).toHaveTextContent("游戏已在运行");
+  expect(screen.queryByText(/SMAPI 已启动/)).toBeNull();
+});
+
+it("says a menu is already in the game instead of installing it again", async () => {
+  let inMods = true;
+  server.use(
+    http.get("/api/v1/stardew/environment", () => HttpResponse.json({
+      ...farm, smapiInstalled: true, contentPatcherInstalled: true, contentPatcherVersion: "2.9.1",
+    })),
+    http.get("/api/v1/exports/:export_id/install-status", () => HttpResponse.json({ installed: inMods })),
+  );
+  renderInRouter();
+  expect(await screen.findByText(/已带进星露谷/)).toBeVisible();
+  expect(screen.queryByRole("button", { name: /一键装进星露谷 Mods/ })).toBeNull();
+  expect(screen.getByRole("button", { name: /启动游戏/ })).toHaveClass("btn-primary");
+  expect(screen.getByRole("button", { name: "打开游戏 Mods 文件夹" })).toBeVisible();
+  // The player removed the mod by hand, so it can be installed again.
+  inMods = false;
+  fireEvent.click(screen.getByRole("button", { name: "重新检测" }));
+  await waitFor(() => expect(screen.getByRole("button", { name: /一键装进星露谷 Mods/ })).toBeEnabled());
+  expect(screen.queryByText(/已带进星露谷/)).toBeNull();
+});
+
+it("still offers the installation when the installed copy cannot be checked", async () => {
+  server.use(
+    http.get("/api/v1/stardew/environment", () => HttpResponse.json(farm)),
+    http.get("/api/v1/exports/:export_id/install-status", () => new HttpResponse(null, { status: 500 })),
+  );
+  renderInRouter();
+  await waitFor(() => expect(screen.getByRole("button", { name: /一键装进星露谷 Mods/ })).toBeEnabled());
+});
+
+it("hides the start button without SMAPI or while choosing another folder", async () => {
+  server.use(http.get("/api/v1/stardew/environment", () => HttpResponse.json(farm)));
+  renderInRouter();
+  await screen.findByText(farm.modsDir);
+  expect(screen.queryByRole("button", { name: /启动游戏/ })).toBeNull();
+  server.use(http.get("/api/v1/stardew/environment", () => HttpResponse.json({
+    ...farm, smapiInstalled: true, contentPatcherInstalled: true, contentPatcherVersion: "2.9.1",
+  })));
+  fireEvent.click(screen.getByRole("button", { name: "重新检测" }));
+  expect(await screen.findByRole("button", { name: /启动游戏/ })).toBeVisible();
+  expect(screen.queryByText(/Content Patcher 还没就绪/)).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "更换目录" }));
+  expect(screen.queryByRole("button", { name: /启动游戏/ })).toBeNull();
 });
 
 it("names the folder that already holds another copy of the menu", async () => {
@@ -226,6 +296,6 @@ it("names the folder that already holds another copy of the menu", async () => {
   );
   renderInRouter();
   await screen.findByText(farm.modsDir);
-  fireEvent.click(screen.getByRole("button", { name: /一键装进星露谷 Mods/ }));
+  await clickInstall();
   expect(await screen.findByRole("alert")).toHaveTextContent("FamilyMenu\\[CP] Menu");
 });

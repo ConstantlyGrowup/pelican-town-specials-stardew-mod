@@ -37,3 +37,9 @@ def resolve_shortcut(
 def open_mods_folder(request: Request) -> Response:
     stardew_install_service(request).open_mods_folder()
     return Response(status_code=204)
+
+
+@router.post("/launch-game", status_code=204)
+def launch_game(request: Request) -> Response:
+    stardew_install_service(request).launch_game()
+    return Response(status_code=204)

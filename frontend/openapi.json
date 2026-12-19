@@ -1520,6 +1520,46 @@
         }
       }
     },
+    "/api/v1/exports/{export_id}/install-status": {
+      "get": {
+        "summary": "Inspect Installed Export",
+        "operationId": "inspect_installed_export_api_v1_exports__export_id__install_status_get",
+        "parameters": [
+          {
+            "name": "export_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Export Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModInstallStatusView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/exports/{export_id}/install-to-mods": {
       "post": {
         "summary": "Install Export To Mods",
@@ -1658,6 +1698,17 @@
       "post": {
         "summary": "Open Mods Folder",
         "operationId": "open_mods_folder_api_v1_stardew_open_mods_folder_post",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          }
+        }
+      }
+    },
+    "/api/v1/stardew/launch-game": {
+      "post": {
+        "summary": "Launch Game",
+        "operationId": "launch_game_api_v1_stardew_launch_game_post",
         "responses": {
           "204": {
             "description": "Successful Response"
@@ -5577,6 +5628,20 @@
           "environment"
         ],
         "title": "ModInstallResultView"
+      },
+      "ModInstallStatusView": {
+        "properties": {
+          "installed": {
+            "type": "boolean",
+            "title": "Installed"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "installed"
+        ],
+        "title": "ModInstallStatusView"
       },
       "Page_CookbookDishSummary_": {
         "properties": {

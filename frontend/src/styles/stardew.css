@@ -267,6 +267,7 @@
   border-radius: var(--pts-radius-control);
 }
 
+.install-note { margin: 0; color: #80500f; font-size: 14px; }
 .install-actions .btn-primary { min-height: 46px; font-size: 17px; }
 .install-panel .status-banner { margin: 0; }
 

@@ -341,8 +341,33 @@ test("guide chapters, shortcut upload, install and update stay on the export pag
   await install.click();
   await expect(page.getByText(/已装入 .*（新装）/)).toBeVisible();
   await expect(page.getByText(/手册第 6 页/)).toBeVisible();
+  await expect(page.getByRole("button", { name: /启动游戏/ })).toHaveCount(0);
+  await expect(install).toHaveCount(0);
+
+  // The menu changed since it was installed, so it can be updated.
+  let installed = false;
+  environment.smapiInstalled = true;
+  environment.contentPatcherInstalled = true;
+  await page.route("/api/v1/stardew/environment", (route) => route.fulfill({ json: environment }));
+  await page.route("/api/v1/exports/export-1/install-status", (route) => route.fulfill({ json: { installed } }));
+  await page.getByRole("button", { name: "重新检测" }).click();
   await install.click();
   await expect(page.getByText(/已装入 .*（更新）/)).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("installed.png") });
+
+  // Coming back later recognizes the installed menu.
+  installed = true;
+  await page.reload();
+  await expect(page.getByText(/已带进星露谷/)).toBeVisible();
+  await expect(install).toHaveCount(0);
+  await page.screenshot({ path: testInfo.outputPath("already-installed.png") });
+  let launches = 0;
+  await page.route("/api/v1/stardew/launch-game", (route) => {
+    launches += 1;
+    return route.fulfill({ status: 204 });
+  });
+  await page.getByRole("button", { name: /用 SMAPI 启动游戏/ }).click();
+  await expect(page.getByText(/SMAPI 已启动/)).toBeVisible();
+  expect(launches).toBe(1);
   await expect(page).toHaveURL(/\/bring-in-game\/export-1$/);
 });
