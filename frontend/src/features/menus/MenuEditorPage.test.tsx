@@ -190,7 +190,7 @@ function renderEditor() {
 }
 
 function panel(name: string) {
-  return screen.getByRole("complementary", { name });
+  return screen.getByRole("tabpanel", { name });
 }
 
 function pageCanvas(page: number) {
@@ -360,7 +360,8 @@ describe("MenuEditorPage", () => {
     expect(puts[0].items).toHaveLength(3);
     expect((puts[0].items as Array<Record<string, unknown>>)[2]).toMatchObject({
       pageIndex: 0,
-      displayMode: "ORIGINAL",
+      // Dishes from the cookbook start on their pixel icon.
+      displayMode: "PIXEL_ICON",
     });
     expect(
       await within(dialog).findByRole("button", { name: copy.menuDishAddedLabel.replace("{name}", "枫糖可颂") }),
@@ -710,5 +711,191 @@ describe("MenuEditorPage author name (Tech Pack T9D)", () => {
         0,
       ),
     );
+  });
+});
+
+describe("MenuEditorPage layout capacity", () => {
+  const many = (count: number, pageSize: number) =>
+    Array.from({ length: count }, (_, index) =>
+      item(latte, `b-${index + 1}`, { orderIndex: index, pageIndex: Math.floor(index / pageSize) }),
+    );
+
+  it("adds a page when six dishes switch to the four grid, says so, then hides the note", async () => {
+    initialMenu = menu(many(6, 6), { layoutPreset: "SIX_COLUMNS" });
+    renderEditor();
+    fireEvent.click(await screen.findByRole("button", { name: copy.menuPresetFourGrid }));
+
+    expect(visiblePages()).toEqual([1, 2]);
+    expect(pageCanvas(1).querySelectorAll("[data-block-id]")).toHaveLength(4);
+    expect(pageCanvas(2).querySelectorAll("[data-block-id]")).toHaveLength(2);
+    expect(screen.getByText("当前一页放不下，给你加了一页～")).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText(copy.menuFitAddedOne)).toBeNull(), { timeout: 4000 });
+
+    const body = await save();
+    expect(body).toMatchObject({ layoutPreset: "FOUR_GRID", pageCount: 2 });
+    expect(body.items.map((entry) => entry.pageIndex)).toEqual([0, 0, 0, 0, 1, 1]);
+  });
+
+  it("counts several new pages", async () => {
+    initialMenu = menu(many(6, 6), { layoutPreset: "SIX_COLUMNS" });
+    renderEditor();
+    fireEvent.click(await screen.findByRole("button", { name: copy.menuPresetTwoHero }));
+    expect(screen.getByText(copy.menuFitAddedMany.replace("{count}", "2"))).toBeInTheDocument();
+    expect((await save()).pageCount).toBe(3);
+  });
+
+  it("uses a free next page before adding one", async () => {
+    initialMenu = menu(many(6, 6), { layoutPreset: "SIX_COLUMNS", pageCount: 2 });
+    renderEditor();
+    fireEvent.click(await screen.findByRole("button", { name: copy.menuPresetFourGrid }));
+    expect(screen.getByText(copy.menuFitMoved)).toBeInTheDocument();
+    expect((await save()).pageCount).toBe(2);
+  });
+
+  it("stays quiet when the dishes fit or the layout has no limit", async () => {
+    initialMenu = menu(many(6, 6), { layoutPreset: "SIX_COLUMNS" });
+    renderEditor();
+    fireEvent.click(await screen.findByRole("button", { name: copy.menuPresetClassic }));
+    fireEvent.click(screen.getByRole("button", { name: copy.menuPresetFreeform }));
+    fireEvent.click(screen.getByRole("button", { name: copy.menuPresetSixColumns }));
+    expect(document.querySelector(".menu-toast")).toBeNull();
+    expect(visiblePages()).toEqual([1]);
+  });
+
+  it("keeps the layout and explains when six pages are not enough", async () => {
+    initialMenu = menu(many(25, 6), { layoutPreset: "SIX_COLUMNS", pageCount: 5 });
+    renderEditor();
+    fireEvent.click(await screen.findByRole("button", { name: copy.menuPresetFourGrid }));
+    expect(screen.getByText(copy.menuFitTooMany.replace("{max}", "24"))).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: copy.menuPresetSixColumns })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByText(copy.menuAllSaved)).toBeInTheDocument();
+  });
+});
+
+describe("MenuEditorPage single side panel", () => {
+  const tab = (name: string) => screen.getByRole("tab", { name });
+
+  it("shows one panel at a time and opens the dish card when a card is clicked", async () => {
+    renderEditor();
+    await screen.findByRole("tab", { name: copy.menuSetupPanel });
+    expect(tab(copy.menuSetupPanel)).toHaveAttribute("aria-selected", "true");
+    expect(screen.getAllByRole("tabpanel")).toEqual([panel(copy.menuSetupPanel)]);
+
+    select("b-1");
+    expect(tab(copy.menuBlockPanel)).toHaveAttribute("aria-selected", "true");
+    expect(screen.getAllByRole("tabpanel")).toEqual([panel(copy.menuBlockPanel)]);
+    expect(within(panel(copy.menuBlockPanel)).getByLabelText(copy.menuItemPriceField)).toBeVisible();
+
+    fireEvent.click(tab(copy.menuSetupPanel));
+    expect(within(panel(copy.menuSetupPanel)).getByLabelText(copy.menuAuthorField)).toBeVisible();
+    // Clicking the same card again brings its settings back.
+    select("b-1");
+    expect(panel(copy.menuBlockPanel)).toBeVisible();
+  });
+
+  it("goes back to the menu settings when the menu code is refused", async () => {
+    server.use(
+      http.put(`/api/v1/menus/${MENU_ID}`, () =>
+        HttpResponse.json({ error: { code: "PTS_MENU_INVALID", details: { field: "menuSlug" } } }, { status: 422 }),
+      ),
+    );
+    renderEditor();
+    fireEvent.change(await screen.findByLabelText(copy.menuTitleField), { target: { value: "山谷小食" } });
+    select("b-1");
+    fireEvent.click(screen.getByRole("button", { name: copy.menuSave }));
+    expect(await screen.findByText(copy.menuSlugInvalid)).toBeInTheDocument();
+    expect(screen.getByLabelText(copy.menuSlugField)).toBeVisible();
+  });
+});
+
+describe("MenuEditorPage pictures for every dish", () => {
+  const all = (name: string) => within(screen.getByRole("group", { name: copy.menuAllImagesField })).getByRole("button", { name });
+
+  it("switches every card to pixel icons or photos, and still allows one to differ", async () => {
+    renderEditor();
+    await screen.findByRole("group", { name: copy.menuAllImagesField });
+    expect(all(copy.menuAllImagesPixel)).toHaveAttribute("aria-pressed", "false");
+
+    fireEvent.click(all(copy.menuAllImagesPixel));
+    expect(all(copy.menuAllImagesPixel)).toHaveAttribute("aria-pressed", "true");
+    expect(document.querySelectorAll(".menu-card__image.is-pixel_icon")).toHaveLength(2);
+
+    fireEvent.click(all(copy.menuAllImagesPhoto));
+    expect(document.querySelectorAll(".menu-card__image.is-original")).toHaveLength(2);
+    expect(document.querySelector(".menu-toast")).toBeNull();
+
+    select("b-2");
+    fireEvent.click(within(panel(copy.menuBlockPanel)).getByLabelText(copy.menuModePixel));
+    fireEvent.click(screen.getByRole("tab", { name: copy.menuSetupPanel }));
+    expect(all(copy.menuAllImagesPhoto)).toHaveAttribute("aria-pressed", "false");
+    expect((await save()).items.map((entry) => entry.displayMode)).toEqual(["ORIGINAL", "PIXEL_ICON"]);
+  });
+
+  it("leaves dishes without a photo as they are and says how many", async () => {
+    const pixelOnly = { ...oolong, originalImageAssetId: null } as unknown as Dish;
+    initialMenu = menu([item(latte, "b-1"), item(pixelOnly, "b-2", { orderIndex: 1, displayMode: "PIXEL_ICON" })]);
+    renderEditor();
+    await screen.findByRole("group", { name: copy.menuAllImagesField });
+    fireEvent.click(all(copy.menuAllImagesPhoto));
+    expect(screen.getByText(copy.menuAllImagesNoPhoto.replace("{count}", "1"))).toBeInTheDocument();
+    expect((await save()).items.map((entry) => entry.displayMode)).toEqual(["ORIGINAL", "PIXEL_ICON"]);
+  });
+
+  it("has nothing to switch on an empty menu or a text-only layout", async () => {
+    initialMenu = menu([item(latte, "b-1")], { layoutPreset: "CLASSIC_LIST" });
+    renderEditor();
+    await screen.findByRole("group", { name: copy.menuAllImagesField });
+    expect(all(copy.menuAllImagesPixel)).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: copy.menuPresetFourGrid }));
+    expect(all(copy.menuAllImagesPixel)).toBeEnabled();
+    fireEvent.click(screen.getByRole("button", { name: copy.menuRemoveDish.replace("{name}", "榛果拿铁") }));
+    expect(all(copy.menuAllImagesPixel)).toBeDisabled();
+  });
+});
+
+describe("MenuEditorPage opening a menu", () => {
+  /** Everything that was ever on screen, including single frames. */
+  function watchText() {
+    const seen: string[] = [];
+    const observer = new MutationObserver((records) => {
+      for (const record of records) record.addedNodes.forEach((node) => seen.push(node.textContent ?? ""));
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+    return { seen, stop: () => observer.disconnect() };
+  }
+
+  it("never flashes the error while a loaded menu is being opened", async () => {
+    const { seen, stop } = watchText();
+    renderEditor();
+    await screen.findByLabelText(copy.menuTitleField);
+    await waitFor(() => expect(seen.some((text) => text.includes(copy.menuTitleField))).toBe(true));
+    stop();
+    expect(seen.filter((text) => text.includes(copy.menuNotFound) || text.includes(copy.menuOpenFailed))).toEqual([]);
+  });
+
+  it("only says the menu is missing when it really is", async () => {
+    server.use(
+      http.get(`/api/v1/menus/${MENU_ID}`, () =>
+        HttpResponse.json({ error: { code: "PTS_MENU_NOT_FOUND" } }, { status: 404 }),
+      ),
+    );
+    renderEditor();
+    expect(await screen.findByRole("heading", { name: copy.menuNotFound })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: copy.menuOpenRetry })).toBeNull();
+  });
+
+  it("offers another try when opening fails for a moment", async () => {
+    let broken = true;
+    server.use(
+      http.get(`/api/v1/menus/${MENU_ID}`, () =>
+        broken ? HttpResponse.json({ error: { code: "X" } }, { status: 500 }) : HttpResponse.json(initialMenu),
+      ),
+    );
+    renderEditor();
+    expect(await screen.findByRole("heading", { name: copy.menuOpenFailed })).toBeInTheDocument();
+    expect(screen.queryByText(copy.menuNotFound)).toBeNull();
+    broken = false;
+    fireEvent.click(screen.getByRole("button", { name: copy.menuOpenRetry }));
+    expect(await screen.findByLabelText(copy.menuTitleField)).toHaveValue("春日茶点");
   });
 });

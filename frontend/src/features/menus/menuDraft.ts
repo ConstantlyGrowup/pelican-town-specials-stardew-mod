@@ -1,6 +1,6 @@
 import type { components } from "../../api/generated/schema";
 import { stableHash } from "../stableHash";
-import { MAX_MENU_PAGES, type DisplayMode, type LayoutPreset } from "./menuLayout";
+import { MAX_MENU_PAGES, availableModes, effectiveMode, type DisplayMode, type LayoutPreset } from "./menuLayout";
 
 export type MenuDetailView = components["schemas"]["MenuDetailView"];
 export type MenuDishView = components["schemas"]["MenuDishView"];
@@ -151,6 +151,21 @@ export function itemsOnPage(draft: MenuDraft, pageIndex: number): DraftItem[] {
   return draft.items.filter((item) => item.pageIndex === pageIndex);
 }
 
+/** Show every dish with one kind of picture; `missing` dishes do not have it and stay as they are. */
+export function setAllModes(draft: MenuDraft, mode: DisplayMode): { draft: MenuDraft; missing: number } {
+  let missing = 0;
+  const items = draft.items.map((item) => {
+    if (availableModes(item.dish).includes(mode)) return { ...item, displayMode: mode };
+    missing += 1;
+    return item;
+  });
+  return { draft: { ...draft, items }, missing };
+}
+
+export function allInMode(draft: MenuDraft, mode: DisplayMode): boolean {
+  return draft.items.length > 0 && draft.items.every((item) => effectiveMode(item.displayMode, item.dish) === mode);
+}
+
 /** The open book (Tech Pack T9D): pages 1–2, 3–4 and 5–6 always face each other. */
 export function spreadOf(pageIndex: number): number {
   return Math.floor(pageIndex / 2);
@@ -195,6 +210,35 @@ export function removeItem(draft: MenuDraft, blockId: string): MenuDraft {
 export function addPage(draft: MenuDraft): MenuDraft {
   if (draft.pageCount >= MAX_MENU_PAGES) return draft;
   return { ...draft, pageCount: draft.pageCount + 1 };
+}
+
+/**
+ * Let no page hold more than `capacity` dishes: the extra ones flow onto the
+ * following pages in reading order, adding pages as needed. At the page limit
+ * they flow back into free space on earlier pages. Returns null when the dishes
+ * cannot fit at all, and the same draft when nothing has to move.
+ */
+export function fitPages(draft: MenuDraft, capacity: number): MenuDraft | null {
+  if (draft.items.length > capacity * MAX_MENU_PAGES) return null;
+  const pages = Array.from({ length: draft.pageCount }, (_, page) => itemsOnPage(draft, page));
+  if (pages.every((page) => page.length <= capacity)) return draft;
+  for (let page = 0; page < pages.length && page < MAX_MENU_PAGES - 1; page += 1) {
+    const extra = pages[page].splice(capacity);
+    if (extra.length > 0) pages[page + 1] = [...extra, ...(pages[page + 1] ?? [])];
+  }
+  for (let page = pages.length - 1; page > 0; page -= 1) {
+    const extra = pages[page].splice(0, Math.max(0, pages[page].length - capacity));
+    pages[page - 1].push(...extra);
+  }
+  return {
+    ...draft,
+    pageCount: pages.length,
+    items: pages.flatMap((items, pageIndex) =>
+      items.map((item) =>
+        item.pageIndex === pageIndex ? item : { ...item, pageIndex, x: null, y: null, w: null, h: null },
+      ),
+    ),
+  };
 }
 
 /**

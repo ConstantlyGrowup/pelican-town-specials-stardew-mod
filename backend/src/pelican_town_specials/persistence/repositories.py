@@ -529,6 +529,9 @@ class GenerationAttemptRepository:
 class ArchiveRepository:
     def __init__(self, workspace: WorkspacePaths) -> None:
         self._workspace = workspace
+        # Requests run on several threads, and Windows refuses to replace a file
+        # another thread is reading: one cookbook access at a time.
+        self._lock = RLock()
         self._index_path = workspace.cookbook_dir / "index.json"
         self._idempotency_path = workspace.cookbook_dir / "idempotency.json"
 
@@ -538,80 +541,85 @@ class ArchiveRepository:
         *,
         idempotency_key: str,
     ) -> ArchivedDish:
-        self._repair_deleted_state()
-        idempotency_index = self._load_idempotency_index()
-        mapped_dish_id = idempotency_index.keys.get(idempotency_key)
-        if mapped_dish_id is not None:
-            existing = self.get(UUID(mapped_dish_id))
-            if existing.dish_id != record.dish_id:
+        with self._lock:
+            self._repair_deleted_state()
+            idempotency_index = self._load_idempotency_index()
+            mapped_dish_id = idempotency_index.keys.get(idempotency_key)
+            if mapped_dish_id is not None:
+                existing = self.get(UUID(mapped_dish_id))
+                if existing.dish_id != record.dish_id:
+                    raise IdempotencyConflictError(
+                        "idempotency key already maps to a different record"
+                    )
+                return existing
+
+            record_path = self._record_path(record.dish_id)
+            if self._tombstone_path(record.dish_id).exists():
+                raise TombstonedDishError("dish has been deleted and cannot be recreated")
+            if record_path.exists():
                 raise IdempotencyConflictError(
-                    "idempotency key already maps to a different record"
+                    "record already exists with a different idempotency key"
                 )
-            return existing
 
-        record_path = self._record_path(record.dish_id)
-        if self._tombstone_path(record.dish_id).exists():
-            raise TombstonedDishError("dish has been deleted and cannot be recreated")
-        if record_path.exists():
-            raise IdempotencyConflictError(
-                "record already exists with a different idempotency key"
+            record_path.parent.mkdir(parents=True, exist_ok=True)
+            atomic_write_json(record_path, record.model_dump(by_alias=True, mode="json"))
+            idempotency_index.keys[idempotency_key] = str(record.dish_id)
+            atomic_write_json(
+                self._idempotency_path,
+                idempotency_index.model_dump(by_alias=True, mode="json"),
             )
-
-        record_path.parent.mkdir(parents=True, exist_ok=True)
-        atomic_write_json(record_path, record.model_dump(by_alias=True, mode="json"))
-        idempotency_index.keys[idempotency_key] = str(record.dish_id)
-        atomic_write_json(
-            self._idempotency_path,
-            idempotency_index.model_dump(by_alias=True, mode="json"),
-        )
-        self._write_index()
-        return record
+            self._write_index()
+            return record
 
     def get(self, dish_id: UUID) -> ArchivedDish:
-        return read_json_with_backup(
-            self._record_path(dish_id), _validate_model_payload(ArchivedDish)
-        )
+        with self._lock:
+            return read_json_with_backup(
+                self._record_path(dish_id), _validate_model_payload(ArchivedDish)
+            )
 
     def get_by_idempotency_key(self, idempotency_key: str) -> ArchivedDish | None:
-        idempotency_index = self._load_idempotency_index()
-        dish_id = idempotency_index.keys.get(idempotency_key)
-        if dish_id is None:
-            return None
-        return self.get(UUID(dish_id))
+        with self._lock:
+            idempotency_index = self._load_idempotency_index()
+            dish_id = idempotency_index.keys.get(idempotency_key)
+            if dish_id is None:
+                return None
+            return self.get(UUID(dish_id))
 
     def list_active(self) -> list[ArchivedDish]:
-        self._repair_deleted_state()
-        index = self._load_or_rebuild_index()
-        return [self.get(UUID(dish_id)) for dish_id in index.dish_ids]
+        with self._lock:
+            self._repair_deleted_state()
+            index = self._load_or_rebuild_index()
+            return [self.get(UUID(dish_id)) for dish_id in index.dish_ids]
 
     def delete(self, dish_id: UUID) -> CookbookTombstone:
-        self._repair_deleted_state()
-        archive = self.get(dish_id)
-        trash_dir = move_directory_to_trash(
-            self._record_path(dish_id).parent,
-            self._workspace.trash_dir / "cookbook",
-        )
-        tombstone = CookbookTombstone(
-            dishId=dish_id,
-            deletedAt=utc_now(),
-            contentHash=archive.content_hash,
-        )
-        atomic_write_json(
-            trash_dir / "tombstone.json",
-            tombstone.model_dump(by_alias=True, mode="json"),
-        )
-        self._write_index(excluded_dish_id=dish_id)
-        idempotency_index = self._load_idempotency_index()
-        idempotency_index.keys = {
-            key: value
-            for key, value in idempotency_index.keys.items()
-            if value != str(dish_id)
-        }
-        atomic_write_json(
-            self._idempotency_path,
-            idempotency_index.model_dump(by_alias=True, mode="json"),
-        )
-        return tombstone
+        with self._lock:
+            self._repair_deleted_state()
+            archive = self.get(dish_id)
+            trash_dir = move_directory_to_trash(
+                self._record_path(dish_id).parent,
+                self._workspace.trash_dir / "cookbook",
+            )
+            tombstone = CookbookTombstone(
+                dishId=dish_id,
+                deletedAt=utc_now(),
+                contentHash=archive.content_hash,
+            )
+            atomic_write_json(
+                trash_dir / "tombstone.json",
+                tombstone.model_dump(by_alias=True, mode="json"),
+            )
+            self._write_index(excluded_dish_id=dish_id)
+            idempotency_index = self._load_idempotency_index()
+            idempotency_index.keys = {
+                key: value
+                for key, value in idempotency_index.keys.items()
+                if value != str(dish_id)
+            }
+            atomic_write_json(
+                self._idempotency_path,
+                idempotency_index.model_dump(by_alias=True, mode="json"),
+            )
+            return tombstone
 
     def _record_path(self, dish_id: UUID) -> Path:
         return self._workspace.cookbook_dir / str(dish_id) / "record.json"
@@ -645,9 +653,11 @@ class ArchiveRepository:
                     tombstone.model_dump(by_alias=True, mode="json"),
                 )
             deleted_ids.add(str(archive.dish_id))
-        if deleted_ids:
+        # This runs on every read, so only touch the files when they are stale.
+        if deleted_ids.intersection(self._load_or_rebuild_index().dish_ids):
             self._write_index()
-            index = self._load_idempotency_index()
+        index = self._load_idempotency_index()
+        if deleted_ids.intersection(index.keys.values()):
             index.keys = {
                 key: value
                 for key, value in index.keys.items()

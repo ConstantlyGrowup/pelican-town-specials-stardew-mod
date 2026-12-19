@@ -452,7 +452,7 @@ class MenuService:
             MenuItemBlock(
                 block_id=uuid4(),
                 dish_id=dish_id,
-                display_mode=_default_mode(dishes[dish_id]),
+                display_mode=_starting_mode(dishes[dish_id]),
                 order_index=index,
             )
             for index, dish_id in enumerate(dish_ids)
@@ -972,6 +972,13 @@ def _preset_for(count: int) -> MenuLayoutPreset:
 
 def _original_id(dish: ArchivedDish) -> UUID | None:
     return dish.source.original_image_asset_id if dish.source else None
+
+
+def _starting_mode(dish: ArchivedDish) -> MenuImageDisplayMode:
+    """Dishes join a menu as their pixel icon; photos are one click away."""
+    if dish.visuals.icon_16_asset_id is not None:
+        return MenuImageDisplayMode.PIXEL_ICON
+    return _default_mode(dish)
 
 
 def _default_mode(dish: ArchivedDish) -> MenuImageDisplayMode:

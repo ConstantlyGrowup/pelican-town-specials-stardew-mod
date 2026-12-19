@@ -58,7 +58,7 @@ function itemView(entry: Record<string, unknown>, index: number) {
   return {
     blockId: entry.blockId ?? `block-${index}`,
     dishId: dish.dishId,
-    displayMode: "ORIGINAL",
+    displayMode: entry.displayMode ?? "ORIGINAL",
     titleOverride: entry.titleOverride ?? null,
     blurbOverride: entry.blurbOverride ?? null,
     priceLabelOverride: entry.priceLabelOverride ?? null,
@@ -205,6 +205,13 @@ test.describe("Menu Studio", () => {
     await expect(canvas.getByText("榛果拿铁", { exact: true })).toBeVisible();
     await expect(canvas.getByText("180G")).toBeVisible();
 
+    // Dishes join as pixel icons; one button switches the whole menu.
+    const everyPicture = page.getByRole("group", { name: "全部菜品图片" });
+    await expect(everyPicture.getByRole("button", { name: "像素图" })).toHaveAttribute("aria-pressed", "true");
+    await expect(canvas.locator(".menu-card__image.is-pixel_icon")).toHaveCount(1);
+    await everyPicture.getByRole("button", { name: "实物图" }).click();
+    await expect(canvas.locator(".menu-card__image.is-original")).toHaveCount(1);
+
     // A two-picture dish: no attribute preview to choose.
     await canvas.locator("[data-block-id]").first().click();
     const dishTitle = canvas.getByRole("button", { name: "榛果拿铁", exact: true });
@@ -214,6 +221,7 @@ test.describe("Menu Studio", () => {
     await page.getByLabel("推荐语", { exact: true }).fill("店长推荐的秋日热饮");
     await page.getByLabel("售价", { exact: true }).fill("888");
     await expect(canvas.getByText("888G")).toBeVisible();
+    await page.getByRole("tab", { name: "菜单设置" }).click();
     await page.getByRole("button", { name: /苦茶竹简茶卷/ }).click();
     await expect(canvas.getByText("店长推荐的秋日热饮")).toBeVisible();
     await page.getByRole("button", { name: "保存" }).click();
@@ -332,5 +340,23 @@ test.describe("Menu Studio", () => {
     );
     expect(boxes[1]!.y).toBeGreaterThanOrEqual(boxes[0]!.y + boxes[0]!.height);
     expect(boxes[0]!.width).toBeGreaterThan(400);
+  });
+
+  test("adds a page when a smaller layout cannot hold the dishes", async ({ page }) => {
+    const items = Array.from({ length: 6 }, (_, index) => itemView({ blockId: `block-${index}` }, index));
+    const state: State = { menu: menuView(items, { layoutPreset: "SIX_COLUMNS" }), exports: 0 };
+    await install(page, state);
+    await page.setViewportSize({ width: 1360, height: 860 });
+    await page.goto(`/menus/${MENU_ID}`);
+    await page.getByRole("button", { name: "4 菜方格" }).click();
+
+    const note = page.getByText("当前一页放不下，给你加了一页～");
+    await expect(note).toBeVisible();
+    const box = await note.boundingBox();
+    expect(Math.abs(box!.x + box!.width / 2 - 680)).toBeLessThan(12);
+    expect(Math.abs(box!.y + box!.height / 2 - 430)).toBeLessThan(30);
+    await expect(page.getByRole("region", { name: "菜单画布 第 1 页" }).locator("[data-block-id]")).toHaveCount(4);
+    await expect(page.getByRole("region", { name: "菜单画布 第 2 页" }).locator("[data-block-id]")).toHaveCount(2);
+    await expect(note).toHaveCount(0);
   });
 });

@@ -6,8 +6,10 @@ import hashlib
 import io
 import json
 import zipfile
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
+from threading import Event
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -248,6 +250,13 @@ def test_menu_crud_defaults_and_two_picture_fallback(shop: Shop) -> None:
     assert clash.status_code == 422
     assert shop.client.delete(f"/api/v1/menus/{other['menuId']}", headers=shop.mutation).status_code == 204
     assert shop.client.get(f"/api/v1/menus/{other['menuId']}", headers=shop.headers).status_code == 404
+
+
+def test_dishes_composed_from_the_cookbook_start_on_their_pixel_icon(shop: Shop) -> None:
+    three = _archive_dish(shop, name="星九克榛果拿铁", with_preview=True, seed=11)
+    two = _archive_dish(shop, name="苦茶桃桃乌龙", with_preview=False, seed=22)
+    menu = shop.post("/api/v1/menus", {"dishIds": [str(three.dish_id), str(two.dish_id)]})
+    assert [item["displayMode"] for item in menu["items"]] == ["PIXEL_ICON", "PIXEL_ICON"]
 
 
 def test_unknown_dishes_and_templates_are_rejected(shop: Shop) -> None:
@@ -815,3 +824,56 @@ def test_author_names_are_limited_and_stripped_of_hidden_characters(shop: Shop, 
     entries["menu-manifest.json"] = json.dumps(manifest).encode()
     imported = _open_shop(tmp_path / "friend").upload(_repack(entries)).json()
     assert imported["authorName"] == imported["importedFromAuthor"] == "小林"
+
+
+def test_opening_menus_after_deleting_a_dish_never_writes_or_fails(shop: Shop) -> None:
+    """Reads used to rewrite the cookbook index once any dish had been deleted.
+
+    The editor loads the menu and the cookbook at the same time, so on Windows
+    the two requests blocked each other's file and the menu "was not found".
+    """
+    dishes = [_archive_dish(shop, name=f"菜{index}", with_preview=False, seed=100 + index) for index in range(4)]
+    menu = shop.post("/api/v1/menus", {"dishIds": [str(dish.dish_id) for dish in dishes[1:]]})
+    deleted = shop.client.delete(f"/api/v1/cookbook/{dishes[0].dish_id}", headers=shop.mutation)
+    assert deleted.status_code == 204, deleted.text
+
+    cookbook = shop.workspace.cookbook_dir
+    shop.get("/api/v1/cookbook")
+    before = {path.name: path.stat().st_mtime_ns for path in cookbook.glob("*.json*")}
+    assert before
+    paths = [f"/api/v1/menus/{menu['menuId']}", "/api/v1/cookbook"] * 30
+    shop.client._transport.raise_server_exceptions = False  # type: ignore[attr-defined]
+    with ThreadPoolExecutor(4) as pool:
+        codes = list(pool.map(lambda path: shop.client.get(path, headers=shop.headers).status_code, paths))
+    assert codes == [200] * len(paths)
+    assert {path.name: path.stat().st_mtime_ns for path in cookbook.glob("*.json*")} == before
+
+
+def test_menus_stay_readable_while_dishes_and_menus_are_being_saved(shop: Shop) -> None:
+    first = _archive_dish(shop, name="拿铁", with_preview=False, seed=120)
+    menu = shop.post("/api/v1/menus", {"dishIds": [str(first.dish_id)]})
+    service = shop.client.app.state.menu_service  # type: ignore[attr-defined]
+    menu_id, done = UUID(menu["menuId"]), Event()
+    opened = 0
+
+    def read() -> None:
+        nonlocal opened
+        while not done.is_set():
+            assert service.get_menu(menu_id).menu_id == menu_id
+            assert [item.menu_id for item in service.list_menus().items] == [menu_id]
+            opened += 1
+
+    # Write through the app's own repositories, as an import or a save does.
+    shop.archives, menus = service._archives, service._menus
+    record = menus.get(menu_id)
+    with ThreadPoolExecutor(2) as pool:
+        readers = [pool.submit(read) for _ in range(2)]
+        try:
+            for index in range(25):
+                menus.save(record)
+                _archive_dish(shop, name=f"新菜{index}", with_preview=False, seed=130 + index)
+        finally:
+            done.set()
+        for reader in readers:
+            reader.result()
+    assert opened > 0

@@ -16,6 +16,7 @@ import {
   classicRowLayout,
   effectiveMode,
   fitRect,
+  headerTypography,
   imageAssetId,
   layoutBlocks,
   pixelIconRect,
@@ -94,14 +95,14 @@ export async function renderMenuPoster(
   context.textAlign = "center";
   context.textBaseline = "middle";
   const centerX = header.x + header.width / 2;
-  const titleSize = Math.min(56, Math.round(header.height * (draft.subtitle ? 0.5 : 0.7)));
+  const { titleSize, subtitleSize } = headerTypography(header, Boolean(draft.subtitle));
   context.fillStyle = template.primaryTextColor;
   context.font = `400 ${titleSize}px ${MENU_FONT_STACK}`;
   const titleLine = wrapText(draft.title, header.width, (value) => context.measureText(value).width, 1)[0] ?? "";
   if (draft.subtitle) {
     context.fillText(titleLine, centerX, header.y + header.height * 0.34);
     context.fillStyle = template.secondaryTextColor;
-    context.font = `400 ${Math.round(titleSize * 0.5)}px ${MENU_FONT_STACK}`;
+    context.font = `400 ${subtitleSize}px ${MENU_FONT_STACK}`;
     const subtitleLine =
       wrapText(draft.subtitle, header.width, (value) => context.measureText(value).width, 1)[0] ?? "";
     context.fillText(subtitleLine, centerX, header.y + header.height * 0.8);
@@ -154,8 +155,8 @@ export async function renderMenuPoster(
     }
     const mode = effectiveMode(item.displayMode, item.dish);
     const withImage = mode !== null && mode !== "NONE";
-    const layout = cardLayout(card, withImage);
-    const type = cardTypography(layout);
+    const layout = cardLayout(card, withImage, itemTitle(item));
+    const type = cardTypography(layout, item.hideBlurb ? "" : itemBlurb(item));
     context.fillStyle = hexToRgba(template.cardBackgroundColor, 0.9);
     context.fillRect(card.x, card.y, card.width, card.height);
     context.strokeStyle = hexToRgba(template.secondaryTextColor, 0.55);

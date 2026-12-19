@@ -13,6 +13,7 @@ import {
   cardTypography,
   classicRowLayout,
   effectiveMode,
+  headerTypography,
   imageAssetId,
   layoutBlocks,
   pixelIconRect,
@@ -193,7 +194,7 @@ export function MenuCanvas({
   }
 
   const header = template.headerSafeRect;
-  const titleSize = Math.min(56, Math.round(header.height * (draft.subtitle ? 0.5 : 0.7)));
+  const { titleSize, subtitleSize } = headerTypography(header, Boolean(draft.subtitle));
   const pageDropping = dropTarget?.blockId === null && dropTarget.pageIndex === pageIndex;
 
   return (
@@ -224,7 +225,7 @@ export function MenuCanvas({
           {draft.subtitle && (
             <div
               className="menu-canvas__subtitle"
-              style={{ fontSize: Math.round(titleSize * 0.5), color: template.secondaryTextColor }}
+              style={{ fontSize: subtitleSize, color: template.secondaryTextColor }}
             >
               {draft.subtitle}
             </div>
@@ -322,8 +323,8 @@ export function MenuCanvas({
 
           const mode = effectiveMode(item.displayMode, item.dish);
           const withImage = mode !== null && mode !== "NONE";
-          const layout = cardLayout(rect, withImage);
-          const type = cardTypography(layout);
+          const layout = cardLayout(rect, withImage, title);
+          const type = cardTypography(layout, item.hideBlurb ? "" : itemBlurb(item));
           const url = assetUrl(imageAssetId(mode, item.dish));
           const iconRect = pixelIconRect(layout.image);
           return (

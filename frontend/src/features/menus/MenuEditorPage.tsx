@@ -9,7 +9,9 @@ import { MenuCanvas, type DropTarget } from "./MenuCanvas";
 import { MenuFacingPage } from "./MenuFacingPage";
 import {
   addPage,
+  allInMode,
   draftFromView,
+  fitPages,
   itemTitle,
   itemsOnPage,
   menuAuthor,
@@ -18,6 +20,7 @@ import {
   removeItem,
   removePage,
   sameDraft,
+  setAllModes,
   spreadOf,
   spreadPages,
   swapItems,
@@ -31,6 +34,7 @@ import {
 import {
   MAX_MENU_ITEMS,
   MAX_MENU_PAGES,
+  PRESET_CAPACITY,
   availableModes,
   effectiveMode,
   layoutBlocks,
@@ -59,6 +63,11 @@ type MessageKey =
   | "menuExportModFailed"
   | "menuDishMissingError"
   | "menuPageMerged";
+
+/** The menu really is gone, as opposed to a request that failed. */
+class MenuMissingError extends Error {}
+
+const TOAST_MS = 2600;
 
 function newKey(): string {
   if (typeof crypto !== "undefined" && "randomUUID" in crypto) {
@@ -100,7 +109,15 @@ export function MenuEditorPage() {
   const [message, setMessage] = useState<{ key: MessageKey; tone: "ok" | "error" } | null>(null);
   const [origin, setOrigin] = useState<{ origin: string; author: string | null } | null>(null);
   const [leaving, setLeaving] = useState(false);
+  const [sideTab, setSideTab] = useState<"menu" | "dish">("menu");
+  const [toast, setToast] = useState<{ text: string } | null>(null);
   const checkAchievements = useCheckAchievements();
+
+  useEffect(() => {
+    if (!toast) return;
+    const timer = window.setTimeout(() => setToast(null), TOAST_MS);
+    return () => window.clearTimeout(timer);
+  }, [toast]);
 
   const templates = useQuery({
     queryKey: ["menu-templates"],
@@ -115,9 +132,10 @@ export function MenuEditorPage() {
   const menu = useQuery({
     queryKey: ["menu", menuId],
     queryFn: async (): Promise<MenuDetailView> => {
-      const { data, error } = await apiClient.GET("/api/v1/menus/{menu_id}", {
+      const { data, error, response } = await apiClient.GET("/api/v1/menus/{menu_id}", {
         params: { path: { menu_id: menuId } },
       });
+      if (response.status === 404) throw new MenuMissingError();
       if (error || !data) throw new Error("menu unavailable");
       return data;
     },
@@ -180,6 +198,7 @@ export function MenuEditorPage() {
     if (error || !data) {
       const code = (error as { error?: { code?: string; details?: { field?: string } } } | undefined)?.error;
       if (response.status === 422 && code?.details?.field === "menuSlug") {
+        setSideTab("menu");
         if (more.current) more.current.open = true;
         setMessage({ key: "menuSlugInvalid", tone: "error" });
       } else if (code?.code === "PTS_MENU_DISH_NOT_FOUND") {
@@ -236,8 +255,8 @@ export function MenuEditorPage() {
         {
           blockId,
           dishId: dish.dishId,
-          // Tech Pack T4D: a pixel-only dish (no photo, no preview) shows its icon.
-          displayMode: dish.previewAssetId ? "PREVIEW" : dish.originalImageAssetId ? "ORIGINAL" : "PIXEL_ICON",
+          // Dishes join a menu as their pixel icon; photos are one click away.
+          displayMode: "PIXEL_ICON",
           titleOverride: null,
           blurbOverride: null,
           priceLabelOverride: null,
@@ -257,6 +276,11 @@ export function MenuEditorPage() {
     const result = await persist(next);
     setBusy(null);
     if (result) setSelectedBlockId(blockId);
+  }
+
+  function selectCard(blockId: string) {
+    setSelectedBlockId(blockId);
+    setSideTab("dish");
   }
 
   function onRemove(blockId: string) {
@@ -284,6 +308,13 @@ export function MenuEditorPage() {
     [],
   );
 
+  function onAllImages(mode: DisplayMode) {
+    if (!draft) return;
+    const { draft: next, missing } = setAllModes(draft, mode);
+    update({ items: next.items });
+    setToast(missing > 0 ? { text: copy.menuAllImagesNoPhoto.replace("{count}", String(missing)) } : null);
+  }
+
   function onPreset(preset: LayoutPreset) {
     if (!draft || !template) return;
     if (preset === "FREEFORM" && draft.layoutPreset !== "FREEFORM") {
@@ -291,7 +322,23 @@ export function MenuEditorPage() {
       change((current) => ({ ...withFreeformBoxes(current, template), layoutPreset: preset }));
       return;
     }
-    update({ layoutPreset: preset });
+    const capacity = PRESET_CAPACITY[preset];
+    const fitted = capacity ? fitPages(draft, capacity) : draft;
+    if (!fitted) {
+      setToast({ text: copy.menuFitTooMany.replace("{max}", String((capacity ?? 0) * MAX_MENU_PAGES)) });
+      return;
+    }
+    update({ layoutPreset: preset, pageCount: fitted.pageCount, items: fitted.items });
+    if (fitted === draft) return;
+    const added = fitted.pageCount - draft.pageCount;
+    setToast({
+      text:
+        added === 0
+          ? copy.menuFitMoved
+          : added === 1
+            ? copy.menuFitAddedOne
+            : copy.menuFitAddedMany.replace("{count}", String(added)),
+    });
   }
 
   /** Make a page active, turning the book only when it is on another spread. */
@@ -370,19 +417,37 @@ export function MenuEditorPage() {
     }
   }
 
-  if (menu.isLoading || templates.isLoading) {
-    return (
-      <ParchmentSkeleton title={copy.menuStudioTitle} rows={5} />
-    );
-  }
-  if (menu.isError || templates.isError || !draft || !templates.data) {
+  // A failed refresh in the background must not throw away an open draft.
+  const failed = (menu.isError && !draft) || (templates.isError && !templates.data);
+  if (failed && !menu.isFetching && !templates.isFetching) {
+    const missing = menu.error instanceof MenuMissingError;
     return (
       <main className="menu-editor-page">
-        <h1>{copy.menuNotFound}</h1>
-        <Link className="btn" to="/menus">
-          {copy.menuBackToList}
-        </Link>
+        <h1>{missing ? copy.menuNotFound : copy.menuOpenFailed}</h1>
+        <div className="menus-actions">
+          {!missing && (
+            <button
+              className="btn btn-primary"
+              type="button"
+              onClick={() => {
+                if (menu.isError) void menu.refetch();
+                if (templates.isError) void templates.refetch();
+              }}
+            >
+              {copy.menuOpenRetry}
+            </button>
+          )}
+          <Link className="btn" to="/menus">
+            {copy.menuBackToList}
+          </Link>
+        </div>
       </main>
+    );
+  }
+  // Also while the loaded menu is becoming a draft: that is not an error.
+  if (!draft || !templates.data) {
+    return (
+      <ParchmentSkeleton title={copy.menuStudioTitle} rows={5} />
     );
   }
 
@@ -422,7 +487,7 @@ export function MenuEditorPage() {
           active={draft.pageCount > 1 && pageIndex === page}
           selectedBlockId={selectedBlockId}
           dropTarget={dropTarget}
-          onSelect={setSelectedBlockId}
+          onSelect={selectCard}
           onActivate={() => setActivePage(pageIndex)}
           onRemove={onRemove}
           onMoveBlock={onMoveBlock}
@@ -483,90 +548,238 @@ export function MenuEditorPage() {
       )}
 
       <div className="menu-editor">
-        <aside className="menu-panel paper-panel" aria-label={copy.menuSetupPanel}>
-          <label className="menu-field">
-            <span>{copy.menuTitleField}</span>
-            <input
-              value={draft.title}
-              maxLength={60}
-              onChange={(event) => {
-                const title = event.target.value;
-                const menuSlug = saved?.title === title ? saved.menuSlug : menuSlugForTitle(title, menuId);
-                update(manualSlug ? { title } : { title, menuSlug });
-              }}
-            />
-          </label>
-          <label className="menu-field">
-            <span>{copy.menuSubtitleField}</span>
-            <input
-              value={draft.subtitle ?? ""}
-              maxLength={120}
-              onChange={(event) => update({ subtitle: event.target.value })}
-            />
-          </label>
-          <label className="menu-field">
-            <span>{copy.menuAuthorField}</span>
-            <input
-              value={draft.authorName ?? ""}
-              maxLength={60}
-              placeholder={copy.menuAuthorPlaceholder.replace("{author}", () => draft.fallbackAuthorName)}
-              onChange={(event) => update({ authorName: event.target.value })}
-            />
-          </label>
-          <fieldset className="menu-fieldset">
-            <legend>{copy.menuTemplateField}</legend>
-            <div className="menu-template-grid">
-              {templates.data.templates.map((candidate) => (
-                <button
-                  key={candidate.templateId}
-                  type="button"
-                  className={`menu-template${candidate.templateId === draft.templateId ? " is-active" : ""}`}
-                  aria-pressed={candidate.templateId === draft.templateId}
-                  onClick={() => update({ templateId: candidate.templateId })}
-                >
-                  <img src={candidate.thumbUrl} alt="" />
-                  <span>{label(candidate)}</span>
-                </button>
-              ))}
-            </div>
-          </fieldset>
-
-          <fieldset className="menu-fieldset">
-            <legend>{copy.menuLayoutField}</legend>
-            <div className="menu-preset-row">
-              {PRESETS.map((preset) => (
-                <button
-                  key={preset}
-                  type="button"
-                  className={`btn btn-small${draft.layoutPreset === preset ? " is-active" : ""}`}
-                  aria-pressed={draft.layoutPreset === preset}
-                  onClick={() => onPreset(preset)}
-                >
-                  {presetLabels[preset]}
-                </button>
-              ))}
-            </div>
-          </fieldset>
-          <details className="more-options" ref={more}>
-            <summary>{copy.menuMore}</summary>
+        <div className="menu-side">
+          <div className="cookbook-tabs menu-side__tabs" role="tablist" aria-label={copy.menuSideTabs}>
+            {([["menu", copy.menuSetupPanel], ["dish", copy.menuBlockPanel]] as const).map(([tab, name]) => (
+              <button
+                key={tab}
+                type="button"
+                role="tab"
+                className="cookbook-tab"
+                aria-selected={sideTab === tab}
+                aria-controls={`menu-side-${tab}`}
+                onClick={() => setSideTab(tab)}
+              >
+                {name}
+              </button>
+            ))}
+          </div>
+          <div
+            className="menu-panel paper-panel"
+            role="tabpanel"
+            id="menu-side-menu"
+            aria-label={copy.menuSetupPanel}
+            hidden={sideTab !== "menu"}
+          >
             <label className="menu-field">
-              <span>{copy.menuSlugField}</span>
+              <span>{copy.menuTitleField}</span>
               <input
-                value={draft.menuSlug}
-                maxLength={48}
-                spellCheck={false}
-                aria-describedby="menu-slug-hint"
+                value={draft.title}
+                maxLength={60}
                 onChange={(event) => {
-                  setManualSlug(true);
-                  update({ menuSlug: event.target.value.toLowerCase() });
+                  const title = event.target.value;
+                  const menuSlug = saved?.title === title ? saved.menuSlug : menuSlugForTitle(title, menuId);
+                  update(manualSlug ? { title } : { title, menuSlug });
                 }}
               />
             </label>
-            <small className="hint menu-field-hint" id="menu-slug-hint">
-              {copy.menuSlugHint}
-            </small>
-          </details>
-        </aside>
+            <label className="menu-field">
+              <span>{copy.menuSubtitleField}</span>
+              <input
+                value={draft.subtitle ?? ""}
+                maxLength={120}
+                onChange={(event) => update({ subtitle: event.target.value })}
+              />
+            </label>
+            <label className="menu-field">
+              <span>{copy.menuAuthorField}</span>
+              <input
+                value={draft.authorName ?? ""}
+                maxLength={60}
+                placeholder={copy.menuAuthorPlaceholder.replace("{author}", () => draft.fallbackAuthorName)}
+                onChange={(event) => update({ authorName: event.target.value })}
+              />
+            </label>
+            <fieldset
+              className="menu-fieldset"
+              disabled={draft.items.length === 0 || draft.layoutPreset === "CLASSIC_LIST"}
+            >
+              <legend>{copy.menuAllImagesField}</legend>
+              <div className="menu-all-images">
+                {([["PIXEL_ICON", copy.menuAllImagesPixel], ["ORIGINAL", copy.menuAllImagesPhoto]] as const).map(
+                  ([mode, name]) => (
+                    <button
+                      key={mode}
+                      type="button"
+                      className={`btn btn-small${allInMode(draft, mode) ? " is-active" : ""}`}
+                      aria-pressed={allInMode(draft, mode)}
+                      onClick={() => onAllImages(mode)}
+                    >
+                      {name}
+                    </button>
+                  ),
+                )}
+              </div>
+            </fieldset>
+            <fieldset className="menu-fieldset">
+              <legend>{copy.menuTemplateField}</legend>
+              <div className="menu-template-grid">
+                {templates.data.templates.map((candidate) => (
+                  <button
+                    key={candidate.templateId}
+                    type="button"
+                    className={`menu-template${candidate.templateId === draft.templateId ? " is-active" : ""}`}
+                    aria-pressed={candidate.templateId === draft.templateId}
+                    onClick={() => update({ templateId: candidate.templateId })}
+                  >
+                    <img src={candidate.thumbUrl} alt="" />
+                    <span>{label(candidate)}</span>
+                  </button>
+                ))}
+              </div>
+            </fieldset>
+
+            <fieldset className="menu-fieldset">
+              <legend>{copy.menuLayoutField}</legend>
+              <div className="menu-preset-row">
+                {PRESETS.map((preset) => (
+                  <button
+                    key={preset}
+                    type="button"
+                    className={`btn btn-small${draft.layoutPreset === preset ? " is-active" : ""}`}
+                    aria-pressed={draft.layoutPreset === preset}
+                    onClick={() => onPreset(preset)}
+                  >
+                    {presetLabels[preset]}
+                  </button>
+                ))}
+              </div>
+            </fieldset>
+            <details className="more-options" ref={more}>
+              <summary>{copy.menuMore}</summary>
+              <label className="menu-field">
+                <span>{copy.menuSlugField}</span>
+                <input
+                  value={draft.menuSlug}
+                  maxLength={48}
+                  spellCheck={false}
+                  aria-describedby="menu-slug-hint"
+                  onChange={(event) => {
+                    setManualSlug(true);
+                    update({ menuSlug: event.target.value.toLowerCase() });
+                  }}
+                />
+              </label>
+              <small className="hint menu-field-hint" id="menu-slug-hint">
+                {copy.menuSlugHint}
+              </small>
+            </details>
+          </div>
+          <div
+            className="menu-panel paper-panel"
+            role="tabpanel"
+            id="menu-side-dish"
+            aria-label={copy.menuBlockPanel}
+            hidden={sideTab !== "dish"}
+          >
+            {!selected ? (
+              <ul className="menu-gestures">
+                <li><span aria-hidden="true">✎</span>{copy.menuTap}</li>
+                <li><span aria-hidden="true">↔</span>{copy.menuMove}</li>
+                <li><span aria-hidden="true">×</span>{copy.menuRemove}</li>
+              </ul>
+            ) : (
+              <>
+                <h2 className="menu-panel__title">{itemTitle(selected) || copy.menuDishMissing}</h2>
+                <fieldset className="menu-fieldset">
+                  <legend>{copy.menuImageModeField}</legend>
+                  {MODES.map((mode) => {
+                    const available = selectedModes.includes(mode);
+                    return (
+                      <label key={mode} className={`menu-mode${available ? "" : " is-disabled"}`}>
+                        <input
+                          type="radio"
+                          name="menu-display-mode"
+                          checked={effectiveMode(selected.displayMode, selected.dish) === mode}
+                          disabled={!available}
+                          onChange={() => updateItem(selected.blockId, { displayMode: mode })}
+                        />
+                        <span>{modeLabels[mode]}</span>
+                      </label>
+                    );
+                  })}
+                </fieldset>
+                <label className="menu-mode menu-hide-blurb">
+                  <input
+                    type="checkbox"
+                    checked={selected.hideBlurb}
+                    onChange={(event) => updateItem(selected.blockId, { hideBlurb: event.target.checked })}
+                  />
+                  <span>{copy.menuHideBlurb}</span>
+                </label>
+                <label className="menu-field">
+                  <span>{copy.menuItemTitleField}</span>
+                  <input
+                    value={selected.titleOverride ?? ""}
+                    maxLength={60}
+                    placeholder={selected.dish?.displayName}
+                    onChange={(event) => updateItem(selected.blockId, { titleOverride: event.target.value })}
+                  />
+                </label>
+                <label className="menu-field">
+                  <span>{copy.menuItemBlurbField}</span>
+                  <textarea
+                    rows={4}
+                    value={selected.blurbOverride ?? ""}
+                    maxLength={400}
+                    placeholder={selected.dish?.description}
+                    onChange={(event) => updateItem(selected.blockId, { blurbOverride: event.target.value })}
+                  />
+                </label>
+                <label className="menu-field">
+                  <span>{copy.menuItemPriceField}</span>
+                  <span className="menu-price-input">
+                    <input
+                      type="number"
+                      aria-label={copy.menuItemPriceField}
+                      inputMode="numeric"
+                      min={1}
+                      max={50000}
+                      step={1}
+                      value={selected.sellPriceOverride ?? ""}
+                      placeholder={selected.dish ? String(selected.dish.sellPrice) : ""}
+                      onChange={(event) => {
+                        const raw = event.target.value;
+                        const value = raw === "" ? null : Math.min(50000, Math.max(1, Math.round(Number(raw))));
+                        // A typed price replaces any legacy free-text price label.
+                        updateItem(selected.blockId, {
+                          sellPriceOverride: Number.isFinite(value) ? value : null,
+                          priceLabelOverride: null,
+                        });
+                      }}
+                    />
+                    <span aria-hidden="true">G</span>
+                  </span>
+                </label>
+                {draft.pageCount > 1 && (
+                  <label className="menu-field">
+                    <span>{copy.menuMoveToPageField}</span>
+                    <select
+                      value={selected.pageIndex}
+                      onChange={(event) => change((current) => moveToPage(current, selected.blockId, Number(event.target.value)))}
+                    >
+                      {Array.from({ length: draft.pageCount }, (_, index) => (
+                        <option key={index} value={index}>
+                          {copy.menuPageLabel.replace("{page}", String(index + 1))}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+              </>
+            )}
+          </div>
+        </div>
 
         <section className="menu-stage">
           <DiegeticCoachmark id="menu-canvas" message={copy.coachmarkMenu} dismissed={draft.items.length > 0} />
@@ -651,105 +864,10 @@ export function MenuEditorPage() {
             </div>
           )}
         </section>
+      </div>
 
-        <aside className="menu-panel paper-panel" aria-label={copy.menuBlockPanel}>
-          {!selected ? (
-            <ul className="menu-gestures">
-              <li><span aria-hidden="true">✎</span>{copy.menuTap}</li>
-              <li><span aria-hidden="true">↔</span>{copy.menuMove}</li>
-              <li><span aria-hidden="true">×</span>{copy.menuRemove}</li>
-            </ul>
-          ) : (
-            <>
-              <h2 className="menu-panel__title">{itemTitle(selected) || copy.menuDishMissing}</h2>
-              <fieldset className="menu-fieldset">
-                <legend>{copy.menuImageModeField}</legend>
-                {MODES.map((mode) => {
-                  const available = selectedModes.includes(mode);
-                  return (
-                    <label key={mode} className={`menu-mode${available ? "" : " is-disabled"}`}>
-                      <input
-                        type="radio"
-                        name="menu-display-mode"
-                        checked={effectiveMode(selected.displayMode, selected.dish) === mode}
-                        disabled={!available}
-                        onChange={() => updateItem(selected.blockId, { displayMode: mode })}
-                      />
-                      <span>{modeLabels[mode]}</span>
-                    </label>
-                  );
-                })}
-              </fieldset>
-              <label className="menu-mode menu-hide-blurb">
-                <input
-                  type="checkbox"
-                  checked={selected.hideBlurb}
-                  onChange={(event) => updateItem(selected.blockId, { hideBlurb: event.target.checked })}
-                />
-                <span>{copy.menuHideBlurb}</span>
-              </label>
-              <label className="menu-field">
-                <span>{copy.menuItemTitleField}</span>
-                <input
-                  value={selected.titleOverride ?? ""}
-                  maxLength={60}
-                  placeholder={selected.dish?.displayName}
-                  onChange={(event) => updateItem(selected.blockId, { titleOverride: event.target.value })}
-                />
-              </label>
-              <label className="menu-field">
-                <span>{copy.menuItemBlurbField}</span>
-                <textarea
-                  rows={4}
-                  value={selected.blurbOverride ?? ""}
-                  maxLength={400}
-                  placeholder={selected.dish?.description}
-                  onChange={(event) => updateItem(selected.blockId, { blurbOverride: event.target.value })}
-                />
-              </label>
-              <label className="menu-field">
-                <span>{copy.menuItemPriceField}</span>
-                <span className="menu-price-input">
-                  <input
-                    type="number"
-                    aria-label={copy.menuItemPriceField}
-                    inputMode="numeric"
-                    min={1}
-                    max={50000}
-                    step={1}
-                    value={selected.sellPriceOverride ?? ""}
-                    placeholder={selected.dish ? String(selected.dish.sellPrice) : ""}
-                    onChange={(event) => {
-                      const raw = event.target.value;
-                      const value = raw === "" ? null : Math.min(50000, Math.max(1, Math.round(Number(raw))));
-                      // A typed price replaces any legacy free-text price label.
-                      updateItem(selected.blockId, {
-                        sellPriceOverride: Number.isFinite(value) ? value : null,
-                        priceLabelOverride: null,
-                      });
-                    }}
-                  />
-                  <span aria-hidden="true">G</span>
-                </span>
-              </label>
-              {draft.pageCount > 1 && (
-                <label className="menu-field">
-                  <span>{copy.menuMoveToPageField}</span>
-                  <select
-                    value={selected.pageIndex}
-                    onChange={(event) => change((current) => moveToPage(current, selected.blockId, Number(event.target.value)))}
-                  >
-                    {Array.from({ length: draft.pageCount }, (_, index) => (
-                      <option key={index} value={index}>
-                        {copy.menuPageLabel.replace("{page}", String(index + 1))}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              )}
-            </>
-          )}
-        </aside>
+      <div className="menu-toast-region" aria-live="polite">
+        {toast && <p className="menu-toast">{toast.text}</p>}
       </div>
 
       {picking && (

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   availableModes,
   cardLayout,
+  cardTypography,
   classicRowLayout,
   effectiveMode,
   fitRect,
@@ -97,6 +98,45 @@ describe("card contents", () => {
     const box = { x: 0, y: 0, width: 200, height: 100 };
     expect(fitRect(100, 100, box, "contain")).toEqual({ x: 50, y: 0, width: 100, height: 100 });
     expect(fitRect(100, 100, box, "cover")).toEqual({ x: 0, y: -50, width: 200, height: 200 });
+  });
+});
+
+describe("readable card text", () => {
+  it("keeps closing punctuation with the character before it", () => {
+    const measure = (value: string) => value.length;
+    expect(wrapText("奶香更加平衡。", 6, measure, 3)).toEqual(["奶香更加平", "衡。"]);
+    expect(wrapText("冰绿茶，奶霜", 3, measure, 3)).toEqual(["冰绿", "茶，奶", "霜"]);
+  });
+
+  const hero: Rect = { x: 0, y: 0, width: 1040, height: 638 };
+  const quarter: Rect = { x: 0, y: 0, width: 508, height: 638 };
+  const long = "将小麦粉制成的柔软蛋糕胚浸入浓缩咖啡，叠入细腻奶酪与糖的奶油层，".repeat(8);
+
+  it("prints short names and blurbs large", () => {
+    const layout = cardLayout(hero, true, "蓝莓咖啡提拉米苏");
+    expect(layout.titleSize).toBeGreaterThanOrEqual(50);
+    expect(cardTypography(layout, "冷藏后配上蓝莓，口感清爽。").blurbSize).toBeGreaterThanOrEqual(34);
+  });
+
+  it.each([
+    ["two featured", hero, 35, 24],
+    ["four grid", quarter, 30, 20],
+  ])("shrinks long text back to the old sizes, never below (%s)", (_name, card, title, blurb) => {
+    const layout = cardLayout(card, true, "特别特别特别特别特别特别特别长的菜名");
+    expect(layout.titleSize).toBe(title);
+    expect(cardTypography(layout, long).blurbSize).toBe(blurb);
+  });
+
+  it("keeps the text inside the card at every size", () => {
+    for (const card of [hero, quarter, { ...quarter, height: 417 }, { ...quarter, height: 120 }]) {
+      for (const title of ["茶", "草莓奶酪茶点酥", long]) {
+        const layout = cardLayout(card, true, title);
+        const type = cardTypography(layout, long);
+        const lines = type.blurbLines * Math.round(type.blurbSize * 1.4);
+        expect(layout.blurb.y + Math.min(lines, layout.blurb.height)).toBeLessThanOrEqual(card.height);
+        expect(lines).toBeLessThanOrEqual(Math.max(0, layout.blurb.height));
+      }
+    }
   });
 });
 

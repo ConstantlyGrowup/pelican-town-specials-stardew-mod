@@ -15,6 +15,12 @@ const CARD_PADDING = 18;
 export type Rect = { x: number; y: number; width: number; height: number };
 
 export type LayoutPreset = "TWO_HERO" | "FOUR_GRID" | "SIX_COLUMNS" | "FREEFORM" | "CLASSIC_LIST";
+/** Dishes one page holds in each fixed layout; the other layouts have no limit. */
+export const PRESET_CAPACITY: Partial<Record<LayoutPreset, number>> = {
+  TWO_HERO: 2,
+  FOUR_GRID: 4,
+  SIX_COLUMNS: 6,
+};
 export type DisplayMode = "PREVIEW" | "ORIGINAL" | "PIXEL_ICON" | "NONE";
 
 export type FreeformBox = {
@@ -123,10 +129,41 @@ export type CardLayout = {
   blurb: Rect;
   /** Horizontal cards put the picture left of the text. */
   horizontal: boolean;
+  titleSize: number;
+  /** The smallest and largest blurb this card may print. */
+  blurbSizes: { min: number; max: number };
 };
 
+const TITLE_LINE = 0.62;
+
+/** Rough width in ems, erring wide, so the DOM and the poster pick the same size. */
+function estimatedEms(text: string): number {
+  let ems = 0;
+  for (const char of text) ems += char < "\u2e80" ? 0.6 : 1;
+  return ems;
+}
+
+/**
+ * The largest name that fits its line. A long name shrinks, but never below
+ * `min`; from there on it is cut with an ellipsis.
+ */
+function fitTitle(title: string, width: number, minHeight: number, maxHeight: number) {
+  const min = Math.max(18, Math.round(minHeight * TITLE_LINE));
+  const max = Math.max(min, Math.round(maxHeight * TITLE_LINE));
+  const ems = estimatedEms(title.trim());
+  const titleSize = ems > 0 ? Math.max(min, Math.min(max, Math.floor(width / ems))) : max;
+  return {
+    titleSize,
+    titleHeight: Math.round(titleSize / TITLE_LINE),
+    blurbSizes: {
+      min: Math.max(14, Math.min(24, Math.round(min * 0.68))),
+      max: Math.max(14, Math.min(36, Math.round(max * 0.8))),
+    },
+  };
+}
+
 /** Split one card into picture and text areas; `withImage: false` is text only. */
-export function cardLayout(card: Rect, withImage = true): CardLayout {
+export function cardLayout(card: Rect, withImage = true, titleText = ""): CardLayout {
   const inner: Rect = {
     x: card.x + CARD_PADDING,
     y: card.y + CARD_PADDING,
@@ -134,8 +171,15 @@ export function cardLayout(card: Rect, withImage = true): CardLayout {
     height: card.height - CARD_PADDING * 2,
   };
   if (!withImage) {
-    const titleHeight = Math.round(Math.min(56, Math.max(28, inner.height * 0.22)));
+    const line = Math.max(28, inner.height * 0.22);
+    const { titleHeight, ...sizes } = fitTitle(
+      titleText,
+      Math.round(inner.width * 0.72),
+      Math.min(56, line),
+      Math.min(84, line),
+    );
     return {
+      ...sizes,
       horizontal: true,
       image: { x: inner.x, y: inner.y, width: 0, height: 0 },
       title: { x: inner.x, y: inner.y, width: Math.round(inner.width * 0.72), height: titleHeight },
@@ -158,8 +202,10 @@ export function cardLayout(card: Rect, withImage = true): CardLayout {
     const imageSize = Math.min(inner.height, Math.round(inner.width * 0.48));
     const textX = inner.x + imageSize + CARD_PADDING;
     const textWidth = inner.x + inner.width - textX;
-    const titleHeight = Math.round(Math.min(56, inner.height * 0.24));
+    const line = inner.height * 0.24;
+    const { titleHeight, ...sizes } = fitTitle(titleText, textWidth, Math.min(56, line), Math.min(84, line));
     return {
+      ...sizes,
       horizontal,
       image: { x: inner.x, y: inner.y + Math.round((inner.height - imageSize) / 2), width: imageSize, height: imageSize },
       title: { x: textX, y: inner.y, width: textWidth, height: titleHeight },
@@ -173,9 +219,16 @@ export function cardLayout(card: Rect, withImage = true): CardLayout {
     };
   }
   const imageHeight = Math.round(inner.height * 0.56);
-  const titleHeight = Math.round(Math.min(48, inner.height * 0.13));
+  const line = inner.height * 0.13;
+  const { titleHeight, ...sizes } = fitTitle(
+    titleText,
+    Math.round(inner.width * 0.7),
+    Math.min(48, line),
+    Math.min(66, inner.height * 0.16),
+  );
   const textY = inner.y + imageHeight + 10;
   return {
+    ...sizes,
     horizontal,
     image: { x: inner.x, y: inner.y, width: inner.width, height: imageHeight },
     title: { x: inner.x, y: textY, width: Math.round(inner.width * 0.7), height: titleHeight },
@@ -257,6 +310,9 @@ export function imageAssetId(mode: DisplayMode | null, dish: ImageSource | null 
   return dish.icon16AssetId ?? null;
 }
 
+/** Fullwidth comma, stop, colon, marks, closing brackets and quotes. */
+const CLOSING_PUNCTUATION = /^[\uff0c\u3002\u3001\uff1b\uff1a\uff01\uff1f\uff09\u300d\u300f\u300b\u201d\u2019]/;
+
 /** Break text into at most `maxLines` lines that fit `maxWidth` (CJK-safe). */
 export function wrapText(
   text: string,
@@ -277,13 +333,15 @@ export function wrapText(
       current = candidate;
       continue;
     }
-    lines.push(current.trimEnd());
+    // Like the browser, never start a line with closing punctuation.
+    const carried = CLOSING_PUNCTUATION.test(token) && current.length > 1 && current.at(-1)! >= "\u2e80";
+    lines.push((carried ? current.slice(0, -1) : current).trimEnd());
     if (lines.length === maxLines) {
       truncated = true;
       current = "";
       break;
     }
-    current = token.trimStart();
+    current = carried ? current.slice(-1) + token : token.trimStart();
   }
   if (current) {
     lines.push(current.trimEnd());
@@ -300,17 +358,36 @@ export function wrapText(
 
 export type CardTypography = { titleSize: number; priceSize: number; blurbSize: number; blurbLines: number };
 
-/** Font sizes and blurb line budget for one card, shared by editor and poster. */
-export function cardTypography(layout: CardLayout): CardTypography {
-  const titleSize = Math.max(18, Math.min(36, Math.round(layout.title.height * 0.62)));
-  const blurbSize = Math.max(14, Math.min(24, Math.round(titleSize * 0.68)));
-  const lineHeight = Math.round(blurbSize * 1.4);
+const MAX_BLURB_LINES = 8;
+
+/**
+ * Font sizes and blurb line budget for one card, shared by editor and poster:
+ * the blurb prints as large as it can without being cut.
+ */
+export function cardTypography(layout: CardLayout, blurb = ""): CardTypography {
+  const { min, max } = layout.blurbSizes;
+  const linesAt = (size: number) =>
+    Math.max(0, Math.min(MAX_BLURB_LINES, Math.floor(layout.blurb.height / Math.round(size * 1.4))));
+  let blurbSize = max;
+  while (
+    blurbSize > min &&
+    wrapText(blurb, layout.blurb.width, (value) => estimatedEms(value) * blurbSize, MAX_BLURB_LINES + 1).length >
+      linesAt(blurbSize)
+  ) {
+    blurbSize -= 1;
+  }
   return {
-    titleSize,
-    priceSize: Math.max(16, Math.round(titleSize * 0.8)),
+    titleSize: layout.titleSize,
+    priceSize: Math.max(16, Math.round(layout.titleSize * 0.8)),
     blurbSize,
-    blurbLines: Math.max(0, Math.min(5, Math.floor(layout.blurb.height / lineHeight))),
+    blurbLines: linesAt(blurbSize),
   };
+}
+
+/** Header sizes; with a subtitle the two lines share the header's height. */
+export function headerTypography(header: Rect, hasSubtitle: boolean): { titleSize: number; subtitleSize: number } {
+  const titleSize = Math.min(56, Math.round(header.height * (hasSubtitle ? 0.5 : 0.7)));
+  return { titleSize, subtitleSize: Math.round(titleSize * 0.6) };
 }
 
 /**

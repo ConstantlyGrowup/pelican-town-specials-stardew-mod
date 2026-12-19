@@ -3175,9 +3175,36 @@ input.pixel-custom-color {
   background: #fad98b;
 }
 
+/* The paper is the point of this page: one side panel, the rest is preview. */
+.menu-editor-page {
+  max-width: 1680px;
+}
+
+.menu-side {
+  position: sticky;
+  top: calc(var(--pts-titlebar-height) + 12px);
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+
+.menu-side__tabs {
+  margin: 0;
+}
+
+.menu-side__tabs .cookbook-tab {
+  flex: 1;
+  padding: 6px;
+  font-size: 17px;
+}
+
+.menu-panel[hidden] {
+  display: none;
+}
+
 .menu-editor {
   display: grid;
-  grid-template-columns: minmax(240px, 300px) minmax(0, 1fr) minmax(230px, 280px);
+  grid-template-columns: minmax(240px, 290px) minmax(0, 1fr);
   gap: 16px;
   align-items: start;
   margin-top: 16px;
@@ -3187,7 +3214,7 @@ input.pixel-custom-color {
   display: grid;
   gap: 14px;
   padding: 16px;
-  max-height: calc(100vh - 160px);
+  max-height: calc(100vh - var(--pts-titlebar-height) - 80px);
   overflow-y: auto;
 }
 
@@ -3258,6 +3285,13 @@ input.pixel-custom-color {
   gap: 6px;
 }
 
+.menu-all-images {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.menu-all-images .btn.is-active,
 .menu-preset-row .btn.is-active {
   background: var(--pts-gold);
 }
@@ -3373,6 +3407,7 @@ input.pixel-custom-color {
   max-width: 100%;
   overflow: hidden;
   font-weight: 500;
+  line-height: 1.2;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
@@ -3499,12 +3534,7 @@ input.pixel-custom-color {
 
 @media (max-width: 1100px) {
   .menu-editor {
-    grid-template-columns: minmax(220px, 280px) minmax(0, 1fr);
-  }
-
-  .menu-editor > .menu-panel:last-child {
-    grid-column: 1 / -1;
-    max-height: none;
+    grid-template-columns: minmax(220px, 250px) minmax(0, 1fr);
   }
 }
 
@@ -3794,6 +3824,13 @@ input.pixel-custom-color {
 }
 
 /* Tech Pack T9D: from two pages on, the menu is an open book. */
+.menu-pages.is-book-spread {
+  /* As wide as a whole spread stays visible in the window, but never small. */
+  width: 100%;
+  max-width: max(920px, calc((100vh - 230px) * 1.5));
+  margin: 0 auto;
+}
+
 .menu-book__leaf {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -3881,6 +3918,54 @@ input.pixel-custom-color {
 @media (prefers-reduced-motion: reduce) {
   .menu-book__leaf > .menu-page {
     animation: none !important;
+  }
+}
+
+/* A short note in the middle of the window, e.g. after a page was added. */
+.menu-toast-region {
+  position: fixed;
+  z-index: 60;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  pointer-events: none;
+}
+
+.menu-toast {
+  margin: 0;
+  padding: 14px 24px;
+  color: var(--pts-ink);
+  font-family: var(--pts-font-pixel);
+  font-size: 20px;
+  text-align: center;
+  background: var(--pts-paper);
+  border: 3px solid var(--pts-wood);
+  border-radius: var(--pts-radius-card);
+  box-shadow: 0 10px 28px rgba(46, 29, 18, 0.35);
+  /* Matches TOAST_MS in MenuEditorPage. */
+  animation: menu-toast 2600ms ease-out both;
+}
+
+@keyframes menu-toast {
+  0% {
+    transform: translateY(14px);
+    opacity: 0;
+  }
+  10%,
+  82% {
+    transform: none;
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(-10px);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .menu-toast {
+    animation: none;
   }
 }
 
