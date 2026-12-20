@@ -101,7 +101,7 @@ def test_ci_splits_fast_push_checks_from_pr_and_main_checks() -> None:
 
 def test_version_consistency_driven_by_one_define() -> None:
     version = _frozen_version()
-    assert version == "1.5.7", "frozen metadata version is expected to be 1.5.7"
+    assert version == "2.0.0", "frozen metadata version is expected to be 2.0.0"
     # The pipeline default, the drift gate and the release input all center on
     # the same version, so the installer / ZIP / checksum / title can't disagree.
     build = _text(BUILD)
@@ -210,7 +210,7 @@ def test_release_assets_checksum_and_notes_consistent() -> None:
         assert expected in notes, f"release notes must mention {expected!r}"
 
     readme = _text(RELEASE_README)
-    assert "v1.5.7" in readme, "bundle README must identify v1.5.7"
+    assert "v2.0.0" in readme, "bundle README must identify v2.0.0"
     assert "可先使用公共试用，也可以在「设置」页配置个人服务" in readme
     assert "英文提示" in readme
     assert "批量删除" in readme

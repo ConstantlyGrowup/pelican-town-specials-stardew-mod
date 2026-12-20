@@ -20,7 +20,7 @@ param(
     [string]$BundleDir = "",
     [string]$IsccPath = "",
     [string]$OutputDir = "",
-    [string]$Version = "1.5.7"
+    [string]$Version = "2.0.0"
 )
 
 $ErrorActionPreference = 'Stop'

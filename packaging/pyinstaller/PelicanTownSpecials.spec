@@ -69,6 +69,9 @@ datas = [
     (ingredient_rag_resources, "resources/ingredient-rag"),
     # Tech Pack T5A: the desktop window loads its taskbar/title icon at runtime.
     (os.path.join(repo_root, "packaging", "assets", "pelican-town-specials.ico"), "assets"),
+    # SIL OFL: the pixel font's licences ship with the bundle.
+    (os.path.join(repo_root, "frontend", "src", "assets", "fonts", "OFL.txt"), "licenses/fusion-pixel"),
+    (os.path.join(repo_root, "frontend", "src", "assets", "fonts", "LICENSES"), "licenses/fusion-pixel/LICENSES"),
 ] + webview_datas
 
 a = Analysis(

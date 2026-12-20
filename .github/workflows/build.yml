@@ -9,6 +9,7 @@
 # version-drift gate (scripts/check_release_version.ps1) fails the build if the
 # requested version does not match packaging/pyinstaller/version_info.txt, so a
 # Release can never carry a mislabeled artifact.
+# v2.0.0 (2026-12-20): Desktop window, pixel tavern GUI, Menu Studio and one-click mod install.
 # v1.5.7 (2026-09-24): Ingredient mapping ships the local RAG path by default.
 # v1.5.3 (2026-09-02): Task 47 — public trial uses gpt-image-2 with five
 # opportunities; legacy trial state resets once on upgrade and personal settings stay unchanged.
@@ -20,9 +21,9 @@ on:
   workflow_call:
     inputs:
       version:
-        description: Release version without a leading v (e.g. 1.5.7)
+        description: Release version without a leading v (e.g. 2.0.0)
         required: false
-        default: '1.5.7'
+        default: '2.0.0'
         type: string
       telemetry_host:
         description: HTTPS origin for the public Release telemetry capture endpoint; empty keeps telemetry disabled.

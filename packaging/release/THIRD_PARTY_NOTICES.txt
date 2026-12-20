@@ -82,5 +82,11 @@ Frontend (compiled into the local interface):
   Vite                                    MIT
     https://github.com/vitejs/vite
 
+Fonts:
+
+  Fusion Pixel Font 12px                  SIL Open Font License 1.1
+    https://github.com/TakWolf/fusion-pixel-font
+    Full licence texts: licenses/fusion-pixel/ in the application folder.
+
 If you believe any required notice is missing, please open an issue in the
 Pelican Town Specials repository so it can be corrected.
