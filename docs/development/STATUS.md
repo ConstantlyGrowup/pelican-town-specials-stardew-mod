@@ -1,21 +1,62 @@
 # Pelican Town Specials｜开发状态
 
-> 本文件是开发状态唯一真源。设计内容回查正式技术设计，文档索引回查项目设计源索引；本文件只回答“当前哪个 Session、做到哪里、下一步是什么”。
+> 本文件是开发状态唯一真源。设计与规划回查 `docs/plans/v2-masterplan/`（v1 文档已归档于 `docs/plans/archive/v1/`）；本文件只回答“当前哪个 Session、做到哪里、下一步是什么”。
 
 ## 当前状态
 
 | 字段 | 值 |
 |---|---|
-| overall_state | v1_5_7_released |
-| project_phase | 原料映射默认 RAG 链路已随 v1.5.7 正式发布；GitHub Actions 与正式 Release 资产均完成核验 |
+| overall_state | v2_t8_accepted |
+| project_phase | v2.0 桌面端 T1–T8 已整合至 `feat/mvp-implementation`；正式发布版本仍为 v1.5.7 |
 | product_implementation_started | true |
-| active_session_id | none |
-| active_session_state | released |
-| active_session_type | none |
-| current_task | none；等待下一项用户授权工作 |
-| blocker | 无；默认 RAG 切换已经用户授权（2026-09-24） |
-| next_action | 等待下一项用户授权工作；不自动启动新 Task 或 Milestone |
-| collaboration_model | 每 Task 新 `luna_worker`（gpt-6-luna/max）实施并执行合同测试；`detector`（gpt-6-sol/medium，只读）独立审阅。主 Agent 负责状态、组织、证据核对、集成与整体文档，不默认从头重跑完整测试；仅在证据缺失、冲突或集成异常时做最小定向检查。PASS → auto_accepted → 本地 focused commit |
+| active_session_id | 无 |
+| active_session_state | 无 |
+| active_session_type | 无 |
+| current_task | 无；最近完成首页三主题 KV 轮播（A7/A8/T8） |
+| blocker | 无 |
+| next_action | 按 v2 总控方案确定下一任务包；main 合并、tag 与 Release 均未授权。 |
+| collaboration_model | 2026-12-03 起启用「纯顶层规划会话（只给规划与任务包，不改代码、不亲自验收）+ 外部开发自跑测试 / 美术自查复看 + 用户亲自打开应用验收」范式（不再单独设 QA Agent，详见 `AGENTS.md`）；旧 Session 记录仅作历史 |
+
+### 2026-12-17 首页轮播图整合
+
+- A7/A8 三主题像素 KV、双语标题与橡木画框，T8 首页轮播及图片效果调整，经用户确认后快进整合并推送 `feat/mvp-implementation`；`main` 未改动，未创建或推送 tag / Release。
+
+### 2026-12-17 T7 阶段验收与整合
+
+- A6/T7 像素美术、触感像素按钮与错误提示（T7A）、蓝图画布变换与选择器优化（T7B）、成就与贴纸奖励及菜单开箱庆祝（T7C）经用户实景验收通过。
+- 按用户授权快进整合并推送 `feat/mvp-implementation`；`main` 未改动，未创建或推送 tag / Release。
+
+### 2026-12-16 v2.0 桌面端骨架版本整合
+
+- `feat/mvp-implementation` 由 `499d8f2` 快进至 `5a14d17`，纳入 T1–T6B 共 21 个提交：双通道 Provider（T1）、桌面窗口（T2）、料理蓝图 2.0 与钓鱼等待区（T3–T3C）、菜单工坊与核心交互（T4–T4D）、无边框羊皮纸 GUI 与开箱示范/试用（T5A/T5B）、酒馆视觉、钓鱼休息区与导航引导（T6A/T6A2/T6B）。
+- 按用户授权推送 `feat/mvp-implementation`；`main` 未改动，未创建或推送 tag / Release。下一步为 T7 阶段。
+
+### 2026-12-03 v1 规划文档统一归档
+
+- 因 v2 规划重构（如 Provider 单通道 → 对话/视觉 + 生图双通道），v1 时代的全部规划、技术设计与设计稿已归档：本地 Git-ignored 的 `docs/plans/*`、`docs/architecture/*`、`最初设计功能清点/`、`design docs/`、项目设计源索引移入 `docs/plans/archive/v1/`（入口 `ARCHIVE_README.md`）；已提交的 `docs/superpowers/` 经 `git mv` 移至 `docs/archive/v1/superpowers/`。现行规划只有 `docs/plans/v2-masterplan/`。
+- 下文及更早的状态记录中出现的 `docs/plans/…`、`docs/architecture/…`、`docs/superpowers/…` 路径均指向归档位置，作为历史保留。
+
+### 2026-12-03 协作范式退役与仓库清理
+
+- 用户决定改用新的协作范式并授权清理：删除 `claude-code/CLAUDE.md`、`docs/development/REVIEW_PROTOCOL.md`、`docs/development/CONTEXT_PACKET_SCHEMA.md` 及 2026-08-04 双 Agent 自治协议设计/计划；`AGENTS.md`、`CLAUDE.md`、开发 README 精简为开发边界、发布流程与 Git 规则。下方 detector 模型维护等记录作为历史保留。
+- 删除根目录历史临时工作区（`.task38/47/57-*`、`.release-*`、`.v153-build-workspace`）、`.workbuddy`/`.superpowers` 早期工具产物、`.mypy_cache`/`.ruff_cache`/`__pycache__`、`frontend/test-results`、过期 `RELEASE_NOTES.md`（v1.5.0）、`output/m13-*` 与 `output/codex-task9-verify-*`、JEV 演示的浏览器 profile/test-run 缓存，以及已被 M9 实现取代的遗留 agent worktree 与分支。保留 `dist/`（v1.5.7 构建）、评测证据 `output/evaluation-m12`/`m14-*`、JEV `runs/`、samples 与设计资料。
+- 按当前开发版本（v1.5.7 + 本地 Task68）刷新过时文档：根 README 补齐试用 5 次与失败不扣次、继续生成、重新生成修改要求、默认 RAG 原料映射、草稿/收集品分页与排序、批量删除、中英界面与响应式布局；`CONSTRAINTS.md` 移除旧 Session 状态机与 Context Packet 约束，补充 Task68 与收集品口径。
+
+### 2026-09-30 detector 模型路由维护
+
+- 用户要求将用户级 `detector` 角色改为 `gpt-6.1-sol` / `medium`，保持 read-only；`luna_worker`、主 Agent 全局模型与历史审阅记录不变。
+- 官方模型文档列明该模型与 `medium` 有效；指定 `gpt-6.1-sol` / `medium` 的一次性子代理探针已成功启动并完成回复，证明该路由请求可用。运行时未公开实际模型标识，不能把探针回复当作模型身份审计。
+- 当前会话的已注册 `detector` 工具描述仍显示旧型号；角色配置文件已更新，但新角色快照是否在本会话热加载未获证明。后续新会话首次正式审阅前须检查角色元数据；若仍指向旧型号，不得静默使用。
+
+### 2026-09-27 JEV 演示网页验收
+
+- 用户明确接受临时 JEV 演示网页并授权提交推送当前 MVP 分支。32 题试跑与 720 题完整评测分开；真实调用仍由用户点击确认后触发，开发验收没有付费实跑。
+- 源码、冻结题集、说明与 Session 随 focused commit 收口；本地 `runs/`、浏览器缓存及截图保持忽略。下一项独立任务为产品页面响应式布局，需单独规划与实施。
+- JEV focused commit `5d106e3` 已推送 `feat/mvp-implementation`；随后同步过时的“v1.5.6/默认 LEGACY”当前态文档。正式发布仍为 v1.5.7；历史阶段记录保留。
+
+### 2026-09-27 Task68 响应式布局验证
+
+- 已按冻结合同完成产品前端响应式样式，并新增本地浏览器回归：9 条路由在 5 种视口、英文 320px 路由检查最终 `6 passed`；首页/创建/蓝图手机截图已复看。前端 build、lint、23 files/231 unit tests PASS。独立 detector round 0 的文档边界 REVISE 已在 round 1 定向复审 PASS；Task68 仅本地 focused commit，尚未 push 或 Release。真实数据与弹窗打开态的未覆盖边界见 Task68 Session。
 
 ### 2026-09-24 Task67 启动
 

@@ -106,3 +106,108 @@ export function toPatchInput(values: BlueprintFormValues): {
     },
   };
 }
+
+// --- Tech Pack T3: hard gameplay bounds (mirrors catalog/gameplay_rules.py) ---
+
+export const MAX_BLUEPRINT_INGREDIENTS = 5;
+export const SELL_PRICE_RANGE = { min: 1, max: 50000 } as const;
+export const EDIBILITY_RANGE = { min: 0, max: 500 } as const;
+export const BUFF_DURATION_RANGE = { min: 10, max: 1440, step: 10 } as const;
+
+export type BuffAttributeKey = keyof BlueprintBuffInput["attributes"];
+
+export const BUFF_ATTRIBUTE_RANGES: Record<BuffAttributeKey, { min: number; max: number }> = {
+  farmingLevel: { min: 0, max: 10 },
+  fishingLevel: { min: 0, max: 10 },
+  miningLevel: { min: 0, max: 10 },
+  foragingLevel: { min: 0, max: 10 },
+  combatLevel: { min: 0, max: 10 },
+  luckLevel: { min: 0, max: 10 },
+  attack: { min: 0, max: 10 },
+  defense: { min: 0, max: 10 },
+  immunity: { min: 0, max: 10 },
+  speed: { min: 0, max: 10 },
+  maxStamina: { min: 0, max: 200 },
+  magneticRadius: { min: 0, max: 256 },
+};
+
+export const BUFF_ATTRIBUTE_KEYS = Object.keys(BUFF_ATTRIBUTE_RANGES) as BuffAttributeKey[];
+
+export type HardIssue =
+  | { kind: "ingredientCount" }
+  | { kind: "sellPrice" }
+  | { kind: "edibility" }
+  | { kind: "buffDuration" }
+  | { kind: "buffNeedsAttribute" }
+  | { kind: "buffAttribute"; attribute: BuffAttributeKey; min: number; max: number };
+
+function inRange(value: number, range: { min: number; max: number }): boolean {
+  return Number.isInteger(value) && value >= range.min && value <= range.max;
+}
+
+/** Same integer rounding as RecoverySpec in domain/dish.py for both live previews. */
+export function recoveryForEdibility(edibility: number) {
+  if (!inRange(edibility, EDIBILITY_RANGE)) return null;
+  const energy = Math.ceil(edibility * 2.5);
+  return { energy, health: Math.floor(energy * 0.45) };
+}
+
+/** Blocking gameplay problems; an empty list means the values may be saved and archived. */
+export function hardGameplayIssues(values: BlueprintFormValues): HardIssue[] {
+  const issues: HardIssue[] = [];
+  if (values.ingredients.length < 1 || values.ingredients.length > MAX_BLUEPRINT_INGREDIENTS) {
+    issues.push({ kind: "ingredientCount" });
+  }
+  if (!inRange(values.sellPrice, SELL_PRICE_RANGE)) {
+    issues.push({ kind: "sellPrice" });
+  }
+  if (!inRange(values.edibility, EDIBILITY_RANGE)) {
+    issues.push({ kind: "edibility" });
+  }
+  const buff = values.buff;
+  if (buff) {
+    if (
+      !inRange(buff.durationMinutes, BUFF_DURATION_RANGE) ||
+      buff.durationMinutes % BUFF_DURATION_RANGE.step !== 0
+    ) {
+      issues.push({ kind: "buffDuration" });
+    }
+    let anyNonZero = false;
+    for (const attribute of BUFF_ATTRIBUTE_KEYS) {
+      const value = buff.attributes[attribute] ?? 0;
+      if (value !== 0) {
+        anyNonZero = true;
+      }
+      const range = BUFF_ATTRIBUTE_RANGES[attribute];
+      if (!inRange(value, range)) {
+        issues.push({ kind: "buffAttribute", attribute, ...range });
+      }
+    }
+    if (!anyNonZero) {
+      issues.push({ kind: "buffNeedsAttribute" });
+    }
+  }
+  return issues;
+}
+
+export function newBuff(): BlueprintBuffInput {
+  return {
+    id: "pelican_blueprint_buff",
+    durationMinutes: 120,
+    isDebuff: false,
+    attributes: {
+      farmingLevel: 0,
+      fishingLevel: 0,
+      miningLevel: 0,
+      foragingLevel: 0,
+      combatLevel: 0,
+      luckLevel: 0,
+      attack: 0,
+      defense: 0,
+      immunity: 0,
+      magneticRadius: 0,
+      maxStamina: 0,
+      speed: 1,
+    },
+  };
+}

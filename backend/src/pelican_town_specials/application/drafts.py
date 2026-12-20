@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import base64
+import binascii
 import hashlib
 import json
 from datetime import datetime
@@ -11,10 +13,19 @@ from uuid import UUID, uuid4
 
 from pydantic import Field, field_validator, model_validator
 
-from pelican_town_specials.catalog.gameplay_rules import validate_gameplay
+from pelican_town_specials.catalog.gameplay_rules import (
+    BLUEPRINT_MAX_INGREDIENT_KINDS,
+    validate_gameplay,
+)
 from pelican_town_specials.catalog.repository import VanillaCatalog
-from pelican_town_specials.domain.archive import ArchivedDish
-from pelican_town_specials.domain.assets import AssetKind, SourceInput
+from pelican_town_specials.domain.achievements import (
+    FIRST_BLUEPRINT_DISH,
+    FIRST_GUS_DISH,
+    AchievementRecorder,
+    NoopAchievementRecorder,
+)
+from pelican_town_specials.domain.archive import ArchivedDish, ArchiveSource
+from pelican_town_specials.domain.assets import AssetKind, MediaType, SourceInput
 from pelican_town_specials.domain.common import (
     DraftMode,
     Language,
@@ -41,9 +52,18 @@ from pelican_town_specials.domain.draft import DraftRecord, DraftStatus
 from pelican_town_specials.domain.errors import AppError, ErrorSummary
 from pelican_town_specials.domain.state_machine import DraftAction, transition
 from pelican_town_specials.domain.telemetry import TelemetryEvent, TelemetryMode
-from pelican_town_specials.domain.validation import ValidationSeverity, validate_draft
+from pelican_town_specials.domain.validation import (
+    ValidationReport,
+    ValidationSeverity,
+    validate_draft,
+)
 from pelican_town_specials.generation.attempt_registry import AttemptRegistry
+from pelican_town_specials.images.icon_pipeline import (
+    ICON_SIZE,
+    validate_exact_icon_16,
+)
 from pelican_town_specials.persistence.asset_store import (
+    AssetMetadata,
     AssetNotFoundError,
     FileAssetStore,
 )
@@ -92,6 +112,23 @@ _PATCH_USER_ASSIGNED_GAMEPLAY = frozenset(
 _TERMINAL_OR_FAILED = frozenset(
     {DraftStatus.ARCHIVED, DraftStatus.DISCARDED, DraftStatus.FAILED}
 )
+_LOCAL_VISUALS_PROMPT_VERSION = "local-pixel-icon-only-v2"
+_LOCAL_VISUALS_BRIEF = "User-drawn 16x16 pixel icon."
+_LOCAL_VISUALS_BLOCKED_STATUSES = frozenset(
+    {
+        DraftStatus.GENERATING,
+        DraftStatus.REGENERATING,
+        DraftStatus.ARCHIVED,
+        DraftStatus.DISCARDED,
+    }
+)
+_LOCAL_VISUALS_AUTHORITY = {
+    "visuals.icon_source_asset_id": FieldAuthority.USER_ASSIGNED,
+    "visuals.icon_16_asset_id": FieldAuthority.USER_ASSIGNED,
+    "visuals.source_revision": FieldAuthority.SYSTEM_GENERATED,
+}
+# A 16x16 RGBA PNG is a few hundred bytes; 64 KiB of PNG is ~87 KiB base64.
+_MAX_ICON_BASE64_CHARS = 90_000
 _VISUAL_ASSET_FIELD_NAMES = (
     "generated_art_asset_id",
     "preview_asset_id",
@@ -101,12 +138,15 @@ _VISUAL_ASSET_FIELD_NAMES = (
 
 
 class DraftCreateSource(StrictModel):
-    original_image_asset_id: UUID = Field(alias="originalImageAssetId")
+    # Tech Pack T4D: optional for blueprints (pixel-icon-only dishes).
+    original_image_asset_id: UUID | None = Field(default=None, alias="originalImageAssetId")
     context_text: str | None = Field(default=None, alias="contextText")
 
     @field_validator("original_image_asset_id", mode="before")
     @classmethod
     def _validate_original_image_asset_id(cls, value: object) -> object:
+        if value is None:
+            return None
         if isinstance(value, UUID):
             return ensure_uuid4(value)
         try:
@@ -127,6 +167,15 @@ class DraftCreateSource(StrictModel):
         if len(stripped) > 500:
             raise ValueError("contextText must be 500 characters or fewer")
         return stripped
+
+
+class ReplaceDraftPhotoRequest(StrictModel):
+    original_image_asset_id: UUID = Field(alias="originalImageAssetId")
+
+    @field_validator("original_image_asset_id", mode="before")
+    @classmethod
+    def _validate_photo(cls, value: object) -> UUID:
+        return ensure_uuid4(UUID(str(value)))
 
 
 class DraftCreateRequest(StrictModel):
@@ -153,6 +202,13 @@ class DraftCreateRequest(StrictModel):
             return Language(value)
         except (TypeError, ValueError) as exc:
             raise ValueError("language must be zh-CN or en-US") from exc
+
+    @model_validator(mode="after")
+    def _require_photo_for_ask_gus(self) -> DraftCreateRequest:
+        # Tech Pack T4D: Gus needs a photo; only blueprints may skip it.
+        if self.mode is DraftMode.ASK_GUS and self.source.original_image_asset_id is None:
+            raise ValueError("Ask Gus drafts require originalImageAssetId")
+        return self
 
 
 class BlueprintIngredientInput(StrictModel):
@@ -183,8 +239,8 @@ class BlueprintBuffAttributesInput(StrictModel):
     attack: int = Field(default=0, ge=0, le=10)
     defense: int = Field(default=0, ge=0, le=10)
     immunity: int = Field(default=0, ge=0, le=10)
-    magnetic_radius: int = Field(default=0, alias="magneticRadius", ge=0, le=10)
-    max_stamina: int = Field(default=0, alias="maxStamina", ge=0, le=10)
+    magnetic_radius: int = Field(default=0, alias="magneticRadius", ge=0, le=256)
+    max_stamina: int = Field(default=0, alias="maxStamina", ge=0, le=200)
     speed: int = Field(default=0, ge=0, le=10)
 
     def to_domain(self) -> BuffAttributes:
@@ -202,7 +258,9 @@ class BlueprintBuffInput(StrictModel):
 
 
 class BlueprintGameplayInput(StrictModel):
-    ingredients: list[BlueprintIngredientInput] = Field(min_length=1, max_length=8)
+    ingredients: list[BlueprintIngredientInput] = Field(
+        min_length=1, max_length=BLUEPRINT_MAX_INGREDIENT_KINDS
+    )
     recovery: BlueprintRecoveryInput
     sell_price: int = Field(alias="sellPrice", ge=0, le=50000)
     is_drink: bool = Field(alias="isDrink")
@@ -264,6 +322,28 @@ class DraftPatchRequest(StrictModel):
                 "at least one of presentation or gameplay is required"
             )
         return self
+
+
+class BlueprintLocalVisualsRequest(StrictModel):
+    """0-token Blueprint 2.0 visuals: the user's pixel icon plus a local preview."""
+
+    expected_revision: int = Field(alias="expectedRevision", ge=1)
+    icon_16_png_base64: str = Field(
+        alias="icon16PngBase64",
+        min_length=1,
+        max_length=_MAX_ICON_BASE64_CHARS,
+    )
+    language: Language
+
+    @field_validator("language", mode="before")
+    @classmethod
+    def _coerce_language(cls, value: object) -> object:
+        if isinstance(value, Language):
+            return value
+        try:
+            return Language(value)
+        except (TypeError, ValueError) as exc:
+            raise ValueError("language must be zh-CN or en-US") from exc
 
 
 class DraftView(StrictModel):
@@ -342,9 +422,11 @@ class DraftSummary(StrictModel):
     created_at: datetime = Field(alias="createdAt")
     updated_at: datetime = Field(alias="updatedAt")
     display_name: str = Field(alias="displayName", max_length=60)
-    original_image_asset_id: UUID = Field(alias="originalImageAssetId")
+    original_image_asset_id: UUID | None = Field(default=None, alias="originalImageAssetId")
+    # Tech Pack T4D: thumbnail fallback for pixel-only blueprint drafts.
+    icon_16_asset_id: UUID | None = Field(default=None, alias="icon16AssetId")
 
-    @field_validator("draft_id", "original_image_asset_id", mode="before")
+    @field_validator("draft_id", "original_image_asset_id", "icon_16_asset_id", mode="before")
     @classmethod
     def _validate_uuid4(cls, value: object) -> object:
         if isinstance(value, UUID):
@@ -372,6 +454,9 @@ class DraftSummary(StrictModel):
                     else ""
                 ),
                 "originalImageAssetId": draft.source.original_image_asset_id,
+                "icon16AssetId": (
+                    draft.visuals.icon_16_asset_id if draft.visuals is not None else None
+                ),
             }
         )
 
@@ -457,6 +542,7 @@ class DraftService:
         attempt_registry: AttemptRegistry | None = None,
         canonical_registration_service: CanonicalRegistrationService | None = None,
         telemetry: TelemetryRecorder | None = None,
+        achievements: AchievementRecorder | None = None,
     ) -> None:
         self._drafts = draft_repository
         self._archives = archive_repository
@@ -468,9 +554,16 @@ class DraftService:
         self._telemetry = (
             telemetry if telemetry is not None else NoopTelemetryRecorder()
         )
+        self._achievements = (
+            achievements if achievements is not None else NoopAchievementRecorder()
+        )
 
     def create_draft(self, request: DraftCreateRequest) -> DraftRecord:
-        self._require_source_asset(request.source.original_image_asset_id)
+        original_id = request.source.original_image_asset_id
+        if original_id is not None:
+            self._require_source_asset(original_id)
+        elif request.mode is not DraftMode.BLUEPRINT:
+            raise self._source_image_missing_error()
         now = utc_now()
         source = SourceInput(
             originalImageAssetId=request.source.original_image_asset_id,
@@ -590,6 +683,36 @@ class DraftService:
             return self._drafts.get(draft_id)
         except (FileNotFoundError, OSError) as exc:
             raise self._draft_not_found_error() from exc
+
+    def replace_photo(self, draft_id: UUID, request: ReplaceDraftPhotoRequest) -> DraftRecord:
+        with self._drafts.mutation_lock:
+            draft = self.get_draft(draft_id)
+            allowed = {DraftStatus.DRAFT, DraftStatus.FAILED, DraftStatus.REVIEWABLE, DraftStatus.STALE_PREVIEW}
+            if (
+                draft.mode is not DraftMode.ASK_GUS
+                or draft.status not in allowed
+                or draft.active_attempt_id is not None
+                or (self._registry and any(owner.draft_id == draft_id for owner in self._registry.owners()))
+            ):
+                raise self._illegal_transition_error(draft)
+            new_id = request.original_image_asset_id
+            self._require_source_asset(new_id)
+            source = draft.source.model_copy(update={"original_image_asset_id": new_id})
+            fresh = self._new_draft(
+                mode=DraftMode.ASK_GUS, base_template_version=None, provenance=_ask_gus_provenance(),
+                source=source, now=utc_now(),
+            ).model_copy(update={"draft_id": draft_id, "created_at": draft.created_at})
+            saved = self._drafts.save(fresh, expected_revision=draft.revision)
+            # The new revision and source invalidate previous checkpoints even
+            # if cleanup is interrupted. Menus reference dishes via archives.
+            self._attempts.delete_checkpoints_for_draft(draft_id)
+            shared = self._referenced_asset_ids(excluding=draft_id)
+            for asset_id in self._draft_asset_ids(draft) - shared - {new_id}:
+                try:
+                    self._assets.delete(asset_id)
+                except AssetNotFoundError:
+                    continue
+            return saved
 
     def convert_to_blueprint(self, source_draft_id: UUID) -> DraftRecord:
         source = self.get_draft(source_draft_id)
@@ -741,7 +864,7 @@ class DraftService:
             return existing
 
         draft = self.get_draft(draft_id)
-        if draft.status is not DraftStatus.REVIEWABLE:
+        if draft.status is not DraftStatus.REVIEWABLE or draft.active_attempt_id is not None:
             raise self._illegal_transition_error(draft)
         self._validate_archive_eligibility(draft)
         assert draft.presentation is not None
@@ -759,6 +882,10 @@ class DraftService:
             content_hash=self._content_hash(draft),
             internal_provenance=draft.provenance,
             source_draft_id=draft_id,
+            source=ArchiveSource(
+                original_image_asset_id=draft.source.original_image_asset_id,
+                language=draft.source.language,
+            ),
         )
         try:
             archive = self._archives.add_immutable(
@@ -779,7 +906,216 @@ class DraftService:
         self._record_telemetry(
             TelemetryEvent.dish_archived(mode=_telemetry_mode(draft.mode))
         )
+        # Tech Pack T7C: fire-and-forget, never fails the archive.
+        self._achievements.record(
+            FIRST_GUS_DISH if draft.mode is DraftMode.ASK_GUS else FIRST_BLUEPRINT_DISH
+        )
+        self._achievements.check_collection()
         return archive
+
+    def apply_local_visuals(
+        self,
+        draft_id: UUID,
+        request: BlueprintLocalVisualsRequest,
+    ) -> DraftRecord:
+        """Make a blueprint reviewable with its user-drawn pixel icon.
+
+        Runs fully offline: no generation slot, no trial or provider access and
+        no outbound request. The draft must hold complete presentation and
+        gameplay without blocking gameplay validation errors.
+        """
+        draft = self.get_draft(draft_id)
+        if draft.mode is not DraftMode.BLUEPRINT:
+            raise self._illegal_transition_error(draft)
+        if (
+            draft.status in _LOCAL_VISUALS_BLOCKED_STATUSES
+            or draft.active_attempt_id is not None
+        ):
+            raise self._illegal_transition_error(draft)
+        if request.expected_revision != draft.revision:
+            raise self._revision_conflict_error()
+        if draft.presentation is None or draft.gameplay is None:
+            raise self._local_visuals_incomplete_error()
+        gameplay_report = self._validate_gameplay_for(draft)
+        blocking = [
+            issue
+            for issue in gameplay_report.issues
+            if issue.severity is ValidationSeverity.ERROR
+        ]
+        if blocking:
+            raise self._gameplay_invalid_error(
+                codes=[issue.code for issue in blocking],
+                paths=[issue.path or "" for issue in blocking],
+            )
+
+        icon_bytes = validate_exact_icon_16(
+            _decode_icon_base64(request.icon_16_png_base64)
+        )
+        next_revision = draft.revision + 1
+        icon_ref = self._assets.put(
+            icon_bytes,
+            AssetMetadata(
+                kind=AssetKind.ICON_16,
+                mediaType=MediaType.PNG,
+                fileExtension=".png",
+                width=ICON_SIZE,
+                height=ICON_SIZE,
+                sourceRevision=next_revision,
+            ),
+        )
+        visuals = VisualSpec(
+            visualBrief=_LOCAL_VISUALS_BRIEF,
+            generatedArtAssetId=None,
+            previewAssetId=None,
+            iconSourceAssetId=icon_ref.asset_id,
+            icon16AssetId=icon_ref.asset_id,
+            sourceRevision=next_revision,
+            promptVersion=_LOCAL_VISUALS_PROMPT_VERSION,
+        )
+        provenance = draft.provenance.model_copy(
+            update={
+                "generation_source": GenerationSource.USER_AUTHORED,
+                "image_model": None,
+                "cache_eligibility": False,
+                "authority_by_field": {
+                    **{
+                        field: authority
+                        for field, authority in draft.provenance.authority_by_field.items()
+                        if field != "visuals.preview_asset_id"
+                    },
+                    **_LOCAL_VISUALS_AUTHORITY,
+                },
+                "prompt_versions": {
+                    **draft.provenance.prompt_versions,
+                    "visuals": _LOCAL_VISUALS_PROMPT_VERSION,
+                },
+            }
+        )
+        updated = draft.model_copy(
+            update={
+                "visuals": visuals,
+                "provenance": provenance,
+                "status": DraftStatus.REVIEWABLE,
+                "last_error": None,
+                "updated_at": utc_now(),
+            }
+        )
+        return self._drafts.save(updated, expected_revision=draft.revision)
+
+    def clone_archived_to_blueprint(self, dish_id: UUID) -> DraftRecord:
+        """Derive a new, independent blueprint draft from a cookbook dish.
+
+        The archived dish is only read. The clone reuses the dish's preview and
+        icon assets (shared-asset protection keeps them alive) and the source
+        draft's cover photo, falling back to a copy of the preview when the
+        original photo is gone.
+        """
+        try:
+            archive = self._archives.get(dish_id)
+        except (FileNotFoundError, OSError) as exc:
+            raise self._cookbook_not_found_error() from exc
+
+        cover_asset_id, language = self._clone_cover(archive)
+        now = utc_now()
+        source_visuals = archive.visuals
+        visuals = VisualSpec(
+            visualBrief=source_visuals.visual_brief,
+            generatedArtAssetId=None,
+            previewAssetId=source_visuals.preview_asset_id,
+            iconSourceAssetId=(
+                source_visuals.icon_source_asset_id or source_visuals.icon_16_asset_id
+            ),
+            icon16AssetId=source_visuals.icon_16_asset_id,
+            sourceRevision=1,
+            promptVersion=source_visuals.prompt_version,
+        )
+        record = self._new_draft(
+            mode=DraftMode.BLUEPRINT,
+            base_template_version=_BLUEPRINT_TEMPLATE_VERSION,
+            provenance=_blueprint_provenance(),
+            source=SourceInput(
+                originalImageAssetId=cover_asset_id,
+                contextText=None,
+                language=language,
+            ),
+            now=now,
+        ).model_copy(
+            update={
+                "status": DraftStatus.REVIEWABLE,
+                "presentation": _clone_presentation(archive.presentation),
+                "gameplay": _clone_gameplay(archive.gameplay),
+                "visuals": visuals,
+            }
+        )
+        return self._drafts.save(record, expected_revision=None)
+
+    def _archive_source(self, archive: ArchivedDish) -> ArchiveSource | None:
+        if archive.source is not None:
+            return archive.source
+        try:
+            source = self._drafts.get(archive.source_draft_id).source
+        except (FileNotFoundError, OSError, ValueError):
+            return None
+        return ArchiveSource(
+            original_image_asset_id=source.original_image_asset_id,
+            language=source.language,
+        )
+
+    def find_archived_source(self, archive: ArchivedDish) -> ArchiveSource | None:
+        source = self._archive_source(archive)
+        if source is None or source.original_image_asset_id is None:
+            return None
+        try:
+            ref = self._assets.stat(source.original_image_asset_id)
+        except (AssetNotFoundError, OSError, ValueError):
+            return None
+        return source if ref.kind is AssetKind.ORIGINAL_IMAGE else None
+
+    def _clone_cover(self, archive: ArchivedDish) -> tuple[UUID | None, Language]:
+        source = self._archive_source(archive)
+        if source is not None and source.original_image_asset_id is not None:
+            try:
+                ref = self._assets.stat(source.original_image_asset_id)
+            except (AssetNotFoundError, OSError, ValueError):
+                ref = None
+            if ref is not None and ref.kind is AssetKind.ORIGINAL_IMAGE:
+                return source.original_image_asset_id, source.language
+
+        preview_id = archive.visuals.preview_asset_id
+        if preview_id is None:
+            # Tech Pack T4D: a pixel-icon-only dish clones without a photo.
+            return None, source.language if source is not None else Language.ZH_CN
+        try:
+            preview_ref = self._assets.stat(preview_id)
+            with self._assets.open(preview_ref) as handle:
+                preview_bytes = handle.read()
+        except AssetNotFoundError as exc:
+            raise self._source_image_missing_error() from exc
+        except (OSError, ValueError) as exc:
+            raise self._asset_unavailable_error() from exc
+        cover_ref = self._assets.put(
+            preview_bytes,
+            AssetMetadata(
+                kind=AssetKind.ORIGINAL_IMAGE,
+                mediaType=preview_ref.media_type,
+                fileExtension=f".{preview_ref.relative_path.rsplit('.', 1)[-1]}",
+                width=preview_ref.width,
+                height=preview_ref.height,
+            ),
+        )
+        return cover_ref.asset_id, source.language if source is not None else Language.ZH_CN
+
+    def _validate_gameplay_for(self, draft: DraftRecord) -> ValidationReport:
+        assert draft.gameplay is not None
+        return validate_gameplay(
+            draft.gameplay,
+            self._catalog,
+            max_ingredient_kinds=(
+                BLUEPRINT_MAX_INGREDIENT_KINDS
+                if draft.mode is DraftMode.BLUEPRINT
+                else None
+            ),
+        )
 
     def _record_telemetry(self, event: TelemetryEvent) -> None:
         try:
@@ -833,7 +1169,9 @@ class DraftService:
             raise self._source_image_missing_error()
 
     def _draft_asset_ids(self, draft: DraftRecord) -> set[UUID]:
-        asset_ids = {draft.source.original_image_asset_id}
+        asset_ids: set[UUID] = set()
+        if draft.source.original_image_asset_id is not None:
+            asset_ids.add(draft.source.original_image_asset_id)
         if draft.visuals is not None:
             asset_ids.update(self._visual_asset_ids(draft.visuals))
         return asset_ids
@@ -847,6 +1185,8 @@ class DraftService:
             referenced.update(self._draft_asset_ids(other))
         for archive in self._archives.list_active():
             referenced.update(self._visual_asset_ids(archive.visuals))
+            if archive.source is not None and archive.source.original_image_asset_id is not None:
+                referenced.add(archive.source.original_image_asset_id)
         # A failed generation retains its checkpoint assets until the existing
         # orphan-GC policy reclaims them.  Include checkpoints from other
         # drafts so deduplicated icons are never removed while still eligible
@@ -878,11 +1218,12 @@ class DraftService:
             raise self._archive_validation_error(
                 "visuals.sourceRevision must match the draft revision"
             )
-        self._require_visual_asset(draft, "preview_asset_id", AssetKind.PREVIEW)
+        if draft.visuals.preview_asset_id is not None:
+            self._require_visual_asset(draft, "preview_asset_id", AssetKind.PREVIEW)
         self._require_visual_asset(draft, "icon_16_asset_id", AssetKind.ICON_16)
 
         draft_report = validate_draft(draft)
-        gameplay_report = validate_gameplay(draft.gameplay, self._catalog)
+        gameplay_report = self._validate_gameplay_for(draft)
         for report in (draft_report, gameplay_report):
             if any(
                 issue.severity is ValidationSeverity.ERROR for issue in report.issues
@@ -1050,6 +1391,39 @@ class DraftService:
         )
 
     @staticmethod
+    def _local_visuals_incomplete_error() -> AppError:
+        return AppError(
+            code="PTS_BLUEPRINT_LOCAL_VISUALS_INCOMPLETE",
+            message="请先保存菜品名称、描述、原料与数值，再生成本地预览。",
+            http_status=422,
+            details={},
+            retryable=False,
+        )
+
+    @staticmethod
+    def _gameplay_invalid_error(*, codes: list[str], paths: list[str]) -> AppError:
+        return AppError(
+            code="PTS_BLUEPRINT_GAMEPLAY_INVALID",
+            message="游戏数值超出允许范围，请修正标红字段后再试。",
+            http_status=422,
+            details={
+                "issueCodes": ",".join(codes),
+                "issuePaths": ",".join(paths),
+            },
+            retryable=False,
+        )
+
+    @staticmethod
+    def _cookbook_not_found_error() -> AppError:
+        return AppError(
+            code="PTS_COOKBOOK_NOT_FOUND",
+            message="收集品不存在或已删除。",
+            http_status=404,
+            details={},
+            retryable=False,
+        )
+
+    @staticmethod
     def _asset_unavailable_error() -> AppError:
         return AppError(
             code="PTS_ASSET_UNAVAILABLE",
@@ -1058,3 +1432,41 @@ class DraftService:
             details={},
             retryable=True,
         )
+
+
+def _decode_icon_base64(value: str) -> bytes:
+    payload = value.strip()
+    if payload.startswith("data:"):
+        _, _, payload = payload.partition(",")
+    try:
+        return base64.b64decode(payload, validate=True)
+    except (binascii.Error, ValueError) as exc:
+        raise AppError(
+            code="PTS_PIXEL_ICON_INVALID",
+            message="像素图标无效：需要 16×16 且至少有一个可见像素的 PNG。",
+            http_status=422,
+            details={"reason": "icon is not valid base64"},
+            retryable=False,
+        ) from exc
+
+
+def _clone_presentation(source: PresentationSpec) -> PresentationSpec:
+    return PresentationSpec(
+        displayName=source.display_name,
+        internalName=source.internal_name,
+        categoryLabel=source.category_label,
+        description=source.description,
+        gusComment=None,
+        tags=list(source.tags),
+    )
+
+
+def _clone_gameplay(source: GameplaySpec) -> GameplaySpec:
+    return GameplaySpec(
+        ingredients=list(source.ingredients),
+        recovery=RecoverySpec(edibility=source.recovery.edibility),
+        buff=source.buff,
+        sellPrice=source.sell_price,
+        isDrink=source.is_drink,
+        recipeUnlock=source.recipe_unlock,
+    )

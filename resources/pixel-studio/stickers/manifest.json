@@ -1,0 +1,85 @@
+{
+  "schemaVersion": 1,
+  "stickers": [
+    {
+      "id": "reward-golden-star",
+      "labelZh": "垂钓金星奖章",
+      "labelEn": "Angler's Gold Star",
+      "unlockHintZh": "在「收集品 → 威利的商店」用 500G 钓鱼金币兑换",
+      "unlockHintEn": "Redeem for 500G at Willy's Shop in Cookbook",
+      "file": "reward-golden-star.png"
+    },
+    {
+      "id": "reward-pearl-glaze",
+      "labelZh": "珠光糖珠点缀",
+      "labelEn": "Pearl Glaze",
+      "unlockHintZh": "在「收集品 → 威利的商店」用 1200G 钓鱼金币兑换",
+      "unlockHintEn": "Redeem for 1200G at Willy's Shop in Cookbook",
+      "file": "reward-pearl-glaze.png"
+    },
+    {
+      "id": "reward-legend-crown",
+      "labelZh": "传说主厨金冠",
+      "labelEn": "Legend Chef Crown",
+      "unlockHintZh": "在「收集品 → 威利的商店」用 5000G 钓鱼金币兑换",
+      "unlockHintEn": "Redeem for 5000G at Willy's Shop in Cookbook",
+      "file": "reward-legend-crown.png"
+    },
+    {
+      "id": "reward-iridium-sparkle",
+      "labelZh": "铱星紫晶星辉",
+      "labelEn": "Iridium Sparkle",
+      "unlockHintZh": "在「收集品 → 威利的商店」用 2500G 钓鱼金币兑换",
+      "unlockHintEn": "Redeem for 2500G at Willy's Shop in Cookbook",
+      "file": "reward-iridium-sparkle.png"
+    },
+    {
+      "id": "ach-wax-seal",
+      "labelZh": "远方来信火漆印",
+      "labelEn": "Wax Seal",
+      "unlockHintZh": "解锁成就「第一次导入菜单」获得",
+      "unlockHintEn": "Unlock the achievement “First Menu Import”",
+      "file": "ach-wax-seal.png"
+    },
+    {
+      "id": "ach-chef-hat",
+      "labelZh": "迷你厨师帽",
+      "labelEn": "Mini Chef Hat",
+      "unlockHintZh": "解锁成就「格斯的首肯」获得",
+      "unlockHintEn": "Unlock the achievement “Gus's Approval”",
+      "file": "ach-chef-hat.png"
+    },
+    {
+      "id": "ach-heart-garnish",
+      "labelZh": "暖心糖霜爱心",
+      "labelEn": "Heart Garnish",
+      "unlockHintZh": "解锁成就「零额度像素厨神」获得",
+      "unlockHintEn": "Unlock the achievement “Pixel Blueprint Chef”",
+      "file": "ach-heart-garnish.png"
+    },
+    {
+      "id": "ach-stardrop-gem",
+      "labelZh": "紫星果小徽章",
+      "labelEn": "Starfruit Gem",
+      "unlockHintZh": "解锁成就「鹈鹕镇掌柜」获得",
+      "unlockHintEn": "Unlock the achievement “Pelican Proprietor”",
+      "file": "ach-stardrop-gem.png"
+    },
+    {
+      "id": "ach-forest-leaf",
+      "labelZh": "森林嫩叶芽",
+      "labelEn": "Forest Sprout",
+      "unlockHintZh": "解锁成就「搬进星露谷！」获得",
+      "unlockHintEn": "Unlock the achievement “Into the Valley!”",
+      "file": "ach-forest-leaf.png"
+    },
+    {
+      "id": "ach-kitchen-spark",
+      "labelZh": "秘制美味星芒",
+      "labelEn": "Flavor Sparkle",
+      "unlockHintZh": "解锁成就「小镇名厨」获得",
+      "unlockHintEn": "Unlock the achievement “Town Master Chef”",
+      "file": "ach-kitchen-spark.png"
+    }
+  ]
+}

@@ -8,13 +8,18 @@ so a staging ZIP can never be downloaded.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from datetime import datetime
 from pathlib import Path
 from typing import BinaryIO
 from uuid import UUID, uuid4
 
 from pelican_town_specials.catalog.repository import VanillaCatalog
+from pelican_town_specials.domain.achievements import (
+    FIRST_MOD_EXPORT,
+    AchievementRecorder,
+    NoopAchievementRecorder,
+)
 from pelican_town_specials.domain.archive import ArchivedDish
 from pelican_town_specials.domain.assets import AssetKind, MediaType
 from pelican_town_specials.domain.common import utc_now
@@ -84,6 +89,7 @@ class ExportService:
         workspace: WorkspacePaths,
         open_folder: Callable[[Path], None] | None = None,
         telemetry: TelemetryRecorder | None = None,
+        achievements: AchievementRecorder | None = None,
     ) -> None:
         self._exports = export_repository
         self._archives = archive_repository
@@ -95,6 +101,9 @@ class ExportService:
         self._telemetry = (
             telemetry if telemetry is not None else NoopTelemetryRecorder()
         )
+        self._achievements = (
+            achievements if achievements is not None else NoopAchievementRecorder()
+        )
 
     def validate(self, spec: ExportSpec) -> ValidationReport:
         dishes = self._resolve_dishes(spec.dish_ids)
@@ -105,16 +114,27 @@ class ExportService:
         spec: ExportSpec,
         *,
         idempotency_key: str,
+        dish_overrides: Mapping[UUID, ArchivedDish] | None = None,
+        author_name: str | None = None,
     ) -> ExportRecord:
+        """Validate and compile; ``dish_overrides`` swaps in read-only menu edits.
+
+        The overrides (Tech Pack T4B menu name/blurb/price edits) only feed this
+        export's validation, hashes and compiled mod; the archive is untouched.
+        ``author_name`` (Tech Pack T9D) is the human-readable manifest ``Author``;
+        the ``UniqueID`` always keeps the install's ASCII author name.
+        """
         normalized_key = idempotency_key.strip()
         if not normalized_key:
             raise self._idempotency_key_required_error()
 
         now = utc_now()
         export_id = uuid4()
+        display_author = author_name or self._workspace.author_name
         initial = self._new_record(
             export_id=export_id,
             spec=spec,
+            author_name=display_author,
             status=ExportStatus.VALIDATING,
             validation=self._empty_report(now),
             dish_content_hashes={},
@@ -130,7 +150,10 @@ class ExportService:
             # Idempotent replay: this key already produced an export.
             return record
 
-        dishes = self._resolve_dishes(spec.dish_ids)
+        dishes = [
+            (dish_overrides or {}).get(dish.dish_id, dish)
+            for dish in self._resolve_dishes(spec.dish_ids)
+        ]
         dish_content_hashes = {
             str(dish.dish_id): dish.content_hash for dish in dishes
         }
@@ -153,7 +176,7 @@ class ExportService:
             )
         )
         try:
-            zip_bytes = self._compile(spec, dishes, export_id)
+            zip_bytes = self._compile(spec, dishes, export_id, display_author)
         except (ExportValidationError, ModCompileError, ValueError) as exc:
             return self._fail_record(
                 building,
@@ -185,6 +208,8 @@ class ExportService:
                 dish_count_bucket=_dish_count_bucket(len(succeeded.spec.dish_ids)),
             )
         )
+        # Tech Pack T7C: covers both cookbook and menu ("export-mod") exports.
+        self._achievements.record(FIRST_MOD_EXPORT)
         return succeeded
 
     def get_export(self, export_id: UUID) -> ExportRecordView:
@@ -193,10 +218,13 @@ class ExportService:
 
     def download_export(self, export_id: UUID) -> BinaryIO:
         record = self._get_record(export_id)
-        if record.artifact_asset_id is None:
+        if record.status != ExportStatus.SUCCEEDED or record.artifact_asset_id is None:
             raise self._export_not_ready_error()
         try:
-            return self._assets.open(record.artifact_asset_id)
+            artifact = self._assets.stat(record.artifact_asset_id)
+            if artifact.kind != AssetKind.EXPORT_ZIP:
+                raise self._export_not_ready_error()
+            return self._assets.open(artifact)
         except (AssetNotFoundError, ValueError) as exc:
             raise self._export_not_ready_error() from exc
 
@@ -210,10 +238,12 @@ class ExportService:
             raise self._open_folder_error()
         self._open_folder(target)
 
-    def _compile(self, spec: ExportSpec, dishes: list[ArchivedDish], export_id: UUID) -> bytes:
+    def _compile(
+        self, spec: ExportSpec, dishes: list[ArchivedDish], export_id: UUID, display_author: str
+    ) -> bytes:
         staging = self._workspace.staging_dir / f"export-{export_id}"
         staging.mkdir(parents=True, exist_ok=True)
-        artifact = self._compiler.compile(spec, dishes, staging)
+        artifact = self._compiler.compile(spec, dishes, staging, display_author=display_author)
         return artifact.zip_path.read_bytes()
 
     def _resolve_dishes(self, dish_ids: list[UUID]) -> list[ArchivedDish]:
@@ -225,6 +255,7 @@ class ExportService:
         *,
         export_id: UUID,
         spec: ExportSpec,
+        author_name: str,
         status: ExportStatus,
         validation: ValidationReport,
         dish_content_hashes: dict[str, str],
@@ -234,7 +265,7 @@ class ExportService:
             schema_version=1,
             exportId=export_id,
             spec=spec,
-            author_name=self._workspace.author_name,
+            author_name=author_name,
             uniqueId=build_mod_id(
                 author_name=self._workspace.author_name,
                 pack_slug=spec.pack_slug,

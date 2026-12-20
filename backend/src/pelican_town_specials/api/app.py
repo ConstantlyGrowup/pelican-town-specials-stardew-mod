@@ -5,7 +5,7 @@ import logging
 import os
 import sys
 from collections.abc import AsyncIterator, Callable
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from pathlib import Path
 from typing import cast
 from uuid import UUID
@@ -19,6 +19,7 @@ from pelican_town_specials.api.error_handlers import (
     register_error_handlers,
 )
 from pelican_town_specials.api.routes import (
+    achievements,
     app_control,
     assets,
     catalog,
@@ -26,11 +27,16 @@ from pelican_town_specials.api.routes import (
     diagnostics,
     drafts,
     exports,
+    fishing,
     generation,
     health,
+    menus,
     meta,
+    onboarding,
+    pixel_studio,
     session,
     settings,
+    stardew,
 )
 from pelican_town_specials.api.routes.app_control import ActivityTracker
 from pelican_town_specials.api.routes.settings import ProviderKeyStore
@@ -40,6 +46,11 @@ from pelican_town_specials.api.security import (
     require_mutation_security,
     require_session,
 )
+from pelican_town_specials.application.achievements import (
+    AchievementService,
+    cookbook_counts,
+    existing_state_probe,
+)
 from pelican_town_specials.application.assets import AssetService
 from pelican_town_specials.application.canonical_memory import (
     CanonicalRegistrationService,
@@ -48,13 +59,27 @@ from pelican_town_specials.application.catalog import CatalogService
 from pelican_town_specials.application.cookbook import CookbookService
 from pelican_town_specials.application.drafts import DraftService
 from pelican_town_specials.application.exports import ExportService
+from pelican_town_specials.application.fishing import FishingService
 from pelican_town_specials.application.generation import GenerationService
+from pelican_town_specials.application.menus import (
+    MENU_TEMPLATES_DIR,
+    MenuService,
+    MenuTemplateCatalog,
+)
 from pelican_town_specials.application.meta import MetaService
+from pelican_town_specials.application.onboarding import (
+    ONBOARDING_DIR,
+    OnboardingService,
+)
+from pelican_town_specials.application.pixel_studio import (
+    PIXEL_STUDIO_DIR,
+    PixelStudioService,
+)
 from pelican_town_specials.application.settings import (
-    ProviderSettings,
     ProviderSettingsService,
     SecretStore,
 )
+from pelican_town_specials.application.stardew_install import StardewInstallService
 from pelican_town_specials.application.telemetry import (
     TelemetryRecorder,
     TelemetryService,
@@ -66,9 +91,11 @@ from pelican_town_specials.application.trial import (
 )
 from pelican_town_specials.catalog.repository import VanillaCatalog
 from pelican_town_specials.config import AppConfig
+from pelican_town_specials.domain.achievements import PELICAN_TOWN_THANK_YOU
 from pelican_town_specials.domain.canonical import CanonicalRepository
 from pelican_town_specials.domain.draft import AttemptStatus, DraftStatus
 from pelican_town_specials.domain.errors import AppError
+from pelican_town_specials.domain.fishing import REWARD_STICKER_IDS
 from pelican_town_specials.generation.attempt_registry import AttemptRegistry
 from pelican_town_specials.generation.orchestrator import GenerationOrchestrator
 from pelican_town_specials.mod_compiler.compiler import ContentPatcherCompiler
@@ -77,18 +104,30 @@ from pelican_town_specials.observability.logging import configure_logging, log_e
 from pelican_town_specials.observability.posthog_telemetry import (
     build_telemetry_recorder,
 )
+from pelican_town_specials.persistence.achievements import (
+    ACHIEVEMENTS_FILE,
+    AchievementsStore,
+)
 from pelican_town_specials.persistence.asset_store import FileAssetStore
 from pelican_town_specials.persistence.canonical_registry import (
     CanonicalRegistryUnavailableError,
     SQLiteCanonicalRegistry,
 )
+from pelican_town_specials.persistence.fishing_stats import (
+    FISHING_STATS_FILE,
+    FishingStatsStore,
+)
+from pelican_town_specials.persistence.menu_repository import MenuRepository
 from pelican_town_specials.persistence.repositories import (
     ArchiveRepository,
     DraftRepository,
     ExportRepository,
     GenerationAttemptRepository,
 )
-from pelican_town_specials.persistence.secret_store import WindowsEnvironmentSecretStore
+from pelican_town_specials.persistence.secret_store import (
+    ProviderChannel,
+    WindowsEnvironmentSecretStore,
+)
 from pelican_town_specials.persistence.telemetry_state import TelemetryStateStore
 from pelican_town_specials.persistence.workspace import WorkspacePaths
 from pelican_town_specials.providers.contracts import ModelGateway
@@ -133,6 +172,14 @@ def create_app(
     telemetry_state_store: TelemetryStateStore | None = None,
     telemetry_service: TelemetryService | None = None,
     telemetry_clock: Callable[[], object] | None = None,
+    pixel_studio_service: PixelStudioService | None = None,
+    fishing_service: FishingService | None = None,
+    achievement_service: AchievementService | None = None,
+    menu_service: MenuService | None = None,
+    menu_templates_dir: Path | None = None,
+    onboarding_service: OnboardingService | None = None,
+    onboarding_dir: Path | None = None,
+    seed_onboarding: bool = False,
 ) -> FastAPI:
     app_config = config if config is not None else AppConfig()
     resolved_workspace = workspace_paths or WorkspacePaths.create(
@@ -165,9 +212,25 @@ def create_app(
         resolved_telemetry_state_store = resolved_telemetry_service.state_store
     business_telemetry = cast(TelemetryRecorder, resolved_telemetry_service)
     resolved_secret_store = secret_store or WindowsEnvironmentSecretStore()
+    resolved_trial_service = trial_access_service or TrialAccessService(
+        workspace=resolved_workspace,
+        key_provider=FileTrialKeyProvider(_resolve_repo_root() / "resources" / "trial"),
+    )
+
+    def sensitive_values() -> tuple[str, ...]:
+        values = list(resolved_trial_service.sensitive_values())
+        for channel in ProviderChannel:
+            with suppress(AppError):
+                key = resolved_secret_store.get_channel_api_key(channel)
+                if key is not None:
+                    values.append(key.get_secret_value())
+        return tuple(values)
+
     logs_dir = resolved_workspace.app_state_dir / "logs"
-    configure_logging(logs_dir)
-    diagnostics_builder = DiagnosticsBuilder(workspace=resolved_workspace)
+    configure_logging(logs_dir, sensitive_values=sensitive_values)
+    diagnostics_builder = DiagnosticsBuilder(
+        workspace=resolved_workspace, sensitive_values=sensitive_values
+    )
 
     resolved_asset_store = asset_store or FileAssetStore(resolved_workspace)
     resolved_draft_repository = draft_repository or DraftRepository(resolved_workspace)
@@ -205,6 +268,29 @@ def create_app(
     resolved_attempt_repository = attempt_repository or GenerationAttemptRepository(
         resolved_workspace
     )
+    resolved_export_repository = ExportRepository(resolved_workspace)
+    menu_repository = MenuRepository(resolved_workspace)
+    fishing_store = (
+        fishing_service.store
+        if fishing_service is not None
+        else FishingStatsStore(resolved_workspace.app_state_dir / FISHING_STATS_FILE)
+    )
+    def grant_finale_bonus() -> None:
+        resolved_trial_service.grant_bonus_attempt(f"achievement:{PELICAN_TOWN_THANK_YOU}", 1)
+
+    # Tech Pack T7C: exploration achievements, fail-open and fire-and-forget.
+    resolved_achievement_service = achievement_service or AchievementService(
+        AchievementsStore(resolved_workspace.app_state_dir / ACHIEVEMENTS_FILE),
+        all_shop_badges_owned=lambda: set(REWARD_STICKER_IDS).issubset(fishing_store.read().owned_sticker_ids),
+        on_grand_finale_unlocked=grant_finale_bonus,
+        collection_counts=cookbook_counts(resolved_archive_repository),
+        existing_state=existing_state_probe(
+            archives=resolved_archive_repository,
+            menus=menu_repository,
+            exports=resolved_export_repository,
+            fishing=fishing_store,
+        ),
+    )
     attempt_registry = attempt_registry or AttemptRegistry(
         attempt_status_resolver=_attempt_status_resolver(resolved_attempt_repository)
     )
@@ -217,12 +303,12 @@ def create_app(
         attempt_registry=attempt_registry,
         canonical_registration_service=resolved_canonical_registration,
         telemetry=business_telemetry,
+        achievements=resolved_achievement_service,
     )
     resolved_cookbook_service = cookbook_service or CookbookService(
         resolved_archive_repository,
         draft_service=resolved_draft_service,
     )
-    resolved_export_repository = ExportRepository(resolved_workspace)
     resolved_compiler = ContentPatcherCompiler(
         asset_store=resolved_asset_store,
         author_name=resolved_workspace.author_name,
@@ -236,17 +322,13 @@ def create_app(
         workspace=resolved_workspace,
         open_folder=_default_open_folder(),
         telemetry=business_telemetry,
+        achievements=resolved_achievement_service,
     )
     resolved_catalog_service = CatalogService(resolved_catalog)
     resolved_meta_service = MetaService()
     resolved_provider_settings_service = ProviderSettingsService(
         resolved_workspace,
         resolved_secret_store,
-    )
-
-    resolved_trial_service = trial_access_service or TrialAccessService(
-        workspace=resolved_workspace,
-        key_provider=FileTrialKeyProvider(_resolve_trial_key_path()),
     )
 
     resolved_activity_tracker = activity_tracker or ActivityTracker()
@@ -295,6 +377,7 @@ def create_app(
                     DraftStatus.GENERATING,
                     DraftStatus.REGENERATING,
                     DraftStatus.STALE_PREVIEW,
+                    DraftStatus.REVIEWABLE,
                 )
             ):
                 resolved_generation_service.recover_interrupted(draft.draft_id)
@@ -349,7 +432,7 @@ def create_app(
 
     app = FastAPI(
         title="PelicanTownSpecials API",
-        version="1.5.7",
+        version="2.0.0",
         docs_url="/docs" if enable_docs else None,
         redoc_url="/redoc" if enable_docs else None,
         openapi_url="/openapi.json" if enable_docs else None,
@@ -377,6 +460,23 @@ def create_app(
     app.state.asset_service = resolved_asset_service
     app.state.draft_service = resolved_draft_service
     app.state.cookbook_service = resolved_cookbook_service
+    resolved_fishing_service = fishing_service or FishingService(
+        fishing_store, achievements=resolved_achievement_service
+    )
+    app.state.fishing_service = resolved_fishing_service
+    app.state.achievement_service = resolved_achievement_service
+
+    def owned_sticker_ids() -> frozenset[str]:
+        # Willy's badges plus the stickers of unlocked achievements (T7C).
+        return (
+            resolved_fishing_service.unlocked_sticker_ids()
+            | resolved_achievement_service.unlocked_sticker_ids()
+        )
+
+    app.state.pixel_studio_service = pixel_studio_service or PixelStudioService(
+        library_dir=_resolve_repo_root() / PIXEL_STUDIO_DIR,
+        unlocked_sticker_ids=owned_sticker_ids,
+    )
     app.state.catalog_service = resolved_catalog_service
     app.state.meta_service = resolved_meta_service
     app.state.attempt_repository = resolved_attempt_repository
@@ -384,6 +484,36 @@ def create_app(
     app.state.attempt_registry = attempt_registry
     app.state.export_repository = resolved_export_repository
     app.state.export_service = resolved_export_service
+    app.state.stardew_install_service = StardewInstallService(
+        resolved_workspace, resolved_export_service, _default_open_folder()
+    )
+    menu_templates = MenuTemplateCatalog(
+        menu_templates_dir or _resolve_repo_root() / MENU_TEMPLATES_DIR
+    )
+    app.state.menu_service = menu_service or MenuService(
+        menus=menu_repository,
+        archives=resolved_archive_repository,
+        assets=resolved_asset_store,
+        catalog=resolved_catalog,
+        templates=menu_templates,
+        exports=resolved_export_service,
+        workspace=resolved_workspace,
+        achievements=resolved_achievement_service,
+    )
+    resolved_onboarding = onboarding_service or OnboardingService(
+        workspace=resolved_workspace,
+        resources_dir=onboarding_dir or _resolve_repo_root() / ONBOARDING_DIR,
+        archives=resolved_archive_repository,
+        assets=resolved_asset_store,
+        menus=menu_repository,
+        drafts=resolved_draft_repository,
+        template_ids=_safe_template_ids(menu_templates),
+    )
+    app.state.onboarding_service = resolved_onboarding
+    if seed_onboarding:
+        # Tech Pack T5B: first start of a workspace gets the showcase dishes
+        # and menus exactly once; failures never block startup.
+        resolved_onboarding.seed_if_needed()
     app.state.diagnostics_builder = diagnostics_builder
     register_error_handlers(app)
     app.include_router(session.router)
@@ -397,7 +527,13 @@ def create_app(
     app.include_router(catalog.router, prefix="/api/v1")
     app.include_router(meta.router, prefix="/api/v1")
     app.include_router(exports.router, prefix="/api/v1")
+    app.include_router(stardew.router, prefix="/api/v1")
     app.include_router(diagnostics.router, prefix="/api/v1")
+    app.include_router(pixel_studio.router, prefix="/api/v1")
+    app.include_router(fishing.router, prefix="/api/v1")
+    app.include_router(menus.router, prefix="/api/v1")
+    app.include_router(onboarding.router, prefix="/api/v1")
+    app.include_router(achievements.router, prefix="/api/v1")
 
     @app.middleware("http")
     async def enforce_local_session(
@@ -477,6 +613,13 @@ def _attempt_status_resolver(
     return _resolve
 
 
+def _safe_template_ids(templates: MenuTemplateCatalog) -> frozenset[str] | None:
+    try:
+        return templates.template_ids()
+    except AppError:
+        return None
+
+
 def _resolve_repo_root() -> Path:
     """Resolve the application data root in dev and in the frozen bundle.
 
@@ -490,13 +633,6 @@ def _resolve_repo_root() -> Path:
     return Path(__file__).resolve().parents[4]
 
 
-_TRIAL_KEY_RELATIVE_PATH = Path("resources") / "trial" / "trial_api_key.txt"
-
-
-def _resolve_trial_key_path() -> Path:
-    return _resolve_repo_root() / _TRIAL_KEY_RELATIVE_PATH
-
-
 def _resolve_telemetry_config_path() -> Path:
     return _resolve_repo_root() / _TELEMETRY_CONFIG_RELATIVE_PATH
 
@@ -508,8 +644,7 @@ def _load_default_catalog() -> VanillaCatalog:
 def _default_open_folder() -> Callable[[Path], None] | None:
     """Return the OS file explorer opener on Windows; None elsewhere.
 
-    The export service always verifies the target stays inside the registered
-    exports directory before invoking this adapter (ruling R17-3).
+    Each service validates its own export or game directory before opening it.
     """
     if os.name == "nt":
         return os.startfile  # type: ignore[return-value,unused-ignore]
@@ -519,7 +654,7 @@ def _default_open_folder() -> Callable[[Path], None] | None:
 def _personal_provider_configured(
     settings_service: ProviderSettingsService,
 ) -> Callable[[], bool]:
-    """True when the latest safe provider settings view has a configured key.
+    """True when both personal channels and their models are configured.
 
     The callback is evaluated lazily at the first provider call of each
     attempt so a freshly saved or deleted key is honored without any reload.
@@ -529,7 +664,7 @@ def _personal_provider_configured(
 
     def is_configured() -> bool:
         try:
-            return bool(settings_service.get().api_key_configured)
+            return settings_service.get_provider_settings().personal_provider_configured
         except Exception:  # noqa: BLE001 - configuration state must not leak through trial errors
             return False
 
@@ -544,12 +679,8 @@ def _gateway_factory(
     """Build a fresh provider gateway from the latest settings on each attempt."""
 
     def _build() -> ModelGateway:
-        view = settings_service.get()
-        settings = ProviderSettings.model_validate(
-            view.model_dump(exclude={"api_key_configured", "api_key_source"})
-        )
         return OpenAICompatibleGateway(
-            settings=settings,
+            settings=settings_service.load_provider_settings(),
             secret_store=secret_store,
         )
 
@@ -559,7 +690,7 @@ def _gateway_factory(
 def _trial_gateway_factory(
     trial_service: TrialAccessService,
 ) -> Callable[[], ModelGateway]:
-    """Build a gateway fixed to the frozen trial preset and the injected key.
+    """Build a gateway fixed to the frozen trial preset and injected keys.
 
     The gateway is wrapped in ``TrialSafeGateway`` so provider internals (the
     trial Base URL, model ID, or key echoes) can never reach the client: any
@@ -571,7 +702,8 @@ def _trial_gateway_factory(
             OpenAICompatibleGateway(
                 settings=trial_service.trial_provider_settings(),
                 secret_store=trial_service.trial_secret_store(),
-            )
+            ),
+            sensitive_values=trial_service.sensitive_values(),
         )
 
     return _build

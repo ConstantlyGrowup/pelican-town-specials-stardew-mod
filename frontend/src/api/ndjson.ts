@@ -17,10 +17,11 @@ export type GenerationErrorEnvelope = {
   retryable: boolean;
   requestId: string;
   recommendedAction: string;
-  /** Only redacted boolean details cross the frontend boundary. */
+  /** Allowlisted details used to render generation actions and messages. */
   details?: {
     personalProviderConfigured?: boolean;
     progressSaved?: boolean;
+    channel?: "chat" | "image";
   };
   [key: string]: unknown;
 };
@@ -60,6 +61,9 @@ function safeErrorDetails(
   }
   if (typeof record.progressSaved === "boolean") {
     details.progressSaved = record.progressSaved;
+  }
+  if (record.channel === "chat" || record.channel === "image") {
+    details.channel = record.channel;
   }
   return Object.keys(details).length > 0 ? details : undefined;
 }
@@ -128,6 +132,7 @@ async function parseErrorEnvelope(
  */
 export type GenerationEvent =
   | { type: "attempt.started"; attemptId: string }
+  | { type: "stage.skipped"; attemptId: string; stage: GenerationStage }
   | {
       type: "stage.started";
       attemptId: string;
@@ -191,6 +196,7 @@ export type StreamGenerationRequest = {
    * empty input keeps the historical restart behavior.
    */
   regenerationInstructions?: string;
+  generatePreview?: boolean;
   signal?: AbortSignal;
 };
 
@@ -210,7 +216,11 @@ export async function streamGeneration(
     headers["X-PTS-CSRF"] = csrfToken;
   }
   const trimmedInstructions = request.regenerationInstructions?.trim();
-  if (trimmedInstructions) {
+  const body: Partial<components["schemas"]["StartGenerationRequest"]> = {};
+  if (trimmedInstructions) body.regenerationInstructions = trimmedInstructions;
+  if (request.generatePreview !== undefined) body.generatePreview = request.generatePreview;
+  const hasBody = Object.keys(body).length > 0;
+  if (hasBody) {
     headers["Content-Type"] = "application/json";
   }
   const response = await fetch(
@@ -222,13 +232,7 @@ export async function streamGeneration(
       credentials: "same-origin",
       headers,
       signal: request.signal,
-      ...(trimmedInstructions
-        ? {
-            body: JSON.stringify({
-              regenerationInstructions: trimmedInstructions,
-            }),
-          }
-        : {}),
+      ...(hasBody ? { body: JSON.stringify(body) } : {}),
     },
   );
   if (!response.ok || !response.body) {

@@ -26,6 +26,9 @@ class GenerationSource(str, Enum):
     FRESH_GENERATION = "FRESH_GENERATION"
     USER_AUTHORED = "USER_AUTHORED"
     CANONICAL_REUSED = "CANONICAL_REUSED"
+    # Tech Pack T5B: a pre-baked onboarding sample or seeded showcase dish.
+    # Never eligible for the canonical memory and never billed to the trial.
+    CACHE_REUSED = "CACHE_REUSED"
 
 
 class IconReuseDecision(str, Enum):

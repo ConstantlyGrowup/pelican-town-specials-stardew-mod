@@ -1,13 +1,15 @@
+import { GamePixelTooltip } from "../../components/ui/GamePixelTooltip";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { apiClient, assetUrl } from "../../api/client";
-import { DownloadableImage } from "../../components/DownloadableImage";
+import { apiClient } from "../../api/client";
+import { DishVisuals } from "../../components/DishVisuals";
 import { GameObjectIcon, GameUiIcon, SpecificIcon } from "../../components/ui/GameAssetIcon";
 import { PixelModal } from "../../components/ui/PixelModal";
 import type { components } from "../../api/generated/schema";
 import { useCopy } from "../../i18n/locale";
 import { clearSelectionFor } from "./selectionStore";
+import { ParchmentSkeleton } from "../../components/ui/ParchmentSkeleton";
 
 type CookbookDishDetail = components["schemas"]["CookbookDishDetail"];
 
@@ -20,7 +22,8 @@ export function CookbookDetailPage() {
   const [deleting, setDeleting] = useState(false);
   // The transient delete error stores a catalog key so a live message
   // re-localizes when the user switches the UI language (M7-T25-I18N-001).
-  const [error, setError] = useState<"deleteFailed" | null>(null);
+  const [error, setError] = useState<"deleteFailed" | "cloneToBlueprintFailed" | null>(null);
+  const [cloning, setCloning] = useState(false);
 
   const query = useQuery({
     queryKey: ["cookbook", dishId],
@@ -56,12 +59,29 @@ export function CookbookDetailPage() {
     navigate("/cookbook");
   }
 
+  async function onCloneToBlueprint() {
+    if (!dishId) {
+      return;
+    }
+    setCloning(true);
+    setError(null);
+    const { data, error: cloneError } = await apiClient.POST(
+      "/api/v1/cookbook/{dish_id}/clone-blueprint",
+      { params: { path: { dish_id: dishId } } },
+    );
+    setCloning(false);
+    if (cloneError || !data) {
+      setError("cloneToBlueprintFailed");
+      return;
+    }
+    queryClient.setQueryData(["draft", data.draftId], data);
+    await queryClient.invalidateQueries({ queryKey: ["drafts"] });
+    navigate(`/drafts/${data.draftId}`);
+  }
+
   if (query.isLoading) {
     return (
-      <main className="cookbook-detail-page">
-        <h1>{copy.cookbookTitle}</h1>
-        <p className="status-banner status-info">{copy.loading}</p>
-      </main>
+      <ParchmentSkeleton title={copy.cookbookTitle} />
     );
   }
 
@@ -69,7 +89,7 @@ export function CookbookDetailPage() {
     return (
       <main className="cookbook-detail-page">
         <h1>{copy.unknownDish}</h1>
-        <p className="page-subtitle">
+        <p>
           <Link to="/cookbook">{copy.backToList}</Link>
         </p>
       </main>
@@ -77,55 +97,32 @@ export function CookbookDetailPage() {
   }
 
   const dish = query.data;
-  const previewUrl = assetUrl(dish.visuals.previewAssetId);
-  const iconUrl = assetUrl(dish.visuals.icon16AssetId);
 
   return (
     <main className="cookbook-detail-page">
       <div className="page-header">
         <div>
           <Link className="back-link" to="/cookbook">← {copy.backToList}</Link>
-          <p className="eyebrow">{copy.eyebrowArchivedDish}</p>
           <h1>{dish.displayName}</h1>
-          <p className="page-subtitle">{dish.categoryLabel} · {dish.internalName}</p>
+          <p>{dish.categoryLabel} · {dish.internalName}</p>
         </div>
         <span className="detail-badge">{copy.draftStatusLabels.ARCHIVED}</span>
       </div>
 
       <div className="detail-layout">
         <section className="paper-panel detail-visual-panel" aria-label={copy.previewResourceAria.replace("{name}", dish.displayName)}>
-          {previewUrl ? (
-            <div className="detail-preview">
-              <DownloadableImage
-                src={previewUrl}
-                alt={copy.previewImageAlt.replace("{name}", dish.displayName)}
-                downloadName={`${dish.displayName}${copy.previewDownloadSuffix}`}
-                style={{ maxWidth: "100%", height: "auto", display: "block" }}
-              />
-            </div>
-          ) : (
-            <div className="detail-preview detail-preview-placeholder" aria-label={copy.noPreviewPlaceholder}>
-              <span aria-hidden="true">✣</span>
-            </div>
-          )}
-          {iconUrl && (
-            <div className="detail-icon-row">
-              <img
-                src={iconUrl}
-                alt={copy.iconImageAlt.replace("{name}", dish.displayName)}
-                width={64}
-                height={64}
-                style={{ imageRendering: "pixelated", display: "block" }}
-              />
-              <span>{copy.iconMeta16}</span>
-            </div>
-          )}
+          <DishVisuals
+            name={dish.displayName}
+            originalId={dish.originalImageAssetId}
+            previewId={dish.visuals.previewAssetId}
+            iconId={dish.visuals.icon16AssetId}
+            frameClass="detail-preview"
+          />
         </section>
 
         <article className="paper-panel detail-info-panel">
           <div className="detail-title-row">
             <div>
-              <p className="eyebrow">{copy.eyebrowDishCard}</p>
               <p className="detail-display-name">{dish.displayName}</p>
             </div>
             <span className="tag-chip">{dish.categoryLabel}</span>
@@ -193,6 +190,16 @@ export function CookbookDetailPage() {
       {error && <div className="status-banner status-error">{copy[error]}</div>}
       {!confirming && (
         <div className="detail-footer">
+          <GamePixelTooltip title={copy.cloneToBlueprint} lines={[copy.cloneToBlueprintHint]}>
+            <button
+              className="btn btn-primary"
+              type="button"
+              onClick={() => void onCloneToBlueprint()}
+              disabled={cloning || deleting}
+            >
+              {cloning ? copy.cloningToBlueprint : copy.cloneToBlueprint}
+            </button>
+          </GamePixelTooltip>
           <button className="btn btn-danger" type="button" onClick={() => setConfirming(true)}>
             {copy.deleteDish}
           </button>

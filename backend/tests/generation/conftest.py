@@ -367,18 +367,20 @@ def reviewable_draft(
     return orchestrator.drafts.save(draft, expected_revision=None)
 
 
-def initial_command(draft: DraftRecord) -> GenerationCommand:
+def initial_command(draft: DraftRecord, *, generate_preview: bool = True) -> GenerationCommand:
     return GenerationCommand(
         draftId=draft.draft_id,
         kind=GenerationAttemptKind.INITIAL,
+        generate_preview=generate_preview,
         requestId=uuid4(),
     )
 
 
-def full_regen_command(draft: DraftRecord) -> GenerationCommand:
+def full_regen_command(draft: DraftRecord, *, generate_preview: bool = True) -> GenerationCommand:
     return GenerationCommand(
         draftId=draft.draft_id,
         kind=GenerationAttemptKind.FULL_REGENERATE,
+        generate_preview=generate_preview,
         requestId=uuid4(),
     )
 

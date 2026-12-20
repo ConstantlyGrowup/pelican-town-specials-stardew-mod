@@ -1,0 +1,1430 @@
+{
+  "schemaVersion": 1,
+  "catalogVersion": "stardew-1.6.15-v1",
+  "seedVersion": "v2-star9ucks-kutea-1",
+  "dishes": [
+    {
+      "dishId": "star9ucks_hazelnut_latte",
+      "brand": "Star9ucks",
+      "hasPreview": true,
+      "assets": {
+        "cover": "star9ucks_hazelnut_latte/cover.png",
+        "icon16": "star9ucks_hazelnut_latte/icon-16.png",
+        "preview": "star9ucks_hazelnut_latte/preview.png"
+      },
+      "localizations": {
+        "zh-CN": {
+          "analysis": {
+            "recognizedDish": "榛果冰拿铁",
+            "summary": "冰块上是浓缩咖啡，下面是冰牛奶。搅匀后能尝到烤榛子的香气。",
+            "cuisine": "咖啡馆饮品",
+            "cookingMethods": [
+              "烘烤榛子",
+              "加冰调和"
+            ],
+            "flavorProfile": [
+              "烤榛果香",
+              "咖啡香",
+              "顺滑奶香"
+            ],
+            "semanticIngredients": [
+              {
+                "name": "浓缩咖啡",
+                "normalizedName": "浓缩咖啡",
+                "visibleConfidence": 1.0,
+                "quantityHint": null
+              },
+              {
+                "name": "牛奶",
+                "normalizedName": "牛奶",
+                "visibleConfidence": 1.0,
+                "quantityHint": null
+              },
+              {
+                "name": "榛子",
+                "normalizedName": "榛子",
+                "visibleConfidence": 1.0,
+                "quantityHint": null
+              },
+              {
+                "name": "糖",
+                "normalizedName": "糖",
+                "visibleConfidence": 1.0,
+                "quantityHint": null
+              }
+            ],
+            "confidence": 1.0,
+            "safetyNotes": [
+              "含牛奶、榛子和咖啡因。"
+            ]
+          },
+          "presentation": {
+            "displayName": "榛果冰拿铁",
+            "internalName": "Star9ucksHazelnutLatte",
+            "categoryLabel": "饮品",
+            "description": "冰块上是浓缩咖啡，下面是冰牛奶。搅匀后能尝到烤榛子的香气。",
+            "gusComment": "先看奶纹，再搅一搅。烤过的榛子跟咖啡特别搭。",
+            "tags": [
+              "咖啡",
+              "榛果",
+              "冰饮"
+            ]
+          },
+          "gameplay": {
+            "ingredients": [
+              {
+                "itemId": "253",
+                "displayName": "三倍浓缩咖啡",
+                "quantity": 1,
+                "mappingReason": "示范配方采用的可用原版食材",
+                "catalogVersion": "stardew-1.6.15-v1"
+              },
+              {
+                "itemId": "184",
+                "displayName": "牛奶",
+                "quantity": 1,
+                "mappingReason": "示范配方采用的可用原版食材",
+                "catalogVersion": "stardew-1.6.15-v1"
+              },
+              {
+                "itemId": "408",
+                "displayName": "榛子",
+                "quantity": 1,
+                "mappingReason": "示范配方采用的可用原版食材",
+                "catalogVersion": "stardew-1.6.15-v1"
+              },
+              {
+                "itemId": "245",
+                "displayName": "糖",
+                "quantity": 1,
+                "mappingReason": "示范配方采用的可用原版食材",
+                "catalogVersion": "stardew-1.6.15-v1"
+              }
+            ],
+            "recovery": {
+              "edibility": 48
+            },
+            "buff": {
+              "id": "HazelnutLift",
+              "durationMinutes": 60,
+              "isDebuff": false,
+              "attributes": {
+                "farmingLevel": 0,
+                "fishingLevel": 0,
+                "miningLevel": 0,
+                "foragingLevel": 0,
+                "combatLevel": 0,
+                "luckLevel": 0,
+                "attack": 0,
+                "defense": 0,
+                "immunity": 0,
+                "magneticRadius": 0,
+                "maxStamina": 0,
+                "speed": 1
+              }
+            },
+            "sellPrice": 480,
+            "isDrink": true,
+            "recipeUnlock": "DEFAULT"
+          }
+        },
+        "en-US": {
+          "analysis": {
+            "recognizedDish": "Star9ucks Hazelnut Latte",
+            "summary": "Espresso swirls into chilled milk over ice. Stir it to bring out the toasted hazelnut.",
+            "cuisine": "Café drink",
+            "cookingMethods": [
+              "Toasting",
+              "Mixing over ice"
+            ],
+            "flavorProfile": [
+              "Toasted hazelnut",
+              "Coffee",
+              "Creamy"
+            ],
+            "semanticIngredients": [
+              {
+                "name": "Espresso",
+                "normalizedName": "espresso",
+                "visibleConfidence": 1.0,
+                "quantityHint": null
+              },
+              {
+                "name": "Milk",
+                "normalizedName": "milk",
+                "visibleConfidence": 1.0,
+                "quantityHint": null
+              },
+              {
+                "name": "Hazelnuts",
+                "normalizedName": "hazelnuts",
+                "visibleConfidence": 1.0,
+                "quantityHint": null
+              },
+              {
+                "name": "Sugar",
+                "normalizedName": "sugar",
+                "visibleConfidence": 1.0,
+                "quantityHint": null
+              }
+            ],
+            "confidence": 1.0,
+            "safetyNotes": [
+              "Contains milk, hazelnuts and caffeine."
+            ]
+          },
+          "presentation": {
+            "displayName": "Star9ucks Hazelnut Latte",
+            "internalName": "Star9ucksHazelnutLatte",
+            "categoryLabel": "Drink",
+            "description": "Espresso swirls into chilled milk over ice. Stir it to bring out the toasted hazelnut.",
+            "gusComment": "Watch the milk swirl, then give it a stir. Toasted hazelnuts and coffee go so well together.",
+            "tags": [
+              "Coffee",
+              "Hazelnut",
+              "Iced drink"
+            ]
+          },
+          "gameplay": {
+            "ingredients": [
+              {
+                "itemId": "253",
+                "displayName": "Triple Shot Espresso",
+                "quantity": 1,
+                "mappingReason": "Usable vanilla ingredient in the showcase recipe",
+                "catalogVersion": "stardew-1.6.15-v1"
+              },
+              {
+                "itemId": "184",
+                "displayName": "Milk",
+                "quantity": 1,
+                "mappingReason": "Usable vanilla ingredient in the showcase recipe",
+                "catalogVersion": "stardew-1.6.15-v1"
+              },
+              {
+                "itemId": "408",
+                "displayName": "Hazelnut",
+                "quantity": 1,
+                "mappingReason": "Usable vanilla ingredient in the showcase recipe",
+                "catalogVersion": "stardew-1.6.15-v1"
+              },
+              {
+                "itemId": "245",
+                "displayName": "Sugar",
+                "quantity": 1,
+                "mappingReason": "Usable vanilla ingredient in the showcase recipe",
+                "catalogVersion": "stardew-1.6.15-v1"
+              }
+            ],
+            "recovery": {
+              "edibility": 48
+            },
+            "buff": {
+              "id": "HazelnutLift",
+              "durationMinutes": 60,
+              "isDebuff": false,
+              "attributes": {
+                "farmingLevel": 0,
+                "fishingLevel": 0,
+                "miningLevel": 0,
+                "foragingLevel": 0,
+                "combatLevel": 0,
+                "luckLevel": 0,
+                "attack": 0,
+                "defense": 0,
+                "immunity": 0,
+                "magneticRadius": 0,
+                "maxStamina": 0,
+                "speed": 1
+              }
+            },
+            "sellPrice": 480,
+            "isDrink": true,
+            "recipeUnlock": "DEFAULT"
+          }
+        }
+      }
+    },
+    {
+      "dishId": "star9ucks_matcha_frappe",
+      "brand": "Star9ucks",
+      "hasPreview": true,
+      "assets": {
+        "cover": "star9ucks_matcha_frappe/cover.png",
+        "icon16": "star9ucks_matcha_frappe/icon-16.png",
+        "preview": "star9ucks_matcha_frappe/preview.png"
+      },
+      "localizations": {
+        "zh-CN": {
+          "analysis": {
+            "recognizedDish": "鹈鹕抹茶雪顶冰乐",
+            "summary": "微苦的抹茶打成冰沙，顶上挤一圈打发奶油。",
+            "cuisine": "咖啡馆饮品",
+            "cookingMethods": [
+              "搅打冰沙",
+              "挤奶油"
+            ],
+            "flavorProfile": [
+              "抹茶回甘",
+              "绵密奶香",
+              "清凉"
+            ],
+            "semanticIngredients": [
+              {
+                "name": "抹茶",
+                "normalizedName": "抹茶",
+                "visibleConfidence": 1.0,
+                "quantityHint": null
+              },
+              {
+                "name": "牛奶",
+                "normalizedName": "牛奶",
+                "visibleConfidence": 1.0,
+                "quantityHint": null
+              },
+              {
+                "name": "糖",
+                "normalizedName": "糖",
+                "visibleConfidence": 1.0,
+                "quantityHint": null
+              }
+            ],
+            "confidence": 1.0,
+            "safetyNotes": [
+              "含乳制品和咖啡因。"
+            ]
+          },
+          "presentation": {
+            "displayName": "鹈鹕抹茶雪顶冰乐",
+            "internalName": "EmeraldMatchaFrappe",
+            "categoryLabel": "饮品",
+            "description": "微苦的抹茶打成冰沙，顶上挤一圈打发奶油。",
+            "gusComment": "抹茶有一点苦，正好让这层奶油吃起来没那么甜。",
+            "tags": [
+              "抹茶",
+              "冰沙",
+              "雪顶"
+            ]
+          },
+          "gameplay": {
+            "ingredients": [
+              {
+                "itemId": "614",
+                "displayName": "绿茶",
+                "quantity": 1,
+                "mappingReason": "示范配方采用的可用原版食材",
+                "catalogVersion": "stardew-1.6.15-v1"
+              },
+              {
+                "itemId": "184",
+                "displayName": "牛奶",
+                "quantity": 1,
+                "mappingReason": "示范配方采用的可用原版食材",
+                "catalogVersion": "stardew-1.6.15-v1"
+              },
+              {
+                "itemId": "245",
+                "displayName": "糖",
+                "quantity": 1,
+                "mappingReason": "示范配方采用的可用原版食材",
+                "catalogVersion": "stardew-1.6.15-v1"
+              }
+            ],
+            "recovery": {
+              "edibility": 44
+            },
+            "buff": {
+              "id": "MatchaRefresh",
+              "durationMinutes": 90,
+              "isDebuff": false,
+              "attributes": {
+                "farmingLevel": 0,
+                "fishingLevel": 0,
+                "miningLevel": 0,
+                "foragingLevel": 0,
+                "combatLevel": 0,
+                "luckLevel": 0,
+                "attack": 0,
+                "defense": 0,
+                "immunity": 0,
+                "magneticRadius": 0,
+                "maxStamina": 20,
+                "speed": 0
+              }
+            },
+            "sellPrice": 270,
+            "isDrink": true,
+            "recipeUnlock": "DEFAULT"
+          }
+        },
+        "en-US": {
+          "analysis": {
+            "recognizedDish": "Emerald Matcha Frappe",
+            "summary": "An iced matcha blend with a swirl of whipped cream and a touch of bitterness.",
+            "cuisine": "Café drink",
+            "cookingMethods": [
+              "Blending with ice",
+              "Piping whipped cream"
+            ],
+            "flavorProfile": [
+              "Matcha",
+              "Creamy",
+              "Cool"
+            ],
+            "semanticIngredients": [
+              {
+                "name": "Matcha",
+                "normalizedName": "matcha",
+                "visibleConfidence": 1.0,
+                "quantityHint": null
+              },
+              {
+                "name": "Milk",
+                "normalizedName": "milk",
+                "visibleConfidence": 1.0,
+                "quantityHint": null
+              },
+              {
+                "name": "Sugar",
+                "normalizedName": "sugar",
+                "visibleConfidence": 1.0,
+                "quantityHint": null
+              }
+            ],
+            "confidence": 1.0,
+            "safetyNotes": [
+              "Contains dairy and caffeine."
+            ]
+          },
+          "presentation": {
+            "displayName": "Emerald Matcha Frappe",
+            "internalName": "EmeraldMatchaFrappe",
+            "categoryLabel": "Drink",
+            "description": "An iced matcha blend with a swirl of whipped cream and a touch of bitterness.",
+            "gusComment": "That little bit of bitterness keeps the whipped cream from tasting too sweet.",
+            "tags": [
+              "Matcha",
+              "Frappe",
+              "Whipped cream"
+            ]
+          },
+          "gameplay": {
+            "ingredients": [
+              {
+                "itemId": "614",
+                "displayName": "Green Tea",
+                "quantity": 1,
+                "mappingReason": "Usable vanilla ingredient in the showcase recipe",
+                "catalogVersion": "stardew-1.6.15-v1"
+              },
+              {
+                "itemId": "184",
+                "displayName": "Milk",
+                "quantity": 1,
+                "mappingReason": "Usable vanilla ingredient in the showcase recipe",
+                "catalogVersion": "stardew-1.6.15-v1"
+              },
+              {
+                "itemId": "245",
+                "displayName": "Sugar",
+                "quantity": 1,
+                "mappingReason": "Usable vanilla ingredient in the showcase recipe",
+                "catalogVersion": "stardew-1.6.15-v1"
+              }
+            ],
+            "recovery": {
+              "edibility": 44
+            },
+            "buff": {
+              "id": "MatchaRefresh",
+              "durationMinutes": 90,
+              "isDebuff": false,
+              "attributes": {
+                "farmingLevel": 0,
+                "fishingLevel": 0,
+                "miningLevel": 0,
+                "foragingLevel": 0,
+                "combatLevel": 0,
+                "luckLevel": 0,
+                "attack": 0,
+                "defense": 0,
+                "immunity": 0,
+                "magneticRadius": 0,
+                "maxStamina": 20,
+                "speed": 0
+              }
+            },
+            "sellPrice": 270,
+            "isDrink": true,
+            "recipeUnlock": "DEFAULT"
+          }
+        }
+      }
+    },
+    {
+      "dishId": "star9ucks_maple_croissant",
+      "brand": "Star9ucks",
+      "hasPreview": true,
+      "assets": {
+        "cover": "star9ucks_maple_croissant/cover.png",
+        "icon16": "star9ucks_maple_croissant/icon-16.png",
+        "preview": "star9ucks_maple_croissant/preview.png"
+      },
+      "localizations": {
+        "zh-CN": {
+          "analysis": {
+            "recognizedDish": "枫糖黄油可颂",
+            "summary": "刚出炉的黄油可颂刷上枫糖浆，掰开还能看见层层酥皮。",
+            "cuisine": "咖啡馆烘焙",
+            "cookingMethods": [
+              "折叠酥皮",
+              "烘烤",
+              "淋枫糖浆"
+            ],
+            "flavorProfile": [
+              "黄油香",
+              "枫糖甜香",
+              "酥脆"
+            ],
+            "semanticIngredients": [
+              {
+                "name": "面粉",
+                "normalizedName": "面粉",
+                "visibleConfidence": 1.0,
+                "quantityHint": null
+              },
+              {
+                "name": "蛋",
+                "normalizedName": "蛋",
+                "visibleConfidence": 1.0,
+                "quantityHint": null
+              },
+              {
+                "name": "牛奶",
+                "normalizedName": "牛奶",
+                "visibleConfidence": 1.0,
+                "quantityHint": null
+              },
+              {
+                "name": "枫糖浆",
+                "normalizedName": "枫糖浆",
+                "visibleConfidence": 1.0,
+                "quantityHint": null
+              }
+            ],
+            "confidence": 1.0,
+            "safetyNotes": [
+              "含麸质、蛋和乳制品。"
+            ]
+          },
+          "presentation": {
+            "displayName": "枫糖黄油可颂",
+            "internalName": "MapleButterCroissant",
+            "categoryLabel": "烘焙",
+            "description": "刚出炉的黄油可颂刷上枫糖浆，掰开还能看见层层酥皮。",
+            "gusComment": "趁热掰开，酥皮会掉一盘。别忘了蘸一点盘底的枫糖。",
+            "tags": [
+              "烘焙",
+              "枫糖",
+              "可颂"
+            ]
+          },
+          "gameplay": {
+            "ingredients": [
+              {
+                "itemId": "246",
+                "displayName": "大麦粉",
+                "quantity": 1,
+                "mappingReason": "示范配方采用的可用原版食材",
+                "catalogVersion": "stardew-1.6.15-v1"
+              },
+              {
+                "itemId": "176",
+                "displayName": "蛋",
+                "quantity": 1,
+                "mappingReason": "示范配方采用的可用原版食材",
+                "catalogVersion": "stardew-1.6.15-v1"
+              },
+              {
+                "itemId": "184",
+                "displayName": "牛奶",
+                "quantity": 1,
+                "mappingReason": "示范配方采用的可用原版食材",
+                "catalogVersion": "stardew-1.6.15-v1"
+              },
+              {
+                "itemId": "724",
+                "displayName": "枫糖浆",
+                "quantity": 1,
+                "mappingReason": "示范配方采用的可用原版食材",
+                "catalogVersion": "stardew-1.6.15-v1"
+              }
+            ],
+            "recovery": {
+              "edibility": 52
+            },
+            "buff": {
+              "id": "MapleMorning",
+              "durationMinutes": 60,
+              "isDebuff": false,
+              "attributes": {
+                "farmingLevel": 0,
+                "fishingLevel": 0,
+                "miningLevel": 0,
+                "foragingLevel": 0,
+                "combatLevel": 0,
+                "luckLevel": 1,
+                "attack": 0,
+                "defense": 0,
+                "immunity": 0,
+                "magneticRadius": 0,
+                "maxStamina": 0,
+                "speed": 0
+              }
+            },
+            "sellPrice": 325,
+            "isDrink": false,
+            "recipeUnlock": "DEFAULT"
+          }
+        },
+        "en-US": {
+          "analysis": {
+            "recognizedDish": "Maple Butter Croissant",
+            "summary": "A flaky butter croissant finished with a thin drizzle of maple syrup while it is still warm.",
+            "cuisine": "Café pastry",
+            "cookingMethods": [
+              "Laminating dough",
+              "Baking",
+              "Glazing with maple syrup"
+            ],
+            "flavorProfile": [
+              "Buttery",
+              "Maple",
+              "Flaky"
+            ],
+            "semanticIngredients": [
+              {
+                "name": "Flour",
+                "normalizedName": "flour",
+                "visibleConfidence": 1.0,
+                "quantityHint": null
+              },
+              {
+                "name": "Egg",
+                "normalizedName": "egg",
+                "visibleConfidence": 1.0,
+                "quantityHint": null
+              },
+              {
+                "name": "Milk",
+                "normalizedName": "milk",
+                "visibleConfidence": 1.0,
+                "quantityHint": null
+              },
+              {
+                "name": "Maple syrup",
+                "normalizedName": "maple syrup",
+                "visibleConfidence": 1.0,
+                "quantityHint": null
+              }
+            ],
+            "confidence": 1.0,
+            "safetyNotes": [
+              "Contains gluten, egg and dairy."
+            ]
+          },
+          "presentation": {
+            "displayName": "Maple Butter Croissant",
+            "internalName": "MapleButterCroissant",
+            "categoryLabel": "Pastry",
+            "description": "A flaky butter croissant finished with a thin drizzle of maple syrup while it is still warm.",
+            "gusComment": "Tear it open while it’s warm. The flakes go everywhere, and you can mop up the maple syrup with the last bite.",
+            "tags": [
+              "Pastry",
+              "Maple",
+              "Croissant"
+            ]
+          },
+          "gameplay": {
+            "ingredients": [
+              {
+                "itemId": "246",
+                "displayName": "Wheat Flour",
+                "quantity": 1,
+                "mappingReason": "Usable vanilla ingredient in the showcase recipe",
+                "catalogVersion": "stardew-1.6.15-v1"
+              },
+              {
+                "itemId": "176",
+                "displayName": "Egg",
+                "quantity": 1,
+                "mappingReason": "Usable vanilla ingredient in the showcase recipe",
+                "catalogVersion": "stardew-1.6.15-v1"
+              },
+              {
+                "itemId": "184",
+                "displayName": "Milk",
+                "quantity": 1,
+                "mappingReason": "Usable vanilla ingredient in the showcase recipe",
+                "catalogVersion": "stardew-1.6.15-v1"
+              },
+              {
+                "itemId": "724",
+                "displayName": "Maple Syrup",
+                "quantity": 1,
+                "mappingReason": "Usable vanilla ingredient in the showcase recipe",
+                "catalogVersion": "stardew-1.6.15-v1"
+              }
+            ],
+            "recovery": {
+              "edibility": 52
+            },
+            "buff": {
+              "id": "MapleMorning",
+              "durationMinutes": 60,
+              "isDebuff": false,
+              "attributes": {
+                "farmingLevel": 0,
+                "fishingLevel": 0,
+                "miningLevel": 0,
+                "foragingLevel": 0,
+                "combatLevel": 0,
+                "luckLevel": 1,
+                "attack": 0,
+                "defense": 0,
+                "immunity": 0,
+                "magneticRadius": 0,
+                "maxStamina": 0,
+                "speed": 0
+              }
+            },
+            "sellPrice": 325,
+            "isDrink": false,
+            "recipeUnlock": "DEFAULT"
+          }
+        }
+      }
+    },
+    {
+      "dishId": "kutea_cheese_grape",
+      "brand": "KuTea",
+      "hasPreview": false,
+      "assets": {
+        "cover": "kutea_cheese_grape/cover.png",
+        "icon16": "kutea_cheese_grape/icon-16.png"
+      },
+      "localizations": {
+        "zh-CN": {
+          "analysis": {
+            "recognizedDish": "芝芝多肉紫提苦茶",
+            "summary": "冰绿茶里加紫葡萄果肉，薄盐奶酪奶盖浮在上面。",
+            "cuisine": "新中式茶饮",
+            "cookingMethods": [
+              "冲泡",
+              "冷却调和",
+              "打发奶盖"
+            ],
+            "flavorProfile": [
+              "葡萄酸甜",
+              "茶香",
+              "奶酪微咸"
+            ],
+            "semanticIngredients": [
+              {
+                "name": "绿茶",
+                "normalizedName": "绿茶",
+                "visibleConfidence": 1.0,
+                "quantityHint": null
+              },
+              {
+                "name": "葡萄",
+                "normalizedName": "葡萄",
+                "visibleConfidence": 1.0,
+                "quantityHint": null
+              },
+              {
+                "name": "奶酪",
+                "normalizedName": "奶酪",
+                "visibleConfidence": 1.0,
+                "quantityHint": null
+              },
+              {
+                "name": "糖",
+                "normalizedName": "糖",
+                "visibleConfidence": 1.0,
+                "quantityHint": null
+              }
+            ],
+            "confidence": 1.0,
+            "safetyNotes": [
+              "含乳制品和咖啡因。"
+            ]
+          },
+          "presentation": {
+            "displayName": "芝芝多肉紫提苦茶",
+            "internalName": "KuTeaCheeseFoamGrape",
+            "categoryLabel": "饮品",
+            "description": "冰绿茶里加紫葡萄果肉，薄盐奶酪奶盖浮在上面。",
+            "gusComment": "从杯沿喝一口，先尝到一点咸香，下边才是葡萄的酸甜。",
+            "tags": [
+              "葡萄",
+              "奶盖",
+              "冰茶"
+            ]
+          },
+          "gameplay": {
+            "ingredients": [
+              {
+                "itemId": "614",
+                "displayName": "绿茶",
+                "quantity": 1,
+                "mappingReason": "示范配方采用的可用原版食材",
+                "catalogVersion": "stardew-1.6.15-v1"
+              },
+              {
+                "itemId": "398",
+                "displayName": "葡萄",
+                "quantity": 2,
+                "mappingReason": "示范配方采用的可用原版食材",
+                "catalogVersion": "stardew-1.6.15-v1"
+              },
+              {
+                "itemId": "424",
+                "displayName": "奶酪",
+                "quantity": 1,
+                "mappingReason": "示范配方采用的可用原版食材",
+                "catalogVersion": "stardew-1.6.15-v1"
+              },
+              {
+                "itemId": "245",
+                "displayName": "糖",
+                "quantity": 1,
+                "mappingReason": "示范配方采用的可用原版食材",
+                "catalogVersion": "stardew-1.6.15-v1"
+              }
+            ],
+            "recovery": {
+              "edibility": 40
+            },
+            "buff": null,
+            "sellPrice": 290,
+            "isDrink": true,
+            "recipeUnlock": "DEFAULT"
+          }
+        },
+        "en-US": {
+          "analysis": {
+            "recognizedDish": "KuTea Cheese Foam Grape",
+            "summary": "Iced green tea with purple grape pulp and a lightly salted cheese foam.",
+            "cuisine": "Chinese teahouse drink",
+            "cookingMethods": [
+              "Brewing",
+              "Mixing chilled tea",
+              "Whipping cheese foam"
+            ],
+            "flavorProfile": [
+              "Sweet-tart grape",
+              "Green tea",
+              "Lightly salted"
+            ],
+            "semanticIngredients": [
+              {
+                "name": "Green tea",
+                "normalizedName": "green tea",
+                "visibleConfidence": 1.0,
+                "quantityHint": null
+              },
+              {
+                "name": "Grapes",
+                "normalizedName": "grapes",
+                "visibleConfidence": 1.0,
+                "quantityHint": null
+              },
+              {
+                "name": "Cheese",
+                "normalizedName": "cheese",
+                "visibleConfidence": 1.0,
+                "quantityHint": null
+              },
+              {
+                "name": "Sugar",
+                "normalizedName": "sugar",
+                "visibleConfidence": 1.0,
+                "quantityHint": null
+              }
+            ],
+            "confidence": 1.0,
+            "safetyNotes": [
+              "Contains dairy and caffeine."
+            ]
+          },
+          "presentation": {
+            "displayName": "KuTea Cheese Foam Grape",
+            "internalName": "KuTeaCheeseFoamGrape",
+            "categoryLabel": "Drink",
+            "description": "Iced green tea with purple grape pulp and a lightly salted cheese foam.",
+            "gusComment": "Sip from the rim. You’ll get the savory foam first, then the sweet-tart grape.",
+            "tags": [
+              "Grape",
+              "Cheese foam",
+              "Iced tea"
+            ]
+          },
+          "gameplay": {
+            "ingredients": [
+              {
+                "itemId": "614",
+                "displayName": "Green Tea",
+                "quantity": 1,
+                "mappingReason": "Usable vanilla ingredient in the showcase recipe",
+                "catalogVersion": "stardew-1.6.15-v1"
+              },
+              {
+                "itemId": "398",
+                "displayName": "Grape",
+                "quantity": 2,
+                "mappingReason": "Usable vanilla ingredient in the showcase recipe",
+                "catalogVersion": "stardew-1.6.15-v1"
+              },
+              {
+                "itemId": "424",
+                "displayName": "Cheese",
+                "quantity": 1,
+                "mappingReason": "Usable vanilla ingredient in the showcase recipe",
+                "catalogVersion": "stardew-1.6.15-v1"
+              },
+              {
+                "itemId": "245",
+                "displayName": "Sugar",
+                "quantity": 1,
+                "mappingReason": "Usable vanilla ingredient in the showcase recipe",
+                "catalogVersion": "stardew-1.6.15-v1"
+              }
+            ],
+            "recovery": {
+              "edibility": 40
+            },
+            "buff": null,
+            "sellPrice": 290,
+            "isDrink": true,
+            "recipeUnlock": "DEFAULT"
+          }
+        }
+      }
+    },
+    {
+      "dishId": "kutea_peach_oolong",
+      "brand": "KuTea",
+      "hasPreview": false,
+      "assets": {
+        "cover": "kutea_peach_oolong/cover.png",
+        "icon16": "kutea_peach_oolong/icon-16.png"
+      },
+      "localizations": {
+        "zh-CN": {
+          "analysis": {
+            "recognizedDish": "蜜桃轻乳苦茶",
+            "summary": "把桃肉和冰牛奶加进冷茶里。入口先是桃子的甜，喝完还有淡淡的茶香。",
+            "cuisine": "新中式茶饮",
+            "cookingMethods": [
+              "冲泡",
+              "切配桃肉",
+              "加冰调和"
+            ],
+            "flavorProfile": [
+              "蜜桃香",
+              "轻乳香",
+              "清茶回味"
+            ],
+            "semanticIngredients": [
+              {
+                "name": "绿茶",
+                "normalizedName": "绿茶",
+                "visibleConfidence": 1.0,
+                "quantityHint": null
+              },
+              {
+                "name": "桃子",
+                "normalizedName": "桃子",
+                "visibleConfidence": 1.0,
+                "quantityHint": null
+              },
+              {
+                "name": "牛奶",
+                "normalizedName": "牛奶",
+                "visibleConfidence": 1.0,
+                "quantityHint": null
+              },
+              {
+                "name": "糖",
+                "normalizedName": "糖",
+                "visibleConfidence": 1.0,
+                "quantityHint": null
+              }
+            ],
+            "confidence": 1.0,
+            "safetyNotes": [
+              "含牛奶和咖啡因。"
+            ]
+          },
+          "presentation": {
+            "displayName": "蜜桃轻乳苦茶",
+            "internalName": "KuTeaPeachMilkTea",
+            "categoryLabel": "饮品",
+            "description": "把桃肉和冰牛奶加进冷茶里。入口先是桃子的甜，喝完还有淡淡的茶香。",
+            "gusComment": "有桃肉就够甜了。给它留一点茶味，才喝得出这一口的清爽。",
+            "tags": [
+              "蜜桃",
+              "轻乳茶",
+              "冰饮"
+            ]
+          },
+          "gameplay": {
+            "ingredients": [
+              {
+                "itemId": "614",
+                "displayName": "绿茶",
+                "quantity": 1,
+                "mappingReason": "示范配方采用的可用原版食材",
+                "catalogVersion": "stardew-1.6.15-v1"
+              },
+              {
+                "itemId": "636",
+                "displayName": "桃子",
+                "quantity": 1,
+                "mappingReason": "示范配方采用的可用原版食材",
+                "catalogVersion": "stardew-1.6.15-v1"
+              },
+              {
+                "itemId": "184",
+                "displayName": "牛奶",
+                "quantity": 1,
+                "mappingReason": "示范配方采用的可用原版食材",
+                "catalogVersion": "stardew-1.6.15-v1"
+              },
+              {
+                "itemId": "245",
+                "displayName": "糖",
+                "quantity": 1,
+                "mappingReason": "示范配方采用的可用原版食材",
+                "catalogVersion": "stardew-1.6.15-v1"
+              }
+            ],
+            "recovery": {
+              "edibility": 36
+            },
+            "buff": null,
+            "sellPrice": 240,
+            "isDrink": true,
+            "recipeUnlock": "DEFAULT"
+          }
+        },
+        "en-US": {
+          "analysis": {
+            "recognizedDish": "KuTea Peach Milk Tea",
+            "summary": "Chilled tea with milk and diced peach, sweet up front with a light tea finish.",
+            "cuisine": "Chinese teahouse drink",
+            "cookingMethods": [
+              "Brewing",
+              "Dicing peaches",
+              "Mixing over ice"
+            ],
+            "flavorProfile": [
+              "Ripe peach",
+              "Light milk",
+              "Gentle tea"
+            ],
+            "semanticIngredients": [
+              {
+                "name": "Green tea",
+                "normalizedName": "green tea",
+                "visibleConfidence": 1.0,
+                "quantityHint": null
+              },
+              {
+                "name": "Peach",
+                "normalizedName": "peach",
+                "visibleConfidence": 1.0,
+                "quantityHint": null
+              },
+              {
+                "name": "Milk",
+                "normalizedName": "milk",
+                "visibleConfidence": 1.0,
+                "quantityHint": null
+              },
+              {
+                "name": "Sugar",
+                "normalizedName": "sugar",
+                "visibleConfidence": 1.0,
+                "quantityHint": null
+              }
+            ],
+            "confidence": 1.0,
+            "safetyNotes": [
+              "Contains milk and caffeine."
+            ]
+          },
+          "presentation": {
+            "displayName": "KuTea Peach Milk Tea",
+            "internalName": "KuTeaPeachMilkTea",
+            "categoryLabel": "Drink",
+            "description": "Chilled tea with milk and diced peach, sweet up front with a light tea finish.",
+            "gusComment": "Ripe peaches bring plenty of sweetness. Leave a little room for the tea to come through.",
+            "tags": [
+              "Peach",
+              "Milk tea",
+              "Iced drink"
+            ]
+          },
+          "gameplay": {
+            "ingredients": [
+              {
+                "itemId": "614",
+                "displayName": "Green Tea",
+                "quantity": 1,
+                "mappingReason": "Usable vanilla ingredient in the showcase recipe",
+                "catalogVersion": "stardew-1.6.15-v1"
+              },
+              {
+                "itemId": "636",
+                "displayName": "Peach",
+                "quantity": 1,
+                "mappingReason": "Usable vanilla ingredient in the showcase recipe",
+                "catalogVersion": "stardew-1.6.15-v1"
+              },
+              {
+                "itemId": "184",
+                "displayName": "Milk",
+                "quantity": 1,
+                "mappingReason": "Usable vanilla ingredient in the showcase recipe",
+                "catalogVersion": "stardew-1.6.15-v1"
+              },
+              {
+                "itemId": "245",
+                "displayName": "Sugar",
+                "quantity": 1,
+                "mappingReason": "Usable vanilla ingredient in the showcase recipe",
+                "catalogVersion": "stardew-1.6.15-v1"
+              }
+            ],
+            "recovery": {
+              "edibility": 36
+            },
+            "buff": null,
+            "sellPrice": 240,
+            "isDrink": true,
+            "recipeUnlock": "DEFAULT"
+          }
+        }
+      }
+    },
+    {
+      "dishId": "kutea_strawberry_tart",
+      "brand": "KuTea",
+      "hasPreview": false,
+      "assets": {
+        "cover": "kutea_strawberry_tart/cover.png",
+        "icon16": "kutea_strawberry_tart/icon-16.png"
+      },
+      "localizations": {
+        "zh-CN": {
+          "analysis": {
+            "recognizedDish": "草莓奶酪茶点酥",
+            "summary": "酥挞里装着奶酪馅，面上排一圈新鲜草莓。",
+            "cuisine": "新中式茶点",
+            "cookingMethods": [
+              "烘烤挞壳",
+              "填馅",
+              "切配草莓"
+            ],
+            "flavorProfile": [
+              "草莓酸甜",
+              "奶酪香",
+              "酥脆"
+            ],
+            "semanticIngredients": [
+              {
+                "name": "面粉",
+                "normalizedName": "面粉",
+                "visibleConfidence": 1.0,
+                "quantityHint": null
+              },
+              {
+                "name": "草莓",
+                "normalizedName": "草莓",
+                "visibleConfidence": 1.0,
+                "quantityHint": null
+              },
+              {
+                "name": "奶酪",
+                "normalizedName": "奶酪",
+                "visibleConfidence": 1.0,
+                "quantityHint": null
+              },
+              {
+                "name": "蛋",
+                "normalizedName": "蛋",
+                "visibleConfidence": 1.0,
+                "quantityHint": null
+              }
+            ],
+            "confidence": 1.0,
+            "safetyNotes": [
+              "含麸质、蛋和乳制品。"
+            ]
+          },
+          "presentation": {
+            "displayName": "草莓奶酪茶点酥",
+            "internalName": "KuTeaStrawberryCheeseTart",
+            "categoryLabel": "茶点",
+            "description": "酥挞里装着奶酪馅，面上排一圈新鲜草莓。",
+            "gusComment": "草莓的那点酸刚好。配热茶吃，挞壳还是脆的。",
+            "tags": [
+              "草莓",
+              "奶酪",
+              "茶点"
+            ]
+          },
+          "gameplay": {
+            "ingredients": [
+              {
+                "itemId": "246",
+                "displayName": "大麦粉",
+                "quantity": 1,
+                "mappingReason": "示范配方采用的可用原版食材",
+                "catalogVersion": "stardew-1.6.15-v1"
+              },
+              {
+                "itemId": "400",
+                "displayName": "草莓",
+                "quantity": 2,
+                "mappingReason": "示范配方采用的可用原版食材",
+                "catalogVersion": "stardew-1.6.15-v1"
+              },
+              {
+                "itemId": "424",
+                "displayName": "奶酪",
+                "quantity": 1,
+                "mappingReason": "示范配方采用的可用原版食材",
+                "catalogVersion": "stardew-1.6.15-v1"
+              },
+              {
+                "itemId": "176",
+                "displayName": "蛋",
+                "quantity": 1,
+                "mappingReason": "示范配方采用的可用原版食材",
+                "catalogVersion": "stardew-1.6.15-v1"
+              }
+            ],
+            "recovery": {
+              "edibility": 48
+            },
+            "buff": null,
+            "sellPrice": 310,
+            "isDrink": false,
+            "recipeUnlock": "DEFAULT"
+          }
+        },
+        "en-US": {
+          "analysis": {
+            "recognizedDish": "KuTea Strawberry Cheese Tart",
+            "summary": "A crisp pastry shell with a smooth cheese filling and a fan of fresh strawberries.",
+            "cuisine": "Chinese teahouse pastry",
+            "cookingMethods": [
+              "Baking the tart shell",
+              "Filling",
+              "Slicing strawberries"
+            ],
+            "flavorProfile": [
+              "Sweet-tart strawberry",
+              "Cream cheese",
+              "Crisp"
+            ],
+            "semanticIngredients": [
+              {
+                "name": "Flour",
+                "normalizedName": "flour",
+                "visibleConfidence": 1.0,
+                "quantityHint": null
+              },
+              {
+                "name": "Strawberries",
+                "normalizedName": "strawberries",
+                "visibleConfidence": 1.0,
+                "quantityHint": null
+              },
+              {
+                "name": "Cheese",
+                "normalizedName": "cheese",
+                "visibleConfidence": 1.0,
+                "quantityHint": null
+              },
+              {
+                "name": "Egg",
+                "normalizedName": "egg",
+                "visibleConfidence": 1.0,
+                "quantityHint": null
+              }
+            ],
+            "confidence": 1.0,
+            "safetyNotes": [
+              "Contains gluten, egg and dairy."
+            ]
+          },
+          "presentation": {
+            "displayName": "KuTea Strawberry Cheese Tart",
+            "internalName": "KuTeaStrawberryCheeseTart",
+            "categoryLabel": "Tea pastry",
+            "description": "A crisp pastry shell with a smooth cheese filling and a fan of fresh strawberries.",
+            "gusComment": "The tart berries are just right. Have it with hot tea while the crust is still crisp.",
+            "tags": [
+              "Strawberry",
+              "Cheese",
+              "Tea pastry"
+            ]
+          },
+          "gameplay": {
+            "ingredients": [
+              {
+                "itemId": "246",
+                "displayName": "Wheat Flour",
+                "quantity": 1,
+                "mappingReason": "Usable vanilla ingredient in the showcase recipe",
+                "catalogVersion": "stardew-1.6.15-v1"
+              },
+              {
+                "itemId": "400",
+                "displayName": "Strawberry",
+                "quantity": 2,
+                "mappingReason": "Usable vanilla ingredient in the showcase recipe",
+                "catalogVersion": "stardew-1.6.15-v1"
+              },
+              {
+                "itemId": "424",
+                "displayName": "Cheese",
+                "quantity": 1,
+                "mappingReason": "Usable vanilla ingredient in the showcase recipe",
+                "catalogVersion": "stardew-1.6.15-v1"
+              },
+              {
+                "itemId": "176",
+                "displayName": "Egg",
+                "quantity": 1,
+                "mappingReason": "Usable vanilla ingredient in the showcase recipe",
+                "catalogVersion": "stardew-1.6.15-v1"
+              }
+            ],
+            "recovery": {
+              "edibility": 48
+            },
+            "buff": null,
+            "sellPrice": 310,
+            "isDrink": false,
+            "recipeUnlock": "DEFAULT"
+          }
+        }
+      }
+    }
+  ],
+  "menus": [
+    {
+      "menuId": "star9ucks_menu",
+      "menuSlug": "star9ucks-menu",
+      "templateId": "star9ucks-chalk",
+      "origin": "SEEDED",
+      "layoutPreset": "FREEFORM",
+      "localizations": {
+        "zh-CN": {
+          "title": "星九克",
+          "subtitle": "咖啡与烘焙"
+        },
+        "en-US": {
+          "title": "Star9ucks",
+          "subtitle": "Coffee & Pastries"
+        }
+      },
+      "items": [
+        {
+          "itemId": "hazelnut-latte",
+          "dishId": "star9ucks_hazelnut_latte",
+          "displayMode": "PREVIEW",
+          "orderIndex": 0,
+          "x": 0.11,
+          "y": 0.168,
+          "w": 0.78,
+          "h": 0.214
+        },
+        {
+          "itemId": "matcha-frappe",
+          "dishId": "star9ucks_matcha_frappe",
+          "displayMode": "ORIGINAL",
+          "orderIndex": 1,
+          "x": 0.11,
+          "y": 0.422,
+          "w": 0.78,
+          "h": 0.214
+        },
+        {
+          "itemId": "maple-croissant",
+          "dishId": "star9ucks_maple_croissant",
+          "displayMode": "PIXEL_ICON",
+          "orderIndex": 2,
+          "x": 0.11,
+          "y": 0.676,
+          "w": 0.78,
+          "h": 0.214
+        }
+      ]
+    },
+    {
+      "menuId": "kutea_menu",
+      "menuSlug": "kutea-menu",
+      "templateId": "kutea-scroll",
+      "origin": "SEEDED",
+      "layoutPreset": "FREEFORM",
+      "localizations": {
+        "zh-CN": {
+          "title": "苦茶",
+          "subtitle": "新中式茶饮与茶点"
+        },
+        "en-US": {
+          "title": "KuTea",
+          "subtitle": "Tea & Pastries"
+        }
+      },
+      "items": [
+        {
+          "itemId": "cheese-grape",
+          "dishId": "kutea_cheese_grape",
+          "displayMode": "ORIGINAL",
+          "orderIndex": 0,
+          "x": 0.11,
+          "y": 0.168,
+          "w": 0.78,
+          "h": 0.214
+        },
+        {
+          "itemId": "peach-milk-tea",
+          "dishId": "kutea_peach_oolong",
+          "displayMode": "ORIGINAL",
+          "orderIndex": 1,
+          "x": 0.11,
+          "y": 0.422,
+          "w": 0.78,
+          "h": 0.214
+        },
+        {
+          "itemId": "strawberry-tart",
+          "dishId": "kutea_strawberry_tart",
+          "displayMode": "PIXEL_ICON",
+          "orderIndex": 2,
+          "x": 0.11,
+          "y": 0.676,
+          "w": 0.78,
+          "h": 0.214
+        }
+      ]
+    }
+  ]
+}

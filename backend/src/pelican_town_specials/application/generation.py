@@ -46,6 +46,7 @@ class GenerationService:
         draft_id: UUID,
         *,
         restart: bool = False,
+        generate_preview: bool = False,
         regeneration_instructions: str | None = None,
     ) -> AsyncIterator[str]:
         """Validate the draft and start a generation attempt.
@@ -58,7 +59,7 @@ class GenerationService:
         of a broken stream.
         """
         try:
-            kind = self._resolve_kind(draft_id)
+            kind = self._resolve_kind(draft_id, generate_preview=generate_preview)
         except AppError:
             # This boundary runs before an attempt exists.  Keep the public
             # error response unchanged while exposing only the frozen reason.
@@ -74,6 +75,7 @@ class GenerationService:
                 kind=kind,
                 requestId=uuid4(),
                 restart=restart,
+                generate_preview=generate_preview,
                 regenerationInstructions=regeneration_instructions,
             )
         except (TypeError, ValueError) as exc:
@@ -150,7 +152,9 @@ class GenerationService:
             attempt=public_attempt,
         )
 
-    def _resolve_kind(self, draft_id: UUID) -> GenerationAttemptKind:
+    def _resolve_kind(
+        self, draft_id: UUID, *, generate_preview: bool
+    ) -> GenerationAttemptKind:
         draft = self._get_draft(draft_id)
         if draft.mode is DraftMode.BLUEPRINT:
             if draft.status in (
@@ -159,7 +163,12 @@ class GenerationService:
                 DraftStatus.FAILED,
             ):
                 return GenerationAttemptKind.INITIAL
-            if draft.status is DraftStatus.STALE_PREVIEW:
+            if draft.status is DraftStatus.STALE_PREVIEW or (
+                draft.status is DraftStatus.REVIEWABLE
+                and generate_preview
+                and draft.visuals is not None
+                and draft.visuals.icon_16_asset_id is not None
+            ):
                 return GenerationAttemptKind.BLUEPRINT_PREVIEW
             raise _illegal_state_error(draft)
         if draft.status in (

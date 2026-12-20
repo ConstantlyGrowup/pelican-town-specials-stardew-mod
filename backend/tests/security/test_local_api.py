@@ -73,7 +73,8 @@ def test_mutation_rejects_foreign_origin(local_client: tuple[TestClient, Securit
         "/api/v1/settings/provider",
         json={
             "providerKind": "OPENAI_COMPATIBLE",
-            "baseUrl": "https://example.test/v1",
+            "chatBaseUrl": "https://example.test/v1",
+            "imageBaseUrl": "https://example.test/v1",
             "visionModel": "vision-model",
             "textModel": "text-model",
             "imageModel": "image-model",
@@ -100,7 +101,8 @@ def test_mutation_requires_csrf(local_client: tuple[TestClient, SecurityState]) 
         "/api/v1/settings/provider",
         json={
             "providerKind": "OPENAI_COMPATIBLE",
-            "baseUrl": "https://example.test/v1",
+            "chatBaseUrl": "https://example.test/v1",
+            "imageBaseUrl": "https://example.test/v1",
             "visionModel": "vision-model",
             "textModel": "text-model",
             "imageModel": "image-model",

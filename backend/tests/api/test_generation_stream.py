@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import asyncio
+import io
 import json
 import time
+import zipfile
 from contextlib import suppress
 from dataclasses import dataclass
 from pathlib import Path
@@ -154,14 +156,16 @@ def _create_ask_gus_draft(
     return response.json()["draftId"]
 
 
+@pytest.mark.parametrize("generate_preview", [None, False, True])
 def test_generate_streams_ndjson_to_success(
-    gen_services: GenServices, gen_auth_client: ApiClient
+    gen_services: GenServices, gen_auth_client: ApiClient, generate_preview: bool | None
 ) -> None:
     draft_id = _create_ask_gus_draft(gen_services, gen_auth_client)
 
     response = gen_auth_client.client.post(
         f"/api/v1/drafts/{draft_id}/generate",
         headers=gen_auth_client.mutation_headers,
+        **({"json": {"generatePreview": generate_preview}} if generate_preview is not None else {}),
     )
     assert response.status_code == 200
     assert response.headers["content-type"].startswith(
@@ -176,23 +180,77 @@ def test_generate_streams_ndjson_to_success(
     assert types[0] == "attempt.started"
     assert types[-1] == "attempt.succeeded"
     assert "stage.succeeded" in types
-    assert gen_services.gateway.calls == [
-        "analyze",
-        "design",
-        "image",
-        "image",
-    ]
+    assert gen_services.gateway.calls == ["analyze", "design"] + ["image"] * (
+        2 if generate_preview else 1
+    )
 
     progress = gen_auth_client.client.get(
         f"/api/v1/drafts/{draft_id}/generation",
         headers=gen_auth_client.session_headers,
     )
     assert progress.status_code == 200
-    assert progress.json()["attempt"]["trialUsed"] is False
-    assert progress.json()["attempt"]["trialRemaining"] is None
+    attempt = progress.json()["attempt"]
+    assert attempt["trialUsed"] is False
+    assert attempt["trialRemaining"] is None
+    assert attempt["generatePreview"] is bool(generate_preview)
+    preview_stage = GenerationStage.PREVIEW_ART_GENERATION_AND_COMPOSITION.value
+    assert next(s["status"] for s in attempt["stages"] if s["stage"] == preview_stage) == (
+        "SUCCEEDED" if generate_preview else "SKIPPED"
+    )
+    assert [
+        event["type"] for event in events if event.get("stage") == preview_stage
+    ] == (["stage.started", "stage.succeeded"] if generate_preview else ["stage.skipped"])
 
     saved = gen_services.draft_repository.get(draft_id)
     assert saved.status.value == "REVIEWABLE"
+    assert saved.visuals is not None and saved.visuals.icon_16_asset_id is not None
+    assert (saved.visuals.preview_asset_id is not None) is bool(generate_preview)
+    archived = gen_auth_client.client.post(
+        f"/api/v1/drafts/{draft_id}/archive",
+        headers={**gen_auth_client.mutation_headers, "Idempotency-Key": "accept-gus"},
+    )
+    assert archived.status_code == 201, archived.text
+    dish_id = archived.json()["dishId"]
+    listing = gen_auth_client.client.get(
+        "/api/v1/cookbook", headers=gen_auth_client.session_headers
+    )
+    detail = gen_auth_client.client.get(
+        f"/api/v1/cookbook/{dish_id}", headers=gen_auth_client.session_headers
+    )
+    assert listing.status_code == detail.status_code == 200
+    for dish in (listing.json()["items"][0], detail.json()):
+        assert dish["dishId"] == dish_id
+        assert dish["originalImageAssetId"] == str(saved.source.original_image_asset_id)
+        assert dish["icon16AssetId"] == str(saved.visuals.icon_16_asset_id)
+        assert dish["previewAssetId"] == (
+            str(saved.visuals.preview_asset_id) if generate_preview else None
+        )
+    assert detail.json()["visuals"]["previewAssetId"] == detail.json()["previewAssetId"]
+
+    export = gen_auth_client.client.post(
+        "/api/v1/exports",
+        headers={**gen_auth_client.mutation_headers, "Idempotency-Key": "export-gus"},
+        json={
+            "dishIds": [dish_id],
+            "packDisplayName": "Gus menu",
+            "packSlug": "GusMenu",
+            "version": "1.0.0",
+            "description": "Example menu",
+            "language": "en-US",
+        },
+    )
+    assert export.status_code == 201, export.text
+    assert export.json()["status"] == "SUCCEEDED", export.text
+    zip_response = gen_auth_client.client.get(
+        f"/api/v1/exports/{export.json()['exportId']}/download",
+        headers=gen_auth_client.session_headers,
+    )
+    assert zip_response.status_code == 200
+    with zipfile.ZipFile(io.BytesIO(zip_response.content)) as bundle:
+        assert bundle.testzip() is None
+        root = bundle.namelist()[0].partition("/")[0]
+        assert f"{root}/assets/objects.png" in bundle.namelist()
+        assert json.loads(bundle.read(f"{root}/content.json"))["Changes"]
 
 
 def test_generate_missing_draft_returns_404(
@@ -630,8 +688,8 @@ async def test_progress_while_generating_returns_current_attempt(
             assert "stages" in attempt
             # totalStages is the full run total, not the count reached so far
             # (the frontend renders "completed/total" from this pair).
-            assert attempt["totalStages"] == 9
-            assert len(attempt["stages"]) <= attempt["totalStages"]
+            assert attempt["totalStages"] == 8
+            assert sum(s["status"] != "SKIPPED" for s in attempt["stages"]) == 8
             # Internal field must never leak to the client.
             assert "candidateRecordPath" not in attempt
             assert "candidate_record_path" not in attempt
@@ -729,7 +787,7 @@ def test_regeneration_instructions_body_reaches_design_prompt(
     assert response.status_code == 200
     events = [json.loads(line) for line in response.text.splitlines() if line]
     assert events[-1]["type"] == "attempt.succeeded"
-    assert gen_services.gateway.calls == ["analyze", "design", "image", "image"]
+    assert gen_services.gateway.calls == ["analyze", "design", "image"]
     assert len(gen_services.gateway.design_requests) == 1
     design = gen_services.gateway.design_requests[0]
     assert getattr(design, "regeneration_instructions", None) == (
@@ -781,7 +839,7 @@ def test_regeneration_instructions_trim_and_length_limits(
         json={"regenerationInstructions": "   "},
     )
     assert response.status_code == 200
-    assert gen_services.gateway.calls == ["analyze", "design", "image", "image"]
+    assert gen_services.gateway.calls == ["analyze", "design", "image"]
     gen_services.gateway.calls.clear()
 
     # A non-string body is a plain validation failure.

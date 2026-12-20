@@ -21,6 +21,8 @@ from pelican_town_specials.application.settings import (
 from pelican_town_specials.domain.common import Language
 from pelican_town_specials.domain.dish import DishAnalysis
 from pelican_town_specials.domain.errors import AppError
+from pelican_town_specials.observability.redaction import redact_text
+from pelican_town_specials.persistence.secret_store import ProviderChannel
 from pelican_town_specials.providers.contracts import (
     AskGusDesignRequest,
     CanonicalIconComparisonRequest,
@@ -71,6 +73,10 @@ TModel = TypeVar("TModel", bound=BaseModel)
 
 _MAX_IMAGE_BYTES = 20 * 1024 * 1024
 MAX_REPAIRS = 2
+_CHANNEL_NAMES = {
+    ProviderChannel.CHAT: "对话与视觉通道",
+    ProviderChannel.IMAGE: "图像生成通道",
+}
 
 
 async def _default_sleep(delay: float) -> None:
@@ -125,7 +131,6 @@ class OpenAICompatibleGateway:
         content = await self._chat_structured(
             model=self._settings.vision_model,
             request_id=request.request_id,
-            timeout=self._settings.chat_timeout_seconds,
             prompt=prompt,
             json_instruction=json_instruction,
             target_type=DishAnalysis,
@@ -168,7 +173,6 @@ class OpenAICompatibleGateway:
         content = await self._chat_structured(
             model=self._settings.text_model,
             request_id=request.request_id,
-            timeout=self._settings.chat_timeout_seconds,
             prompt=prompt,
             json_instruction=json_instruction,
             target_type=GeneratedDishCore,
@@ -194,10 +198,9 @@ class OpenAICompatibleGateway:
             target_type=IngredientVerifierResponse,
         )
         response = await self._request(
-            method="POST",
-            url=self._url("chat/completions"),
+            channel=ProviderChannel.CHAT,
+            path="chat/completions",
             request_id=request.request_id,
-            timeout=self._settings.chat_timeout_seconds,
             max_retries=0,
             json=body,
         )
@@ -250,7 +253,6 @@ class OpenAICompatibleGateway:
         return await self._chat_structured(
             model=self._settings.text_model,
             request_id=request.request_id,
-            timeout=self._settings.chat_timeout_seconds,
             prompt=prompt,
             json_instruction=json_instruction,
             target_type=CanonicalMatchResponse,
@@ -284,7 +286,6 @@ class OpenAICompatibleGateway:
         return await self._chat_structured(
             model=self._settings.vision_model,
             request_id=request.request_id,
-            timeout=self._settings.chat_timeout_seconds,
             prompt=prompt,
             json_instruction=json_instruction,
             target_type=CanonicalIconComparisonResponse,
@@ -304,17 +305,15 @@ class OpenAICompatibleGateway:
     async def generate_image(self, request: ImageGenerationRequest) -> GeneratedImage:
         model = self._settings.image_model
         self._require_model(model, "image_model")
-        timeout = self._settings.image_timeout_seconds
         if request.operation is ImageOperation.EDIT:
-            return await self._generate_edit(request, model=model, timeout=timeout)
-        return await self._generate_generation(request, model=model, timeout=timeout)
+            return await self._generate_edit(request, model=model)
+        return await self._generate_generation(request, model=model)
 
     async def _chat_structured(
         self,
         *,
         model: str,
         request_id: UUID,
-        timeout: int,
         prompt: str,
         json_instruction: str,
         target_type: type[TModel],
@@ -335,10 +334,9 @@ class OpenAICompatibleGateway:
                 target_type=target_type,
             )
             response = await self._request(
-                method="POST",
-                url=self._url("chat/completions"),
+                channel=ProviderChannel.CHAT,
+                path="chat/completions",
                 request_id=request_id,
-                timeout=timeout,
                 json=body,
             )
             if response.status_code == 400 and use_json_schema and _is_format_capability_error(
@@ -372,7 +370,6 @@ class OpenAICompatibleGateway:
         request: ImageGenerationRequest,
         *,
         model: str,
-        timeout: int,
     ) -> GeneratedImage:
         files: list[tuple[str, tuple[str, bytes, str]]] = []
         image_field = "image" if len(request.source_images) == 1 else "image[]"
@@ -386,10 +383,9 @@ class OpenAICompatibleGateway:
         if request.quality:
             data["quality"] = request.quality
         response = await self._request(
-            method="POST",
-            url=self._url("images/edits"),
+            channel=ProviderChannel.IMAGE,
+            path="images/edits",
             request_id=request.request_id,
-            timeout=timeout,
             data=data,
             files=files,
         )
@@ -400,7 +396,6 @@ class OpenAICompatibleGateway:
         request: ImageGenerationRequest,
         *,
         model: str,
-        timeout: int,
     ) -> GeneratedImage:
         body: dict[str, object] = {
             "model": model,
@@ -412,10 +407,9 @@ class OpenAICompatibleGateway:
         if request.quality:
             body["quality"] = request.quality
         response = await self._request(
-            method="POST",
-            url=self._url("images/generations"),
+            channel=ProviderChannel.IMAGE,
+            path="images/generations",
             request_id=request.request_id,
-            timeout=timeout,
             json=body,
         )
         return await self._parse_image_response(response, request)
@@ -485,36 +479,41 @@ class OpenAICompatibleGateway:
     def _require_model(model: str, field: str) -> None:
         """Fail locally when a required model is empty instead of a cryptic relay error."""
         if not model or not model.strip():
+            channel = ProviderChannel.IMAGE if field == "image_model" else ProviderChannel.CHAT
             raise AppError(
                 code="PTS_PROVIDER_NOT_CONFIGURED",
-                message="Provider 模型未配置，请先在设置页填写模型 ID。",
+                message=f"{_CHANNEL_NAMES[channel]}的模型未配置，请在设置页填写模型 ID。",
                 http_status=422,
-                details={"emptyFields": [field]},
+                details={"channel": channel.value.lower(), "emptyFields": [field]},
                 retryable=False,
             )
 
     def _data_url(self, data: bytes, media_type: ImageMediaType) -> str:
         return f"data:{media_type.value};base64,{base64.b64encode(data).decode('ascii')}"
 
-    def _url(self, path: str) -> str:
-        return f"{self._settings.base_url.rstrip('/')}/{path}"
-
     async def _request(
         self,
         *,
-        method: str,
-        url: str,
+        channel: ProviderChannel,
+        path: str,
         request_id: UUID,
-        timeout: int,
         max_retries: int | None = None,
         **kwargs: Any,
     ) -> httpx.Response:
-        secret = self._secret_store.get_api_key()
-        if secret is None:
-            raise self._auth_error("Provider Key 未配置。")
+        if channel is ProviderChannel.CHAT:
+            base_url = self._settings.chat_base_url
+            timeout = self._settings.chat_timeout_seconds
+        else:
+            base_url = self._settings.image_base_url
+            timeout = self._settings.image_timeout_seconds
+        url = f"{base_url.rstrip('/')}/{path}"
+        secret = self._secret_store.get_channel_api_key(channel)
+        key = secret.get_secret_value() if secret is not None else ""
+        if not key.strip():
+            raise self._auth_error(channel, "的 API Key 未配置。")
         headers = dict(kwargs.pop("headers", {}))
         headers["X-Request-ID"] = str(request_id)
-        headers["Authorization"] = f"Bearer {secret.get_secret_value()}"
+        headers["Authorization"] = f"Bearer {key}"
         retry = (
             self._retry
             if max_retries is None
@@ -524,7 +523,7 @@ class OpenAICompatibleGateway:
         while True:
             try:
                 response = await self._http_client.request(
-                    method, url, headers=headers, timeout=timeout, **kwargs
+                    "POST", url, headers=headers, timeout=timeout, **kwargs
                 )
             except (httpx.TimeoutException, httpx.TransportError) as exc:
                 if retry.should_retry(attempt=attempt, retryable=True):
@@ -536,7 +535,7 @@ class OpenAICompatibleGateway:
                 ) from exc
 
             if response.status_code in (401, 403):
-                raise self._auth_error("Provider Key 无效或未授权。")
+                raise self._auth_error(channel, "的 API Key 无效或未授权。")
             if (
                 response.status_code == 408
                 or response.status_code == 429
@@ -585,12 +584,12 @@ class OpenAICompatibleGateway:
             retryable=False,
         )
 
-    def _auth_error(self, message: str) -> AppError:
+    def _auth_error(self, channel: ProviderChannel, reason: str) -> AppError:
         return AppError(
             code="PTS_PROVIDER_AUTH_FAILED",
-            message=message,
+            message=f"{_CHANNEL_NAMES[channel]}{reason}",
             http_status=502,
-            details={},
+            details={"channel": channel.value.lower()},
             retryable=False,
         )
 
@@ -742,7 +741,12 @@ def _extract_provider_message(response: httpx.Response) -> str | None:
     message = error.get("message")
     if not isinstance(message, str):
         return None
-    collapsed = " ".join(message.split())
+    try:
+        authorization = response.request.headers.get("Authorization", "")
+    except RuntimeError:
+        authorization = ""
+    key = authorization.removeprefix("Bearer ")
+    collapsed = " ".join(redact_text(message, sensitive_values=(key,)).split())
     if not collapsed:
         return None
     if len(collapsed) > 200:

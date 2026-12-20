@@ -36,7 +36,7 @@ export function DishSlot({
   const className = `dish-slot${selected ? " selected" : ""}${active ? " active" : ""}`;
   const content = (interactive = false) => (
     <>
-      {selected && (
+      {selected && !interactive && (
         <span className="slot-marker" aria-hidden="true">
           ✓
         </span>

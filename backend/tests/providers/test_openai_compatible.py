@@ -52,6 +52,73 @@ def _chat_response(content: str) -> httpx.Response:
     return httpx.Response(200, json={"choices": [{"message": {"content": content}}]})
 
 
+async def test_routes_each_channel_to_its_own_url_key_and_timeout() -> None:
+    settings = ProviderSettings.model_validate(
+        {
+            "chatBaseUrl": "https://talk.test/v1",
+            "imageBaseUrl": "https://draw.test/v2",
+            "chatTimeoutSeconds": 45,
+            "imageTimeoutSeconds": 180,
+        }
+    )
+    png = b"\x89PNG\r\n\x1a\n" + b"\x00" * 16
+    encoded = base64.b64encode(png).decode("ascii")
+    with respx.mock as mock:
+        chat = mock.post("https://talk.test/v1/chat/completions").mock(
+            return_value=_chat_response(json.dumps(_ANALYSIS_JSON))
+        )
+        generations = mock.post("https://draw.test/v2/images/generations").respond(
+            json={"data": [{"b64_json": encoded}]}
+        )
+        edits = mock.post("https://draw.test/v2/images/edits").respond(
+            json={"data": [{"b64_json": encoded}]}
+        )
+        gateway = OpenAICompatibleGateway(
+            settings=settings,
+            secret_store=FakeSecretStore("chat-test-value", image_key="image-test-value"),
+        )
+
+        await gateway.analyze_dish(_analysis_request())
+        await gateway.generate_image(
+            ImageGenerationRequest(
+                operation=ImageOperation.GENERATION, prompt="A dish icon", request_id=uuid4()
+            )
+        )
+        await gateway.generate_image(
+            ImageGenerationRequest(
+                operation=ImageOperation.EDIT,
+                prompt="A dish icon",
+                source_images=[ProviderImageInput(data=png, media_type=ImageMediaType.PNG)],
+                request_id=uuid4(),
+            )
+        )
+
+        assert chat.calls.last.request.headers["Authorization"] == "Bearer chat-test-value"
+        assert chat.calls.last.request.extensions["timeout"]["read"] == 45
+        for route in (generations, edits):
+            assert route.calls.last.request.headers["Authorization"] == "Bearer image-test-value"
+            assert route.calls.last.request.extensions["timeout"]["read"] == 180
+
+
+async def test_image_only_requests_work_without_a_chat_key() -> None:
+    gateway = OpenAICompatibleGateway(
+        settings=ProviderSettings(),
+        secret_store=FakeSecretStore("", image_key="image-only-value"),
+    )
+    encoded = base64.b64encode(b"\x89PNG\r\n\x1a\n" + b"\x00" * 16).decode("ascii")
+    with respx.mock as mock:
+        mock.post("https://totokens.cc/v1/images/generations").respond(
+            json={"data": [{"b64_json": encoded}]}
+        )
+        await gateway.generate_image(_image_generation_request())
+        with pytest.raises(AppError) as raised:
+            await gateway.analyze_dish(_analysis_request())
+
+    assert raised.value.code == "PTS_PROVIDER_AUTH_FAILED"
+    assert raised.value.details == {"channel": "chat"}
+    assert "未配置" in raised.value.message
+
+
 def test_json_schema_required_includes_all_properties() -> None:
     from pelican_town_specials.domain.dish import DishAnalysis
     from pelican_town_specials.providers.openai_compatible import _model_schema
@@ -603,15 +670,33 @@ def test_provider_error_extracts_redacted_message(
 def test_provider_error_truncates_long_message(
     gateway: OpenAICompatibleGateway,
 ) -> None:
-    response = httpx.Response(400, json={"error": {"message": "m" * 500}})
+    message = "image too large " * 50
+    response = httpx.Response(400, json={"error": {"message": message}})
 
     error = gateway._provider_error(response)
 
     value = error.details["providerError"]
     assert isinstance(value, str)
-    assert len(value) == 200
-    assert value.endswith("…")
-    assert value == "m" * 199 + "…"
+    assert value == message[:199] + "…"
+
+
+def test_provider_error_removes_the_authorization_key_from_an_echo(
+    gateway: OpenAICompatibleGateway,
+) -> None:
+    key = "short-fixture-key"
+    response = httpx.Response(
+        400,
+        json={"error": {"message": f"Invalid key {key}"}},
+        request=httpx.Request(
+            "POST",
+            "https://example.test/v1/images/edits",
+            headers={"Authorization": f"Bearer {key}"},
+        ),
+    )
+
+    error = gateway._provider_error(response)
+
+    assert error.details["providerError"] == "Invalid key [REDACTED]"
 
 
 def test_provider_error_omits_message_when_body_malformed(
@@ -1046,7 +1131,8 @@ def _image_generation_request() -> ImageGenerationRequest:
 
 def _gateway_with_empty_model(field: str) -> OpenAICompatibleGateway:
     settings = ProviderSettings(
-        baseUrl="https://yibuapi.com/v1",
+        chatBaseUrl="https://yibuapi.com/v1",
+        imageBaseUrl="https://yibuapi.com/v1",
         visionModel="" if field == "vision_model" else "vision-model",
         textModel="" if field == "text_model" else "text-model",
         imageModel="" if field == "image_model" else "image-model",

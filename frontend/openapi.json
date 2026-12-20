@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "PelicanTownSpecials API",
-    "version": "1.5.7"
+    "version": "2.0.0"
   },
   "paths": {
     "/session/bootstrap": {
@@ -152,19 +152,34 @@
         }
       }
     },
-    "/api/v1/settings/provider/key": {
+    "/api/v1/settings/provider/keys/{channel}": {
       "put": {
         "summary": "Put Provider Key",
-        "operationId": "put_provider_key_api_v1_settings_provider_key_put",
+        "operationId": "put_provider_key_api_v1_settings_provider_keys__channel__put",
+        "parameters": [
+          {
+            "name": "channel",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "chat",
+                "image"
+              ],
+              "type": "string",
+              "title": "Channel"
+            }
+          }
+        ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/ProviderKeyUpdate"
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "200": {
@@ -191,7 +206,50 @@
       },
       "delete": {
         "summary": "Delete Provider Key",
-        "operationId": "delete_provider_key_api_v1_settings_provider_key_delete",
+        "operationId": "delete_provider_key_api_v1_settings_provider_keys__channel__delete",
+        "parameters": [
+          {
+            "name": "channel",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "chat",
+                "image"
+              ],
+              "type": "string",
+              "title": "Channel"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProviderKeyStatus"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/settings/provider/keys/image/reuse-chat": {
+      "post": {
+        "summary": "Reuse Chat Provider Key",
+        "operationId": "reuse_chat_provider_key_api_v1_settings_provider_keys_image_reuse_chat_post",
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -566,6 +624,56 @@
         }
       }
     },
+    "/api/v1/drafts/{draft_id}/replace-photo": {
+      "post": {
+        "summary": "Replace Draft Photo",
+        "operationId": "replace_draft_photo_api_v1_drafts__draft_id__replace_photo_post",
+        "parameters": [
+          {
+            "name": "draft_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Draft Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReplaceDraftPhotoRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/drafts/{draft_id}/convert-to-blueprint": {
       "post": {
         "summary": "Convert To Blueprint",
@@ -584,6 +692,57 @@
         ],
         "responses": {
           "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/drafts/{draft_id}/blueprint/local-visuals": {
+      "post": {
+        "summary": "Apply Blueprint Local Visuals",
+        "description": "0-token: compose the preview locally from the user's 16x16 pixel icon.",
+        "operationId": "apply_blueprint_local_visuals_api_v1_drafts__draft_id__blueprint_local_visuals_post",
+        "parameters": [
+          {
+            "name": "draft_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Draft Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BlueprintLocalVisualsRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
             "description": "Successful Response",
             "content": {
               "application/json": {
@@ -692,7 +851,7 @@
     "/api/v1/drafts/{draft_id}/generate": {
       "post": {
         "summary": "Generate Draft",
-        "description": "Start Ask Gus generation and stream NDJSON GenerationEvent lines.\n\nThe optional JSON body carries the user's regeneration instruction for an\nexplicit full regeneration (M13 Task 59); an absent or empty body keeps\nthe historical behavior. The instruction is trimmed, capped at 500\ncharacters, and never written into the draft's original contextText.",
+        "description": "Start Ask Gus generation and stream NDJSON GenerationEvent lines.\n\nAsk Gus previews are opt-in. The optional regeneration instruction is\ntrimmed, capped at 500 characters, and kept separate from contextText.",
         "operationId": "generate_draft_api_v1_drafts__draft_id__generate_post",
         "parameters": [
           {
@@ -722,7 +881,7 @@
               "schema": {
                 "anyOf": [
                   {
-                    "$ref": "#/components/schemas/RegenerationInstructionsRequest"
+                    "$ref": "#/components/schemas/StartGenerationRequest"
                   },
                   {
                     "type": "null"
@@ -910,6 +1069,46 @@
         "responses": {
           "204": {
             "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/cookbook/{dish_id}/clone-blueprint": {
+      "post": {
+        "summary": "Clone Cookbook Dish To Blueprint",
+        "operationId": "clone_cookbook_dish_to_blueprint_api_v1_cookbook__dish_id__clone_blueprint_post",
+        "parameters": [
+          {
+            "name": "dish_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Dish Id"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftView"
+                }
+              }
+            }
           },
           "422": {
             "description": "Validation Error",
@@ -1320,10 +1519,1082 @@
           }
         }
       }
+    },
+    "/api/v1/exports/{export_id}/install-status": {
+      "get": {
+        "summary": "Inspect Installed Export",
+        "operationId": "inspect_installed_export_api_v1_exports__export_id__install_status_get",
+        "parameters": [
+          {
+            "name": "export_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Export Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModInstallStatusView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/exports/{export_id}/install-to-mods": {
+      "post": {
+        "summary": "Install Export To Mods",
+        "operationId": "install_export_to_mods_api_v1_exports__export_id__install_to_mods_post",
+        "parameters": [
+          {
+            "name": "export_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Export Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModInstallResultView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/stardew/environment": {
+      "get": {
+        "summary": "Inspect Environment",
+        "operationId": "inspect_environment_api_v1_stardew_environment_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StardewEnvironmentView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/stardew/install-path": {
+      "put": {
+        "summary": "Set Install Path",
+        "operationId": "set_install_path_api_v1_stardew_install_path_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InstallPathRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StardewEnvironmentView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/stardew/resolve-shortcut": {
+      "post": {
+        "summary": "Resolve Shortcut",
+        "operationId": "resolve_shortcut_api_v1_stardew_resolve_shortcut_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_resolve_shortcut_api_v1_stardew_resolve_shortcut_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StardewEnvironmentView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/stardew/open-mods-folder": {
+      "post": {
+        "summary": "Open Mods Folder",
+        "operationId": "open_mods_folder_api_v1_stardew_open_mods_folder_post",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          }
+        }
+      }
+    },
+    "/api/v1/stardew/launch-game": {
+      "post": {
+        "summary": "Launch Game",
+        "operationId": "launch_game_api_v1_stardew_launch_game_post",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          }
+        }
+      }
+    },
+    "/api/v1/pixel-studio/manifest": {
+      "get": {
+        "summary": "Get Manifest",
+        "operationId": "get_manifest_api_v1_pixel_studio_manifest_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PixelStudioManifestView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/pixel-studio/sprites/{category}/{item_id}": {
+      "get": {
+        "summary": "Get Sprite",
+        "operationId": "get_sprite_api_v1_pixel_studio_sprites__category___item_id__get",
+        "parameters": [
+          {
+            "name": "category",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Category"
+            }
+          },
+          {
+            "name": "item_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Item Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "image/png": {}
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/fishing/stats": {
+      "get": {
+        "summary": "Get Fishing Stats",
+        "operationId": "get_fishing_stats_api_v1_fishing_stats_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FishingStatsView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/fishing/catches": {
+      "post": {
+        "summary": "Record Fishing Catch",
+        "operationId": "record_fishing_catch_api_v1_fishing_catches_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FishCatchRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FishCatchResultView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/fishing/shop": {
+      "get": {
+        "summary": "Get Willy Shop",
+        "operationId": "get_willy_shop_api_v1_fishing_shop_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WillyShopView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/fishing/shop/purchase": {
+      "post": {
+        "summary": "Purchase Willy Badge",
+        "operationId": "purchase_willy_badge_api_v1_fishing_shop_purchase_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WillyShopPurchaseRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WillyShopPurchaseView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/menu-templates": {
+      "get": {
+        "summary": "List Menu Templates",
+        "operationId": "list_menu_templates_api_v1_menu_templates_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MenuTemplatesView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/menu-templates/{template_id}/{asset_kind}": {
+      "get": {
+        "summary": "Get Menu Template Asset",
+        "operationId": "get_menu_template_asset_api_v1_menu_templates__template_id___asset_kind__get",
+        "parameters": [
+          {
+            "name": "template_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Template Id"
+            }
+          },
+          {
+            "name": "asset_kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Asset Kind"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "image/png": {}
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/menus": {
+      "get": {
+        "summary": "List Menus",
+        "operationId": "list_menus_api_v1_menus_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MenuListView"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Create Menu",
+        "operationId": "create_menu_api_v1_menus_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateMenuRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MenuDetailView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/menus/import-package": {
+      "post": {
+        "summary": "Import Menu Package",
+        "operationId": "import_menu_package_api_v1_menus_import_package_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_import_menu_package_api_v1_menus_import_package_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MenuDetailView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/menus/{menu_id}": {
+      "get": {
+        "summary": "Get Menu",
+        "operationId": "get_menu_api_v1_menus__menu_id__get",
+        "parameters": [
+          {
+            "name": "menu_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Menu Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MenuDetailView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "summary": "Update Menu",
+        "operationId": "update_menu_api_v1_menus__menu_id__put",
+        "parameters": [
+          {
+            "name": "menu_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Menu Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateMenuRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MenuDetailView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Delete Menu",
+        "operationId": "delete_menu_api_v1_menus__menu_id__delete",
+        "parameters": [
+          {
+            "name": "menu_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Menu Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/menus/{menu_id}/export-package": {
+      "get": {
+        "summary": "Export Menu Package",
+        "operationId": "export_menu_package_api_v1_menus__menu_id__export_package_get",
+        "parameters": [
+          {
+            "name": "menu_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Menu Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/octet-stream": {}
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/menus/{menu_id}/export-mod": {
+      "post": {
+        "summary": "Export Menu Mod",
+        "operationId": "export_menu_mod_api_v1_menus__menu_id__export_mod_post",
+        "parameters": [
+          {
+            "name": "menu_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Menu Id"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/MenuExportModRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExportRecordView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/onboarding/precached-samples": {
+      "get": {
+        "summary": "List Precached Samples",
+        "operationId": "list_precached_samples_api_v1_onboarding_precached_samples_get",
+        "parameters": [
+          {
+            "name": "language",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Language",
+              "default": "zh-CN"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrecachedSamplesView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/onboarding/precached-samples/{sample_id}/photo": {
+      "get": {
+        "summary": "Get Precached Sample Photo",
+        "operationId": "get_precached_sample_photo_api_v1_onboarding_precached_samples__sample_id__photo_get",
+        "parameters": [
+          {
+            "name": "sample_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Sample Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "image/png": {}
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/onboarding/precached-samples/{sample_id}/create-draft": {
+      "post": {
+        "summary": "Create Precached Sample Draft",
+        "operationId": "create_precached_sample_draft_api_v1_onboarding_precached_samples__sample_id__create_draft_post",
+        "parameters": [
+          {
+            "name": "sample_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Sample Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateSampleDraftRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/onboarding/restore-samples": {
+      "post": {
+        "summary": "Restore Samples",
+        "operationId": "restore_samples_api_v1_onboarding_restore_samples_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/RestoreSamplesRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestoreSamplesView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/achievements": {
+      "get": {
+        "summary": "Get Achievements",
+        "operationId": "get_achievements_api_v1_achievements_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AchievementsView"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
     "schemas": {
+      "AchievementView": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "titleZh": {
+            "type": "string",
+            "title": "Titlezh"
+          },
+          "titleEn": {
+            "type": "string",
+            "title": "Titleen"
+          },
+          "hintZh": {
+            "type": "string",
+            "title": "Hintzh"
+          },
+          "hintEn": {
+            "type": "string",
+            "title": "Hinten"
+          },
+          "unlocked": {
+            "type": "boolean",
+            "title": "Unlocked"
+          },
+          "unlockedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unlockedat"
+          },
+          "rewardBonusTrialQuota": {
+            "type": "integer",
+            "title": "Rewardbonustrialquota",
+            "default": 0
+          },
+          "rewardStickerId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rewardstickerid"
+          },
+          "rewardStickerLabelZh": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rewardstickerlabelzh"
+          },
+          "rewardStickerLabelEn": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rewardstickerlabelen"
+          },
+          "rewardStickerSpriteUrl": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rewardstickerspriteurl"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "titleZh",
+          "titleEn",
+          "hintZh",
+          "hintEn",
+          "unlocked",
+          "unlockedAt",
+          "rewardStickerId",
+          "rewardStickerLabelZh",
+          "rewardStickerLabelEn",
+          "rewardStickerSpriteUrl"
+        ],
+        "title": "AchievementView"
+      },
+      "AchievementsView": {
+        "properties": {
+          "unlockedCount": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Unlockedcount"
+          },
+          "totalCount": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Totalcount"
+          },
+          "achievements": {
+            "items": {
+              "$ref": "#/components/schemas/AchievementView"
+            },
+            "type": "array",
+            "title": "Achievements"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "unlockedCount",
+          "totalCount",
+          "achievements"
+        ],
+        "title": "AchievementsView"
+      },
       "ApiKeySource": {
         "type": "string",
         "enum": [
@@ -1514,14 +2785,14 @@
           },
           "magneticRadius": {
             "type": "integer",
-            "maximum": 10.0,
+            "maximum": 256.0,
             "minimum": 0.0,
             "title": "Magneticradius",
             "default": 0
           },
           "maxStamina": {
             "type": "integer",
-            "maximum": 10.0,
+            "maximum": 200.0,
             "minimum": 0.0,
             "title": "Maxstamina",
             "default": 0
@@ -1577,7 +2848,7 @@
               "$ref": "#/components/schemas/BlueprintIngredientInput"
             },
             "type": "array",
-            "maxItems": 8,
+            "maxItems": 5,
             "minItems": 1,
             "title": "Ingredients"
           },
@@ -1663,6 +2934,33 @@
         ],
         "title": "BlueprintIngredientInput"
       },
+      "BlueprintLocalVisualsRequest": {
+        "properties": {
+          "expectedRevision": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Expectedrevision"
+          },
+          "icon16PngBase64": {
+            "type": "string",
+            "maxLength": 90000,
+            "minLength": 1,
+            "title": "Icon16Pngbase64"
+          },
+          "language": {
+            "$ref": "#/components/schemas/Language"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "expectedRevision",
+          "icon16PngBase64",
+          "language"
+        ],
+        "title": "BlueprintLocalVisualsRequest",
+        "description": "0-token Blueprint 2.0 visuals: the user's pixel icon plus a local preview."
+      },
       "BlueprintPresentationInput": {
         "properties": {
           "displayName": {
@@ -1725,10 +3023,43 @@
         ],
         "title": "BlueprintRecoveryInput"
       },
+      "Body_import_menu_package_api_v1_menus_import_package_post": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "format": "binary",
+            "contentMediaType": "application/octet-stream",
+            "title": "File",
+            "description": "A .ptsmenu menu package"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "title": "Body_import_menu_package_api_v1_menus_import_package_post"
+      },
+      "Body_resolve_shortcut_api_v1_stardew_resolve_shortcut_post": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "format": "binary",
+            "contentMediaType": "application/octet-stream",
+            "title": "File",
+            "description": "Stardew Valley .lnk or .url, up to 1 MiB"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "title": "Body_resolve_shortcut_api_v1_stardew_resolve_shortcut_post"
+      },
       "Body_upload_image_api_v1_assets_images_post": {
         "properties": {
           "file": {
             "type": "string",
+            "format": "binary",
             "contentMediaType": "application/octet-stream",
             "title": "File",
             "description": "Original dish photo"
@@ -1856,12 +3187,6 @@
             "minLength": 1,
             "title": "Displayname"
           },
-          "internalName": {
-            "type": "string",
-            "maxLength": 48,
-            "minLength": 3,
-            "title": "Internalname"
-          },
           "categoryLabel": {
             "type": "string",
             "maxLength": 40,
@@ -1882,6 +3207,69 @@
             "maxItems": 12,
             "title": "Tags"
           },
+          "originalImageAssetId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Originalimageassetid"
+          },
+          "previewAssetId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previewassetid"
+          },
+          "icon16AssetId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Icon16Assetid"
+          },
+          "origin": {
+            "type": "string",
+            "enum": [
+              "LOCAL",
+              "IMPORTED",
+              "SEEDED"
+            ],
+            "title": "Origin",
+            "default": "LOCAL"
+          },
+          "sellPrice": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sellprice"
+          },
+          "internalName": {
+            "type": "string",
+            "maxLength": 48,
+            "minLength": 3,
+            "title": "Internalname"
+          },
           "gameplay": {
             "$ref": "#/components/schemas/GameplaySpec"
           },
@@ -1895,9 +3283,9 @@
           "dishId",
           "archivedAt",
           "displayName",
-          "internalName",
           "categoryLabel",
           "description",
+          "internalName",
           "gameplay",
           "visuals"
         ],
@@ -1939,6 +3327,63 @@
             "type": "array",
             "maxItems": 12,
             "title": "Tags"
+          },
+          "originalImageAssetId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Originalimageassetid"
+          },
+          "previewAssetId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previewassetid"
+          },
+          "icon16AssetId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Icon16Assetid"
+          },
+          "origin": {
+            "type": "string",
+            "enum": [
+              "LOCAL",
+              "IMPORTED",
+              "SEEDED"
+            ],
+            "title": "Origin",
+            "default": "LOCAL"
+          },
+          "sellPrice": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sellprice"
           }
         },
         "additionalProperties": false,
@@ -2021,6 +3466,96 @@
           "promptVersion"
         ],
         "title": "CookbookVisuals"
+      },
+      "CreateMenuRequest": {
+        "properties": {
+          "title": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 60
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "subtitle": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 120
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subtitle"
+          },
+          "authorName": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 60
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Authorname"
+          },
+          "templateId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Templateid"
+          },
+          "layoutPreset": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MenuLayoutPreset"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "dishIds": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "maxItems": 36,
+            "title": "Dishids"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "CreateMenuRequest"
+      },
+      "CreateSampleDraftRequest": {
+        "properties": {
+          "language": {
+            "$ref": "#/components/schemas/Language",
+            "default": "zh-CN"
+          },
+          "generatePreview": {
+            "type": "boolean",
+            "title": "Generatepreview",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "CreateSampleDraftRequest"
       },
       "DishAnalysis": {
         "properties": {
@@ -2121,8 +3656,15 @@
       "DraftCreateSource": {
         "properties": {
           "originalImageAssetId": {
-            "type": "string",
-            "format": "uuid",
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Originalimageassetid"
           },
           "contextText": {
@@ -2139,9 +3681,6 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "originalImageAssetId"
-        ],
         "title": "DraftCreateSource"
       },
       "DraftMode": {
@@ -2311,9 +3850,28 @@
             "title": "Displayname"
           },
           "originalImageAssetId": {
-            "type": "string",
-            "format": "uuid",
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Originalimageassetid"
+          },
+          "icon16AssetId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Icon16Assetid"
           }
         },
         "additionalProperties": false,
@@ -2325,8 +3883,7 @@
           "revision",
           "createdAt",
           "updatedAt",
-          "displayName",
-          "originalImageAssetId"
+          "displayName"
         ],
         "title": "DraftSummary"
       },
@@ -2675,6 +4232,183 @@
         ],
         "title": "FieldAuthority"
       },
+      "FishCatchRequest": {
+        "properties": {
+          "speciesId": {
+            "type": "string",
+            "enum": [
+              "sunfish",
+              "carp",
+              "sardine",
+              "rainbow-trout",
+              "largemouth-bass",
+              "pufferfish",
+              "lava-eel",
+              "legend"
+            ],
+            "title": "Speciesid"
+          },
+          "goldEarned": {
+            "type": "integer",
+            "maximum": 10000.0,
+            "minimum": 1.0,
+            "title": "Goldearned"
+          },
+          "perfect": {
+            "type": "boolean",
+            "title": "Perfect"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "speciesId",
+          "goldEarned",
+          "perfect"
+        ],
+        "title": "FishCatchRequest"
+      },
+      "FishCatchResultView": {
+        "properties": {
+          "stats": {
+            "$ref": "#/components/schemas/FishingStatsView"
+          },
+          "newlyUnlockedStickerIds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Newlyunlockedstickerids"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "stats",
+          "newlyUnlockedStickerIds"
+        ],
+        "title": "FishCatchResultView"
+      },
+      "FishingStatsView": {
+        "properties": {
+          "schemaVersion": {
+            "type": "integer",
+            "title": "Schemaversion"
+          },
+          "totalFishCaught": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Totalfishcaught"
+          },
+          "totalGoldEarned": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Totalgoldearned"
+          },
+          "bestCatchGold": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Bestcatchgold"
+          },
+          "bestCatchSpeciesId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "sunfish",
+                  "carp",
+                  "sardine",
+                  "rainbow-trout",
+                  "largemouth-bass",
+                  "pufferfish",
+                  "lava-eel",
+                  "legend"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bestcatchspeciesid"
+          },
+          "caughtSpeciesIds": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "sunfish",
+                "carp",
+                "sardine",
+                "rainbow-trout",
+                "largemouth-bass",
+                "pufferfish",
+                "lava-eel",
+                "legend"
+              ]
+            },
+            "type": "array",
+            "title": "Caughtspeciesids"
+          },
+          "unlockedStickerIds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Unlockedstickerids"
+          },
+          "goldSpent": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Goldspent"
+          },
+          "goldBalance": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Goldbalance"
+          },
+          "speciesCatchCounts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "propertyNames": {
+              "enum": [
+                "sunfish",
+                "carp",
+                "sardine",
+                "rainbow-trout",
+                "largemouth-bass",
+                "pufferfish",
+                "lava-eel",
+                "legend"
+              ]
+            },
+            "type": "object",
+            "title": "Speciescatchcounts"
+          },
+          "purchasedStickerIds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Purchasedstickerids"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "schemaVersion",
+          "totalFishCaught",
+          "totalGoldEarned",
+          "bestCatchGold",
+          "bestCatchSpeciesId",
+          "caughtSpeciesIds",
+          "unlockedStickerIds",
+          "goldSpent",
+          "goldBalance",
+          "speciesCatchCounts",
+          "purchasedStickerIds"
+        ],
+        "title": "FishingStatsView"
+      },
       "GameIngredient": {
         "properties": {
           "itemId": {
@@ -2825,6 +4559,10 @@
             "title": "Totalstages",
             "default": 1
           },
+          "generatePreview": {
+            "type": "boolean",
+            "title": "Generatepreview"
+          },
           "startedAt": {
             "type": "string",
             "format": "date-time",
@@ -2934,7 +4672,8 @@
         "enum": [
           "FRESH_GENERATION",
           "USER_AUTHORED",
-          "CANONICAL_REUSED"
+          "CANONICAL_REUSED",
+          "CACHE_REUSED"
         ],
         "title": "GenerationSource"
       },
@@ -3059,6 +4798,22 @@
         ],
         "title": "IngredientCatalogSearchResult"
       },
+      "InstallPathRequest": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "maxLength": 32767,
+            "minLength": 1,
+            "title": "Path"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "path"
+        ],
+        "title": "InstallPathRequest"
+      },
       "Language": {
         "type": "string",
         "enum": [
@@ -3092,6 +4847,798 @@
         ],
         "title": "MediaType"
       },
+      "MenuDetailView": {
+        "properties": {
+          "importedDishCount": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Importeddishcount",
+            "default": 0
+          },
+          "reusedDishCount": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Reuseddishcount",
+            "default": 0
+          },
+          "menuId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Menuid"
+          },
+          "menuSlug": {
+            "type": "string",
+            "title": "Menuslug"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "subtitle": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subtitle"
+          },
+          "authorName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Authorname"
+          },
+          "effectiveAuthorName": {
+            "type": "string",
+            "title": "Effectiveauthorname"
+          },
+          "defaultAuthorName": {
+            "type": "string",
+            "title": "Defaultauthorname"
+          },
+          "templateId": {
+            "type": "string",
+            "title": "Templateid"
+          },
+          "layoutPreset": {
+            "$ref": "#/components/schemas/MenuLayoutPreset"
+          },
+          "pageCount": {
+            "type": "integer",
+            "title": "Pagecount"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/MenuItemView"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "origin": {
+            "type": "string",
+            "enum": [
+              "LOCAL",
+              "IMPORTED",
+              "SEEDED"
+            ],
+            "title": "Origin"
+          },
+          "importedFromAuthor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Importedfromauthor"
+          },
+          "createdAt": {
+            "type": "string",
+            "title": "Createdat"
+          },
+          "updatedAt": {
+            "type": "string",
+            "title": "Updatedat"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "menuId",
+          "menuSlug",
+          "title",
+          "subtitle",
+          "authorName",
+          "effectiveAuthorName",
+          "defaultAuthorName",
+          "templateId",
+          "layoutPreset",
+          "pageCount",
+          "items",
+          "origin",
+          "importedFromAuthor",
+          "createdAt",
+          "updatedAt"
+        ],
+        "title": "MenuDetailView"
+      },
+      "MenuDishView": {
+        "properties": {
+          "dishId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Dishid"
+          },
+          "displayName": {
+            "type": "string",
+            "title": "Displayname"
+          },
+          "categoryLabel": {
+            "type": "string",
+            "title": "Categorylabel"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "sellPrice": {
+            "type": "integer",
+            "title": "Sellprice"
+          },
+          "isDrink": {
+            "type": "boolean",
+            "title": "Isdrink"
+          },
+          "originalImageAssetId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Originalimageassetid"
+          },
+          "previewAssetId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previewassetid"
+          },
+          "icon16AssetId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Icon16Assetid"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "dishId",
+          "displayName",
+          "categoryLabel",
+          "description",
+          "sellPrice",
+          "isDrink",
+          "originalImageAssetId",
+          "previewAssetId",
+          "icon16AssetId"
+        ],
+        "title": "MenuDishView"
+      },
+      "MenuExportModRequest": {
+        "properties": {
+          "language": {
+            "$ref": "#/components/schemas/Language",
+            "default": "zh-CN"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "MenuExportModRequest"
+      },
+      "MenuImageDisplayMode": {
+        "type": "string",
+        "enum": [
+          "PREVIEW",
+          "ORIGINAL",
+          "PIXEL_ICON",
+          "NONE"
+        ],
+        "title": "MenuImageDisplayMode"
+      },
+      "MenuItemInput": {
+        "properties": {
+          "blockId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Blockid"
+          },
+          "dishId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Dishid"
+          },
+          "displayMode": {
+            "$ref": "#/components/schemas/MenuImageDisplayMode",
+            "default": "ORIGINAL"
+          },
+          "titleOverride": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 60
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Titleoverride"
+          },
+          "blurbOverride": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 400
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Blurboverride"
+          },
+          "priceLabelOverride": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 24
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pricelabeloverride"
+          },
+          "pageIndex": {
+            "type": "integer",
+            "maximum": 5.0,
+            "minimum": 0.0,
+            "title": "Pageindex",
+            "default": 0
+          },
+          "sellPriceOverride": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 50000.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sellpriceoverride"
+          },
+          "hideBlurb": {
+            "type": "boolean",
+            "title": "Hideblurb",
+            "default": false
+          },
+          "x": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 1.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "X"
+          },
+          "y": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 1.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Y"
+          },
+          "w": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 1.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "W"
+          },
+          "h": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 1.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "H"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "dishId"
+        ],
+        "title": "MenuItemInput"
+      },
+      "MenuItemView": {
+        "properties": {
+          "blockId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Blockid"
+          },
+          "dishId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Dishid"
+          },
+          "displayMode": {
+            "$ref": "#/components/schemas/MenuImageDisplayMode"
+          },
+          "titleOverride": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Titleoverride"
+          },
+          "blurbOverride": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Blurboverride"
+          },
+          "priceLabelOverride": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pricelabeloverride"
+          },
+          "orderIndex": {
+            "type": "integer",
+            "title": "Orderindex"
+          },
+          "pageIndex": {
+            "type": "integer",
+            "title": "Pageindex"
+          },
+          "sellPriceOverride": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sellpriceoverride"
+          },
+          "hideBlurb": {
+            "type": "boolean",
+            "title": "Hideblurb"
+          },
+          "x": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "X"
+          },
+          "y": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Y"
+          },
+          "w": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "W"
+          },
+          "h": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "H"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "blurb": {
+            "type": "string",
+            "title": "Blurb"
+          },
+          "priceLabel": {
+            "type": "string",
+            "title": "Pricelabel"
+          },
+          "effectiveSellPrice": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effectivesellprice"
+          },
+          "dish": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MenuDishView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "blockId",
+          "dishId",
+          "displayMode",
+          "titleOverride",
+          "blurbOverride",
+          "priceLabelOverride",
+          "orderIndex",
+          "pageIndex",
+          "sellPriceOverride",
+          "hideBlurb",
+          "x",
+          "y",
+          "w",
+          "h",
+          "title",
+          "blurb",
+          "priceLabel",
+          "effectiveSellPrice",
+          "dish"
+        ],
+        "title": "MenuItemView"
+      },
+      "MenuLayoutPreset": {
+        "type": "string",
+        "enum": [
+          "TWO_HERO",
+          "FOUR_GRID",
+          "SIX_COLUMNS",
+          "FREEFORM",
+          "CLASSIC_LIST"
+        ],
+        "title": "MenuLayoutPreset"
+      },
+      "MenuListView": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/MenuSummaryView"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "MenuListView"
+      },
+      "MenuRectView": {
+        "properties": {
+          "x": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "X"
+          },
+          "y": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Y"
+          },
+          "width": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Width"
+          },
+          "height": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Height"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "x",
+          "y",
+          "width",
+          "height"
+        ],
+        "title": "MenuRectView"
+      },
+      "MenuSummaryView": {
+        "properties": {
+          "menuId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Menuid"
+          },
+          "menuSlug": {
+            "type": "string",
+            "title": "Menuslug"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "subtitle": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subtitle"
+          },
+          "authorName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Authorname"
+          },
+          "effectiveAuthorName": {
+            "type": "string",
+            "title": "Effectiveauthorname"
+          },
+          "templateId": {
+            "type": "string",
+            "title": "Templateid"
+          },
+          "layoutPreset": {
+            "$ref": "#/components/schemas/MenuLayoutPreset"
+          },
+          "pageCount": {
+            "type": "integer",
+            "title": "Pagecount"
+          },
+          "itemCount": {
+            "type": "integer",
+            "title": "Itemcount"
+          },
+          "origin": {
+            "type": "string",
+            "enum": [
+              "LOCAL",
+              "IMPORTED",
+              "SEEDED"
+            ],
+            "title": "Origin"
+          },
+          "icon16AssetIds": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "title": "Icon16Assetids"
+          },
+          "updatedAt": {
+            "type": "string",
+            "title": "Updatedat"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "menuId",
+          "menuSlug",
+          "title",
+          "subtitle",
+          "authorName",
+          "effectiveAuthorName",
+          "templateId",
+          "layoutPreset",
+          "pageCount",
+          "itemCount",
+          "origin",
+          "icon16AssetIds",
+          "updatedAt"
+        ],
+        "title": "MenuSummaryView"
+      },
+      "MenuTemplateView": {
+        "properties": {
+          "templateId": {
+            "type": "string",
+            "title": "Templateid"
+          },
+          "labelZh": {
+            "type": "string",
+            "title": "Labelzh"
+          },
+          "labelEn": {
+            "type": "string",
+            "title": "Labelen"
+          },
+          "primaryTextColor": {
+            "type": "string",
+            "title": "Primarytextcolor"
+          },
+          "secondaryTextColor": {
+            "type": "string",
+            "title": "Secondarytextcolor"
+          },
+          "cardBackgroundColor": {
+            "type": "string",
+            "title": "Cardbackgroundcolor"
+          },
+          "headerSafeRect": {
+            "$ref": "#/components/schemas/MenuRectView"
+          },
+          "bodySafeRect": {
+            "$ref": "#/components/schemas/MenuRectView"
+          },
+          "paperUrl": {
+            "type": "string",
+            "title": "Paperurl"
+          },
+          "thumbUrl": {
+            "type": "string",
+            "title": "Thumburl"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "templateId",
+          "labelZh",
+          "labelEn",
+          "primaryTextColor",
+          "secondaryTextColor",
+          "cardBackgroundColor",
+          "headerSafeRect",
+          "bodySafeRect",
+          "paperUrl",
+          "thumbUrl"
+        ],
+        "title": "MenuTemplateView"
+      },
+      "MenuTemplatesView": {
+        "properties": {
+          "canvasWidth": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Canvaswidth"
+          },
+          "canvasHeight": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Canvasheight"
+          },
+          "defaultTemplateId": {
+            "type": "string",
+            "title": "Defaulttemplateid"
+          },
+          "templates": {
+            "items": {
+              "$ref": "#/components/schemas/MenuTemplateView"
+            },
+            "type": "array",
+            "title": "Templates"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "canvasWidth",
+          "canvasHeight",
+          "defaultTemplateId",
+          "templates"
+        ],
+        "title": "MenuTemplatesView"
+      },
       "MetaOption": {
         "properties": {
           "value": {
@@ -3107,6 +5654,48 @@
           "value"
         ],
         "title": "MetaOption"
+      },
+      "ModInstallResultView": {
+        "properties": {
+          "installedPath": {
+            "type": "string",
+            "title": "Installedpath"
+          },
+          "packFolderName": {
+            "type": "string",
+            "title": "Packfoldername"
+          },
+          "replacedExisting": {
+            "type": "boolean",
+            "title": "Replacedexisting"
+          },
+          "environment": {
+            "$ref": "#/components/schemas/StardewEnvironmentView"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "installedPath",
+          "packFolderName",
+          "replacedExisting",
+          "environment"
+        ],
+        "title": "ModInstallResultView"
+      },
+      "ModInstallStatusView": {
+        "properties": {
+          "installed": {
+            "type": "boolean",
+            "title": "Installed"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "installed"
+        ],
+        "title": "ModInstallStatusView"
       },
       "Page_CookbookDishSummary_": {
         "properties": {
@@ -3175,6 +5764,212 @@
           "total"
         ],
         "title": "Page[MetaOption]"
+      },
+      "PixelLayerCategoryView": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "labelZh": {
+            "type": "string",
+            "title": "Labelzh"
+          },
+          "labelEn": {
+            "type": "string",
+            "title": "Labelen"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PixelSpriteView"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "labelZh",
+          "labelEn",
+          "items"
+        ],
+        "title": "PixelLayerCategoryView"
+      },
+      "PixelSpriteView": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "labelZh": {
+            "type": "string",
+            "title": "Labelzh"
+          },
+          "labelEn": {
+            "type": "string",
+            "title": "Labelen"
+          },
+          "spriteUrl": {
+            "type": "string",
+            "title": "Spriteurl"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "labelZh",
+          "labelEn",
+          "spriteUrl"
+        ],
+        "title": "PixelSpriteView"
+      },
+      "PixelStickerView": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "labelZh": {
+            "type": "string",
+            "title": "Labelzh"
+          },
+          "labelEn": {
+            "type": "string",
+            "title": "Labelen"
+          },
+          "spriteUrl": {
+            "type": "string",
+            "title": "Spriteurl"
+          },
+          "unlocked": {
+            "type": "boolean",
+            "title": "Unlocked"
+          },
+          "unlockHintZh": {
+            "type": "string",
+            "title": "Unlockhintzh"
+          },
+          "unlockHintEn": {
+            "type": "string",
+            "title": "Unlockhinten"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "labelZh",
+          "labelEn",
+          "spriteUrl",
+          "unlocked",
+          "unlockHintZh",
+          "unlockHintEn"
+        ],
+        "title": "PixelStickerView"
+      },
+      "PixelStudioManifestView": {
+        "properties": {
+          "schemaVersion": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Schemaversion"
+          },
+          "canvasSize": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Canvassize"
+          },
+          "recommendedPalette": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Recommendedpalette"
+          },
+          "categories": {
+            "items": {
+              "$ref": "#/components/schemas/PixelLayerCategoryView"
+            },
+            "type": "array",
+            "title": "Categories"
+          },
+          "unlockedStickers": {
+            "items": {
+              "$ref": "#/components/schemas/PixelStickerView"
+            },
+            "type": "array",
+            "title": "Unlockedstickers"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "schemaVersion",
+          "canvasSize",
+          "recommendedPalette",
+          "categories",
+          "unlockedStickers"
+        ],
+        "title": "PixelStudioManifestView"
+      },
+      "PrecachedSampleView": {
+        "properties": {
+          "sampleId": {
+            "type": "string",
+            "title": "Sampleid"
+          },
+          "displayName": {
+            "type": "string",
+            "title": "Displayname"
+          },
+          "categoryLabel": {
+            "type": "string",
+            "title": "Categorylabel"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "hasPreview": {
+            "type": "boolean",
+            "title": "Haspreview"
+          },
+          "photoUrl": {
+            "type": "string",
+            "title": "Photourl"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "sampleId",
+          "displayName",
+          "categoryLabel",
+          "description",
+          "hasPreview",
+          "photoUrl"
+        ],
+        "title": "PrecachedSampleView"
+      },
+      "PrecachedSamplesView": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PrecachedSampleView"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "PrecachedSamplesView"
       },
       "PresentationSpec": {
         "properties": {
@@ -3430,10 +6225,16 @@
             "$ref": "#/components/schemas/ProviderKind",
             "default": "OPENAI_COMPATIBLE"
           },
-          "baseUrl": {
+          "chatBaseUrl": {
             "type": "string",
             "minLength": 1,
-            "title": "Baseurl",
+            "title": "Chatbaseurl",
+            "default": "https://totokens.cc/v1"
+          },
+          "imageBaseUrl": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Imagebaseurl",
             "default": "https://totokens.cc/v1"
           },
           "visionModel": {
@@ -3492,10 +6293,16 @@
             "$ref": "#/components/schemas/ProviderKind",
             "default": "OPENAI_COMPATIBLE"
           },
-          "baseUrl": {
+          "chatBaseUrl": {
             "type": "string",
             "minLength": 1,
-            "title": "Baseurl",
+            "title": "Chatbaseurl",
+            "default": "https://totokens.cc/v1"
+          },
+          "imageBaseUrl": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Imagebaseurl",
             "default": "https://totokens.cc/v1"
           },
           "visionModel": {
@@ -3537,19 +6344,28 @@
             "title": "Maxautomaticretries",
             "default": 2
           },
-          "apiKeyConfigured": {
+          "chatApiKeyConfigured": {
             "type": "boolean",
-            "title": "Apikeyconfigured"
+            "title": "Chatapikeyconfigured"
           },
-          "apiKeySource": {
+          "chatApiKeySource": {
+            "$ref": "#/components/schemas/ApiKeySource"
+          },
+          "imageApiKeyConfigured": {
+            "type": "boolean",
+            "title": "Imageapikeyconfigured"
+          },
+          "imageApiKeySource": {
             "$ref": "#/components/schemas/ApiKeySource"
           }
         },
         "additionalProperties": false,
         "type": "object",
         "required": [
-          "apiKeyConfigured",
-          "apiKeySource"
+          "chatApiKeyConfigured",
+          "chatApiKeySource",
+          "imageApiKeyConfigured",
+          "imageApiKeySource"
         ],
         "title": "ProviderSettingsView"
       },
@@ -3591,25 +6407,52 @@
         ],
         "title": "RecoverySpec"
       },
-      "RegenerationInstructionsRequest": {
+      "ReplaceDraftPhotoRequest": {
         "properties": {
-          "regenerationInstructions": {
-            "anyOf": [
-              {
-                "type": "string",
-                "maxLength": 500
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Regenerationinstructions"
+          "originalImageAssetId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Originalimageassetid"
           }
         },
         "additionalProperties": false,
         "type": "object",
-        "title": "RegenerationInstructionsRequest",
-        "description": "Optional body of the full-regeneration request (M13 Task 59).\n\n``regenerationInstructions`` is the user's free-text requirement for the\nnext complete regeneration round. It is capped at 500 characters after\ntrimming and never replaces the draft's original ``contextText``; an\nempty body (or one with only whitespace) means \"no instruction\", keeping\nhistorical clients' restart behavior unchanged."
+        "required": [
+          "originalImageAssetId"
+        ],
+        "title": "ReplaceDraftPhotoRequest"
+      },
+      "RestoreSamplesRequest": {
+        "properties": {
+          "language": {
+            "$ref": "#/components/schemas/Language",
+            "default": "zh-CN"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "RestoreSamplesRequest"
+      },
+      "RestoreSamplesView": {
+        "properties": {
+          "restoredDishCount": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Restoreddishcount"
+          },
+          "restoredMenuCount": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Restoredmenucount"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "restoredDishCount",
+          "restoredMenuCount"
+        ],
+        "title": "RestoreSamplesView"
       },
       "SemanticIngredient": {
         "properties": {
@@ -3656,8 +6499,15 @@
       "SourceInput": {
         "properties": {
           "originalImageAssetId": {
-            "type": "string",
-            "format": "uuid",
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Originalimageassetid"
           },
           "contextText": {
@@ -3678,7 +6528,6 @@
         "additionalProperties": false,
         "type": "object",
         "required": [
-          "originalImageAssetId",
           "language"
         ],
         "title": "SourceInput"
@@ -3753,6 +6602,114 @@
         ],
         "title": "StageStatus"
       },
+      "StardewEnvironmentView": {
+        "properties": {
+          "detected": {
+            "type": "boolean",
+            "title": "Detected"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "SAVED",
+              "ENV",
+              "STEAM",
+              "GOG",
+              "DEFAULT",
+              "NONE"
+            ],
+            "title": "Source"
+          },
+          "gameDir": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gamedir"
+          },
+          "modsDir": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Modsdir"
+          },
+          "gameExeFound": {
+            "type": "boolean",
+            "title": "Gameexefound"
+          },
+          "smapiInstalled": {
+            "type": "boolean",
+            "title": "Smapiinstalled"
+          },
+          "contentPatcherInstalled": {
+            "type": "boolean",
+            "title": "Contentpatcherinstalled"
+          },
+          "contentPatcherVersion": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contentpatcherversion"
+          },
+          "contentPatcherOutdated": {
+            "type": "boolean",
+            "title": "Contentpatcheroutdated"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "detected",
+          "source",
+          "gameDir",
+          "modsDir",
+          "gameExeFound",
+          "smapiInstalled",
+          "contentPatcherInstalled",
+          "contentPatcherVersion",
+          "contentPatcherOutdated"
+        ],
+        "title": "StardewEnvironmentView"
+      },
+      "StartGenerationRequest": {
+        "properties": {
+          "generatePreview": {
+            "type": "boolean",
+            "title": "Generatepreview",
+            "default": false
+          },
+          "regenerationInstructions": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Regenerationinstructions"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "StartGenerationRequest",
+        "description": "Choose the optional preview for a new round of generation.\n\n``regenerationInstructions`` is the user's free-text requirement for the\nnext complete regeneration round. It is capped at 500 characters after\ntrimming and never replaces the draft's original ``contextText``; an\nempty body (or one with only whitespace) means \"no instruction\", keeping\nhistorical clients' restart behavior unchanged."
+      },
       "TrialPreferenceUpdate": {
         "properties": {
           "mode": {
@@ -3813,6 +6770,79 @@
         ],
         "title": "TrialStatus",
         "description": "Safe public trial status exposed to the Settings UI."
+      },
+      "UpdateMenuRequest": {
+        "properties": {
+          "menuSlug": {
+            "type": "string",
+            "maxLength": 48,
+            "minLength": 2,
+            "title": "Menuslug"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Title"
+          },
+          "subtitle": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 120
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subtitle"
+          },
+          "authorName": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 60
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Authorname"
+          },
+          "templateId": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Templateid"
+          },
+          "layoutPreset": {
+            "$ref": "#/components/schemas/MenuLayoutPreset"
+          },
+          "pageCount": {
+            "type": "integer",
+            "maximum": 6.0,
+            "minimum": 1.0,
+            "title": "Pagecount",
+            "default": 1
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/MenuItemInput"
+            },
+            "type": "array",
+            "maxItems": 36,
+            "title": "Items"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "menuSlug",
+          "title",
+          "templateId",
+          "layoutPreset"
+        ],
+        "title": "UpdateMenuRequest"
       },
       "ValidationError": {
         "properties": {
@@ -4027,6 +7057,178 @@
           "promptVersion"
         ],
         "title": "VisualSpec"
+      },
+      "WillyShopItemView": {
+        "properties": {
+          "stickerId": {
+            "type": "string",
+            "title": "Stickerid"
+          },
+          "labelZh": {
+            "type": "string",
+            "title": "Labelzh"
+          },
+          "labelEn": {
+            "type": "string",
+            "title": "Labelen"
+          },
+          "descriptionZh": {
+            "type": "string",
+            "title": "Descriptionzh"
+          },
+          "descriptionEn": {
+            "type": "string",
+            "title": "Descriptionen"
+          },
+          "spriteUrl": {
+            "type": "string",
+            "title": "Spriteurl"
+          },
+          "priceGold": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Pricegold"
+          },
+          "owned": {
+            "type": "boolean",
+            "title": "Owned"
+          },
+          "canAfford": {
+            "type": "boolean",
+            "title": "Canafford"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "stickerId",
+          "labelZh",
+          "labelEn",
+          "descriptionZh",
+          "descriptionEn",
+          "spriteUrl",
+          "priceGold",
+          "owned",
+          "canAfford"
+        ],
+        "title": "WillyShopItemView"
+      },
+      "WillyShopPurchaseRequest": {
+        "properties": {
+          "stickerId": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Stickerid"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "stickerId"
+        ],
+        "title": "WillyShopPurchaseRequest"
+      },
+      "WillyShopPurchaseView": {
+        "properties": {
+          "purchasedStickerId": {
+            "type": "string",
+            "title": "Purchasedstickerid"
+          },
+          "shop": {
+            "$ref": "#/components/schemas/WillyShopView"
+          },
+          "stats": {
+            "$ref": "#/components/schemas/FishingStatsView"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "purchasedStickerId",
+          "shop",
+          "stats"
+        ],
+        "title": "WillyShopPurchaseView"
+      },
+      "WillyShopView": {
+        "properties": {
+          "goldBalance": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Goldbalance"
+          },
+          "totalGoldEarned": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Totalgoldearned"
+          },
+          "goldSpent": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Goldspent"
+          },
+          "totalFishCaught": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Totalfishcaught"
+          },
+          "caughtSpeciesIds": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "sunfish",
+                "carp",
+                "sardine",
+                "rainbow-trout",
+                "largemouth-bass",
+                "pufferfish",
+                "lava-eel",
+                "legend"
+              ]
+            },
+            "type": "array",
+            "title": "Caughtspeciesids"
+          },
+          "speciesCatchCounts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "propertyNames": {
+              "enum": [
+                "sunfish",
+                "carp",
+                "sardine",
+                "rainbow-trout",
+                "largemouth-bass",
+                "pufferfish",
+                "lava-eel",
+                "legend"
+              ]
+            },
+            "type": "object",
+            "title": "Speciescatchcounts"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/WillyShopItemView"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "goldBalance",
+          "totalGoldEarned",
+          "goldSpent",
+          "totalFishCaught",
+          "caughtSpeciesIds",
+          "speciesCatchCounts",
+          "items"
+        ],
+        "title": "WillyShopView"
       }
     }
   }

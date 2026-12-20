@@ -346,8 +346,10 @@ async def test_ask_gus_stage_order(
     assert preview.size != original.size
 
 
-async def test_initial_ask_gus_hit_reuses_canonical_fields_icons_and_current_preview(
+@pytest.mark.parametrize("generate_preview", [False, True])
+async def test_initial_ask_gus_hit_reuses_fields_and_icons_with_optional_preview(
     harness: GenerationHarness,
+    generate_preview: bool,
 ) -> None:
     canonical, source_icon, icon_16 = _canonical_dish(uuid4())
     second, _, _ = _canonical_dish(uuid4())
@@ -375,11 +377,15 @@ async def test_initial_ask_gus_hit_reuses_canonical_fields_icons_and_current_pre
         expected_revision=None,
     )
 
-    events = [event async for event in local.run(initial_command(saved))]
+    events = [
+        event async for event in local.run(initial_command(saved, generate_preview=generate_preview))
+    ]
 
     assert events[-1].type == "attempt.succeeded"
-    assert harness.gateway.calls == ["analyze", "match", "compare_icon", "image"]
-    assert len(harness.gateway.image_requests) == 1
+    assert harness.gateway.calls == ["analyze", "match", "compare_icon"] + (
+        ["image"] if generate_preview else []
+    )
+    assert len(harness.gateway.image_requests) == int(generate_preview)
     comparison_request = harness.gateway.comparison_requests[0]
     original_data = _read_asset(
         harness.asset_store,
@@ -392,9 +398,10 @@ async def test_initial_ask_gus_hit_reuses_canonical_fields_icons_and_current_pre
     assert comparison_request.current_original.media_type is original_media_type
     assert comparison_request.canonical_icon_source.data != source_icon
     assert comparison_request.canonical_icon_source.media_type is ImageMediaType.JPEG
-    preview_request = harness.gateway.image_requests[0]
-    assert preview_request.operation is ImageOperation.EDIT
-    assert len(preview_request.source_images) == 2
+    if generate_preview:
+        preview_request = harness.gateway.image_requests[0]
+        assert preview_request.operation is ImageOperation.EDIT
+        assert len(preview_request.source_images) == 2
 
     restored = local.drafts.get(saved.draft_id)
     assert restored.presentation is not None
@@ -412,7 +419,7 @@ async def test_initial_ask_gus_hit_reuses_canonical_fields_icons_and_current_pre
     assert restored.visuals is not None
     assert restored.visuals.visual_brief == canonical.visual_brief
     assert restored.visuals.source_revision == restored.revision
-    assert restored.visuals.preview_asset_id is not None
+    assert (restored.visuals.preview_asset_id is not None) is generate_preview
     assert restored.visuals.icon_source_asset_id is not None
     assert restored.visuals.icon_16_asset_id is not None
     source_ref = harness.asset_store.stat(restored.visuals.icon_source_asset_id)
@@ -421,7 +428,8 @@ async def test_initial_ask_gus_hit_reuses_canonical_fields_icons_and_current_pre
     assert icon_16_ref.source_revision == restored.revision
     assert source_ref.attempt_id == restored.last_attempt_id
     assert icon_16_ref.attempt_id == restored.last_attempt_id
-    assert restored.visuals.preview_asset_id != saved.visuals.preview_asset_id
+    if generate_preview:
+        assert restored.visuals.preview_asset_id != saved.visuals.preview_asset_id
     assert restored.visuals.icon_source_asset_id != saved.visuals.icon_source_asset_id
     assert restored.visuals.icon_16_asset_id != saved.visuals.icon_16_asset_id
     assert _read_asset(
@@ -432,8 +440,9 @@ async def test_initial_ask_gus_hit_reuses_canonical_fields_icons_and_current_pre
         harness.asset_store,
         icon_16_ref,
     ) == icon_16
-    assert preview_request.source_images[1].data == source_icon
-    assert preview_request.source_images[0].data != source_icon
+    if generate_preview:
+        assert preview_request.source_images[1].data == source_icon
+        assert preview_request.source_images[0].data != source_icon
     assert restored.provenance.generation_source is GenerationSource.CANONICAL_REUSED
     assert restored.provenance.canonical_dish_id == canonical.canonical_id
     assert restored.provenance.canonical_dish_signature == canonical.dish_signature

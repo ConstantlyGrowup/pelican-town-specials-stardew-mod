@@ -1,38 +1,82 @@
+/*
+ * Tech Pack T6A design tokens: the "tavern" palette sampled from
+ * home-hero-banner.webp — a warm walnut title bar over malt-cream paper —
+ * with a generously rounded, soft hierarchy (panels 24px, cards 18px,
+ * controls 12px, badges 999px). Two type tracks: the bundled pixel font for
+ * the game display layer (navigation, titles, buttons, tabs, badges, numbers,
+ * tooltips, menus) and a light modern sans for long text and forms. Legacy
+ * token names stay so existing rules pick up the palette.
+ */
+@font-face {
+  font-family: "PTS Pixel";
+  src: url("../assets/fonts/fusion-pixel-12px-proportional-zh_hans.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+
 :root {
   color-scheme: light;
 
-  --pts-page: #6f2c18;
-  --pts-page-deep: #4c1e12;
-  --pts-ink: #3b160d;
-  --pts-ink-soft: #6b3b29;
-  --pts-wood-deep: #6b2d18;
-  --pts-wood: #934821;
-  --pts-wood-mid: #c56a2d;
-  --pts-gold: #e89a3a;
-  --pts-cream: #f6c76a;
-  --pts-highlight: #fad98b;
-  --pts-paper: #fff8f6;
-  --pts-paper-pink: #fbebe4;
-  --pts-paper-muted: #efdfd9;
+  /* Malt-cream paper ladder: canvas, deep, surface, card, inset. */
+  --pts-canvas: #f2e2c9;
+  --pts-page: var(--pts-canvas);
+  --pts-page-deep: #e8d4b4;
+  --pts-surface: #f7ebd7;
+  --pts-cream: var(--pts-surface);
+  --pts-ivory: #fbf1df;
+  --pts-paper: var(--pts-ivory);
+  --pts-inset: #efe0c6;
+  --pts-paper-muted: var(--pts-inset);
+  --pts-paper-pink: #f6e6cd;
+  --pts-highlight: #fdecc8;
 
-  --pts-blue-ink: #0a1428;
-  --pts-blue: #2152a3;
-  --pts-blue-cyan: #a4d3ee;
-  --pts-blue-paper: #e1ebf4;
-  --pts-blue-white: #ffffff;
+  /* Hairlines. */
+  --pts-line: rgba(103, 45, 27, 0.14);
+  --pts-line-strong: rgba(103, 45, 27, 0.26);
 
-  --pts-success: #1b6b36;
-  --pts-success-bright: #2e8b48;
-  --pts-warning: #92501a;
-  --pts-warning-bg: #fff0c6;
-  --pts-danger: #8a241d;
-  --pts-danger-bg: #f9d9d1;
-  --pts-info: #15517d;
-  --pts-info-bg: #d9efff;
+  /* Walnut bar and cinnamon wood accents. */
+  --pts-oak-bar-top: #5c2f1f;
+  --pts-oak-bar-bottom: #4a2518;
+  --pts-wood: #b85d32;
+  --pts-oak: var(--pts-wood);
+  --pts-wood-deep: #7a3920;
+  --pts-oak-deep: var(--pts-wood-deep);
+  --pts-wood-mid: #c98256;
+  --pts-honey: #dba858;
+  --pts-gold: var(--pts-honey);
 
-  --pts-font-body: "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", sans-serif;
-  --pts-font-display: "Trebuchet MS", "Microsoft YaHei", sans-serif;
-  --pts-font-mono: Consolas, "Microsoft YaHei", monospace;
+  --pts-ink: #341a10;
+  --pts-ink-soft: #754e35;
+  --pts-ink-on-wood: #fff7ea;
+
+  --pts-sage: #4d8538;
+  --pts-sage-deep: #3e6e2b;
+  --pts-sage-border: #3a6728;
+
+  /* The blueprint joins the warm paper; lake blue only marks icons and focus. */
+  --pts-blue-ink: var(--pts-ink);
+  --pts-blue: #3a6e8c;
+  --pts-blue-cyan: #efe0c6;
+  --pts-blue-paper: #f7ebd7;
+  --pts-blue-white: var(--pts-paper);
+
+  --pts-success: var(--pts-sage);
+  --pts-success-bright: var(--pts-sage-deep);
+  --pts-success-bg: #e4ecd2;
+  --pts-warning: #9a6417;
+  --pts-warning-bg: #f9e7c2;
+  --pts-danger: #a3392c;
+  --pts-danger-bg: #f6dccf;
+  --pts-info: #3a6e8c;
+  --pts-info-bg: #e9e3d2;
+
+  --pts-font-pixel: "PTS Pixel", "Fusion Pixel 12px Proportional zh_hans", monospace;
+  --pts-font-display: var(--pts-font-pixel);
+  --pts-font-body: "PingFang SC", "HarmonyOS Sans SC", "Segoe UI Variable Text", "Microsoft YaHei UI", sans-serif;
+  /* Badges, counters and numbers belong to the game layer as well. */
+  --pts-font-mono: var(--pts-font-pixel);
+  --pts-font-code: Consolas, "Cascadia Mono", monospace;
 
   --pts-unit: 4px;
   --pts-space-1: 4px;
@@ -45,18 +89,27 @@
   --pts-space-10: 40px;
   --pts-space-12: 48px;
 
-  --pts-radius-structural: 2px;
+  --pts-radius-panel: 24px;
+  --pts-radius-card: 18px;
+  --pts-radius-control: 12px;
+  --pts-radius-small: 8px;
+  --pts-radius-structural: var(--pts-radius-card);
   --pts-radius-round: 999px;
-  --pts-border-thin: 2px;
-  --pts-border-strong: 4px;
-  --pts-shadow-pixel: 4px 4px 0 var(--pts-ink);
-  --pts-shadow-pixel-small: 2px 2px 0 var(--pts-ink);
-  --pts-shadow-blueprint: 3px 3px 0 var(--pts-blue-ink);
+  --pts-border-thin: 1px;
+  --pts-border-strong: 1px;
+  --pts-shadow-soft: 0 1px 2px rgba(53, 24, 16, 0.06), 0 8px 24px rgba(53, 24, 16, 0.08);
+  --pts-shadow-raised: 0 4px 12px rgba(53, 24, 16, 0.10), 0 18px 40px rgba(53, 24, 16, 0.14);
+  --pts-shadow-pixel: var(--pts-shadow-soft);
+  --pts-shadow-pixel-small: 0 1px 3px rgba(53, 24, 16, 0.10);
+  --pts-shadow-blueprint: var(--pts-shadow-soft);
+  --pts-focus-ring: 0 0 0 3px rgba(77, 133, 56, 0.28);
+
+  --pts-titlebar-height: 48px;
 
   --pts-motion-fast: 140ms;
   --pts-motion-game: 240ms;
   --pts-motion-moment: 520ms;
-  --pts-ease-step: steps(2, end);
+  --pts-ease-step: ease-out;
 }
 
 [data-theme="blueprint"] {

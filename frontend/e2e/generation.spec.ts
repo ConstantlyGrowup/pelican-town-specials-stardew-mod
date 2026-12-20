@@ -6,6 +6,10 @@ import { expect, test, type Page, type Route } from "@playwright/test";
  */
 
 const CSRF = "e2e-csrf-token";
+const ORIGINAL_PHOTO = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
+  "base64",
+);
 
 type Draft = Record<string, unknown>;
 
@@ -142,6 +146,12 @@ function blueprintDraft(overrides: Record<string, unknown> = {}): Draft {
 }
 
 async function installApiRoutes(page: Page, state: RouteState): Promise<void> {
+  await page.route("/api/v1/achievements", (route) =>
+    route.fulfill({ json: { unlockedCount: 0, totalCount: 9, achievements: [] } }),
+  );
+  await page.route("/api/v1/assets/asset-1", (route) =>
+    route.fulfill({ status: 200, contentType: "image/png", body: ORIGINAL_PHOTO }),
+  );
   await page.route("/session/bootstrap", (route: Route) => {
     void route.fulfill({ status: 204, headers: { "X-PTS-CSRF": CSRF } });
   });
@@ -153,6 +163,34 @@ async function installApiRoutes(page: Page, state: RouteState): Promise<void> {
       status: 200,
       contentType: "application/json",
       body: JSON.stringify({ status: "ok", app: "PelicanTownSpecials", apiVersion: "v1" }),
+    });
+  });
+  await page.route("/api/v1/fishing/stats", (route: Route) => {
+    void route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        schemaVersion: 1,
+        totalFishCaught: 0,
+        totalGoldEarned: 0,
+        bestCatchGold: 0,
+        bestCatchSpeciesId: null,
+        caughtSpeciesIds: [],
+        unlockedStickerIds: [],
+      }),
+    });
+  });
+  await page.route("/api/v1/pixel-studio/manifest", (route: Route) => {
+    void route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        schemaVersion: 1,
+        canvasSize: 16,
+        recommendedPalette: ["#3B2313"],
+        categories: [],
+        unlockedStickers: [],
+      }),
     });
   });
   await page.route("/api/v1/cookbook", (route: Route) => {
@@ -328,11 +366,50 @@ test.describe("generation experience", () => {
     await installApiRoutes(page, state);
 
     await page.goto("/drafts/ask-gus");
-    await expect(page.getByRole("button", { name: "开始生成" })).toBeVisible();
-    await page.getByRole("button", { name: "开始生成" }).click();
+    await expect(page.getByRole("button", { name: "开始 Gus 鉴定" })).toBeVisible();
+    await page.getByRole("button", { name: "开始 Gus 鉴定" }).click();
 
     await expect(page.getByRole("button", { name: "完整重新生成" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "南瓜汤" })).toBeVisible();
+  });
+
+  test("a low-confidence photo can be replaced and retried in the same draft", async ({ page }) => {
+    const empty = askGusDraft({ status: "DRAFT", revision: 1, presentation: null, gameplay: null, visuals: null });
+    const state: RouteState = {
+      drafts: { "ask-gus": empty },
+      generateBody: JSON.stringify({
+        type: "attempt.failed", attemptId: "old",
+        error: { code: "PTS_GEN_LOW_CONFIDENCE", message: "unclear", retryable: false, requestId: "req-1" },
+      }) + "\n",
+      onGenerate: (id) => {
+        state.drafts[id] = { ...empty, status: "FAILED" };
+      },
+    };
+    await installApiRoutes(page, state);
+    await page.route("/api/v1/assets/images", (route) => route.fulfill({ json: { assetId: "asset-2" } }));
+    await page.route("/api/v1/assets/asset-2", (route) =>
+      route.fulfill({ contentType: "image/png", body: ORIGINAL_PHOTO }),
+    );
+    await page.route("/api/v1/drafts/ask-gus/replace-photo", (route) => {
+      expect(route.request().postDataJSON()).toEqual({ originalImageAssetId: "asset-2" });
+      const photo = { ...source, originalImageAssetId: "asset-2" };
+      state.drafts["ask-gus"] = { ...empty, revision: 2, source: photo };
+      state.generateBody = '{"type":"attempt.started","attemptId":"new"}\n' +
+        '{"type":"attempt.succeeded","attemptId":"new","draftRevision":3,"draft":{}}\n';
+      state.onGenerate = (id) => {
+        state.drafts[id] = askGusDraft({ source: photo });
+      };
+      return route.fulfill({ json: state.drafts["ask-gus"] });
+    });
+    await page.goto("/drafts/ask-gus");
+    await page.getByRole("button", { name: "开始 Gus 鉴定" }).click();
+    const chooser = page.waitForEvent("filechooser");
+    await page.getByRole("button", { name: "更换照片重新鉴定" }).click();
+    const restart = page.waitForRequest((request) => request.url().includes("/ask-gus/generate?restart=true"));
+    await (await chooser).setFiles({ name: "soup.png", mimeType: "image/png", buffer: ORIGINAL_PHOTO });
+    await expect(page.getByRole("heading", { name: "南瓜汤" })).toBeVisible();
+    expect((await restart).method()).toBe("POST");
+    await expect(page).toHaveURL(/\/drafts\/ask-gus$/);
   });
 
   test("failed full regeneration restores the old result", async ({ page }) => {
@@ -402,7 +479,9 @@ test.describe("generation experience", () => {
     await page.getByRole("button", { name: "完整重新生成" }).click();
 
     await expect(page.getByText("南瓜奶油汤")).toBeVisible();
-    await expect(page.getByText(/版本：4/)).toBeVisible();
+    // T4D dropped the duplicate "mode / status / revision" line; the round is
+    // reviewable again.
+    await expect(page.getByRole("button", { name: "完整重新生成" })).toBeEnabled();
   });
 
   test("accepting archives the dish and navigates to the cookbook", async ({ page }) => {
@@ -470,7 +549,7 @@ test.describe("generation experience", () => {
 
     await page.goto("/drafts/ask-gus");
     // The hydrated progress shows the current stage, not a "start" button.
-    await expect(page.getByRole("button", { name: "开始生成" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "开始 Gus 鉴定" })).toHaveCount(0);
     await expect(page.getByText("识别菜品")).toBeVisible();
     await expect(page.getByRole("button", { name: "取消生成" })).toBeVisible();
   });
@@ -586,15 +665,16 @@ test.describe("generation experience", () => {
     await installApiRoutes(page, state);
 
     await page.goto("/drafts/ask-gus");
-    await expect(page.getByRole("button", { name: "开始生成" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "开始 Gus 鉴定" })).toBeVisible();
     const draftBeforeRejection = state.drafts["ask-gus"];
-    await page.getByRole("button", { name: "开始生成" }).click();
+    await page.getByRole("button", { name: "开始 Gus 鉴定" }).click();
 
     // The 4th draft (busy) shows the localized zh limit hint instead of the
     // backend message, and the draft keeps its original state.
     await expect(page.getByText("最多同时运行 3 个生成任务，请等待其中一个完成后重试。")).toBeVisible();
     await expect(page.getByText("当前已有一个生成任务在运行，请稍后重试。")).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "开始生成" })).toBeVisible();
+    // T4D: only the error's retry entry, no second start button beside it.
+    await expect(page.getByRole("button", { name: "开始 Gus 鉴定" })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "重试生成" })).toBeVisible();
     // M8-D02: the busy rejection never touches the draft server-side — the
     // mock draft is the same object, still DRAFT (onGenerate was not called).
@@ -663,7 +743,7 @@ test.describe("generation experience", () => {
     });
 
     await page.goto("/drafts/ask-gus");
-    await page.getByRole("button", { name: "开始生成" }).click();
+    await page.getByRole("button", { name: "开始 Gus 鉴定" }).click();
     await expect(page.getByRole("button", { name: "改用我的服务继续" })).toBeVisible();
     expect(generateCalls).toBe(1);
 
@@ -710,7 +790,7 @@ test.describe("generation experience", () => {
     });
 
     await page.goto("/drafts/ask-gus");
-    await page.getByRole("button", { name: "开始生成" }).click();
+    await page.getByRole("button", { name: "开始 Gus 鉴定" }).click();
     await expect(page.getByRole("button", { name: "改用我的服务继续" })).toBeVisible();
     await page.getByRole("button", { name: "改用我的服务继续" }).click();
     await expect(page.getByText("无法切换到个人服务，请稍后重试。")).toBeVisible();
@@ -791,13 +871,13 @@ test.describe("generation experience", () => {
     await pageA.goto("/drafts/draft-a");
     await pageB.goto("/drafts/draft-b");
     await pageC.goto("/drafts/draft-c");
-    await expect(pageA.getByRole("button", { name: "开始生成" })).toBeVisible();
-    await expect(pageB.getByRole("button", { name: "开始生成" })).toBeVisible();
-    await expect(pageC.getByRole("button", { name: "开始生成" })).toBeVisible();
+    await expect(pageA.getByRole("button", { name: "开始 Gus 鉴定" })).toBeVisible();
+    await expect(pageB.getByRole("button", { name: "开始 Gus 鉴定" })).toBeVisible();
+    await expect(pageC.getByRole("button", { name: "开始 Gus 鉴定" })).toBeVisible();
 
-    await pageA.getByRole("button", { name: "开始生成" }).click();
-    await pageB.getByRole("button", { name: "开始生成" }).click();
-    await pageC.getByRole("button", { name: "开始生成" }).click();
+    await pageA.getByRole("button", { name: "开始 Gus 鉴定" }).click();
+    await pageB.getByRole("button", { name: "开始 Gus 鉴定" }).click();
+    await pageC.getByRole("button", { name: "开始 Gus 鉴定" }).click();
 
     // Each page shows its own stage while all three generate; no stage bleeds.
     // (The stage timeline lists every stage, so the current-stage aria label

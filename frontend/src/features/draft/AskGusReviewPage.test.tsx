@@ -3,7 +3,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { Fragment, StrictMode } from "react";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { catalogs } from "../../i18n/copy";
 import {
@@ -11,6 +12,13 @@ import {
   resetGenerationStore,
 } from "../generation/generationStore";
 import { AskGusReviewPage } from "./AskGusReviewPage";
+
+// Canvas drawing is browser-only; the waiting corner's state machine is not.
+vi.mock("../fishing/fishingRenderer", () => ({
+  CANVAS_WIDTH: 368,
+  CANVAS_HEIGHT: 96,
+  createFishingRenderer: () => ({ draw: () => undefined }),
+}));
 
 const copy = catalogs["zh-CN"];
 
@@ -41,6 +49,18 @@ beforeEach(() => {
   server.use(
     http.get("/api/v1/drafts/:draft_id/generation", () =>
       HttpResponse.json({ draftId: "draft-1", active: false, attempt: null }),
+    ),
+    // T3B: the optional fishing corner reads the lifetime tally while Gus works.
+    http.get("/api/v1/fishing/stats", () =>
+      HttpResponse.json({
+        schemaVersion: 1,
+        totalFishCaught: 0,
+        totalGoldEarned: 0,
+        bestCatchGold: 0,
+        bestCatchSpeciesId: null,
+        caughtSpeciesIds: [],
+        unlockedStickerIds: [],
+      }),
     ),
   );
 });
@@ -150,7 +170,8 @@ describe("ask gus review", () => {
       "src",
       "/api/v1/assets/preview-1",
     );
-    expect(screen.getByRole("img", { name: "南瓜汤像素图标" })).toHaveAttribute(
+    fireEvent.click(screen.getByRole("button", { name: copy.galleryIcon }));
+    expect((await screen.findByRole("img", { name: "南瓜汤像素图标" }))).toHaveAttribute(
       "src",
       "/api/v1/assets/icon-1",
     );
@@ -474,6 +495,13 @@ describe("ask gus review", () => {
     expect(await screen.findByText("生成结果未通过校验。")).toBeVisible();
     expect(screen.getByText("南瓜汤")).toBeVisible();
     expect(screen.getByRole("button", { name: copy.retryGeneration })).toBeVisible();
+    // T7A: the old dish keeps the panel; a slim banner sits above the layout.
+    const alert = screen.getByRole("alert");
+    expect(alert).toHaveClass("generation-error--banner", "status-banner");
+    expect(alert.closest(".gus-result-panel")).toBeNull();
+    const panel = document.querySelector(".gus-result-panel") as HTMLElement;
+    expect(panel).not.toHaveClass("has-error");
+    expect(within(panel).getByRole("heading", { name: "南瓜汤" })).toBeVisible();
   });
 
   it("archives the draft with an Idempotency-Key header", async () => {
@@ -794,6 +822,74 @@ describe("ask gus review", () => {
 
     expect(await screen.findByText("生成结果未通过校验。")).toBeVisible();
     expect(screen.getByRole("button", { name: copy.retryGeneration })).toBeVisible();
+    // T7A: with no earlier dish, the failure is Gus's kitchen notice inside the
+    // result panel — no stray banner on top and no empty panel below.
+    const panel = document.querySelector(".gus-result-panel") as HTMLElement;
+    expect(panel).toHaveClass("has-error");
+    const notice = within(panel).getByRole("alert");
+    expect(notice).toHaveClass("generation-error--card");
+    expect(within(notice).getByRole("heading", { name: copy.gusKitchenNoticeTitle })).toBeVisible();
+    expect(within(notice).getByRole("img", { name: copy.gusPortraitAlt })).toBeVisible();
+    expect(within(notice).getByRole("button", { name: copy.retryGeneration })).toHaveClass("btn-primary");
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+    expect(document.querySelector(".gus-page > div > .generation-error")).toBeNull();
+  });
+
+  it("settles a failed round even when the cached draft still says GENERATING", async () => {
+    let serverStatus = "DRAFT";
+    const encoder = new TextEncoder();
+    let push: (line: string) => void = () => undefined;
+    let close: () => void = () => undefined;
+    server.use(
+      http.get("/api/v1/drafts/:draft_id", () =>
+        HttpResponse.json(
+          askGusDraft({ status: serverStatus, revision: 1, presentation: null, gameplay: null }),
+        ),
+      ),
+      http.post("/api/v1/drafts/:draft_id/generate", () => {
+        serverStatus = "GENERATING";
+        const body = new ReadableStream<Uint8Array>({
+          start(controller) {
+            push = (line) => controller.enqueue(encoder.encode(line + "\n"));
+            close = () => controller.close();
+          },
+        });
+        return new Response(body, { status: 200, headers: { "Content-Type": "application/x-ndjson" } });
+      }),
+    );
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    renderPage(queryClient);
+
+    fireEvent.click(await screen.findByRole("button", { name: copy.startGeneration }));
+    await waitFor(() => expect(serverStatus).toBe("GENERATING"));
+    push(JSON.stringify({ type: "attempt.started", attemptId: "a-1" }));
+    // Something (a window refocus) refetches the draft mid-round.
+    await queryClient.invalidateQueries({ queryKey: ["draft", "draft-1"] });
+    expect(await screen.findByText(copy.draftStatusLabels.GENERATING)).toBeVisible();
+
+    serverStatus = "FAILED";
+    push(
+      JSON.stringify({
+        type: "attempt.failed",
+        attemptId: "a-1",
+        error: {
+          code: "PTS_GEN_LOW_CONFIDENCE",
+          message: "图片识别置信度过低，请换一张更清晰的照片。",
+          retryable: false,
+          requestId: "req-1",
+          recommendedAction: "",
+        },
+      }),
+    );
+    close();
+
+    expect(await screen.findByText("图片识别置信度过低，请换一张更清晰的照片。")).toBeVisible();
+    // The draft is refetched, so nothing keeps claiming Gus is still at work.
+    expect(await screen.findByText(copy.draftStatusLabels.FAILED)).toBeVisible();
+    expect(screen.queryByText(copy.generationInProgress)).toBeNull();
+    expect(screen.queryByText(copy.gusWaitingTitle)).toBeNull();
+    expect(screen.queryByRole("region", { name: copy.fishingTitle })).toBeNull();
+    expect(screen.getByRole("button", { name: "原图重试" })).toBeVisible();
   });
 
   it("hydrates a saved-progress error after reload with a continue action", async () => {
@@ -885,6 +981,7 @@ describe("ask gus review", () => {
     renderPage();
 
     const input = await screen.findByLabelText(copy.regenerationInstructionsLabel);
+    fireEvent.click(screen.getByText(copy.regenerationInstructionsLabel));
     fireEvent.change(input, { target: { value: "鱼片切厚一点" } });
     fireEvent.click(await screen.findByRole("button", { name: copy.fullRegenerate }));
     expect(await screen.findByRole("button", { name: copy.usePersonalProvider })).toBeVisible();
@@ -901,8 +998,8 @@ describe("ask gus review", () => {
     expect(new URL(generateUrls[0]).searchParams.get("restart")).toBe("true");
     expect(new URL(generateUrls[1]).searchParams.get("restart")).toBeNull();
     expect(generateBodies).toEqual([
-      { regenerationInstructions: "鱼片切厚一点" },
-      { regenerationInstructions: "鱼片切厚一点" },
+      { regenerationInstructions: "鱼片切厚一点", generatePreview: false },
+      { regenerationInstructions: "鱼片切厚一点", generatePreview: false },
     ]);
   });
 
@@ -996,21 +1093,124 @@ describe("ask gus review", () => {
     expect(requestOrder).toEqual(["generate", "preference:PERSONAL"]);
   });
 
-  it("does not show the no-gameplay-yet hint on an empty ask-gus draft", async () => {
+  it("shows a clear start card, not a fake wait, on an idle never-started draft", async () => {
+    const bodies: unknown[] = [];
     server.use(
       http.get("/api/v1/drafts/:draft_id", () =>
         HttpResponse.json(
           askGusDraft({ status: "DRAFT", revision: 1, presentation: null, gameplay: null }),
         ),
       ),
+      http.post("/api/v1/drafts/:draft_id/generate", async ({ request }) => {
+        bodies.push(await request.json());
+        return new Response('{"type":"attempt.started","attemptId":"a-1"}\n', {
+          status: 200,
+          headers: { "Content-Type": "application/x-ndjson" },
+        });
+      }),
     );
     renderPage();
 
-    await screen.findByRole("button", { name: copy.startGeneration });
+    const card = await screen.findByRole("region", { name: "准备交给 Gus 鉴定" });
+    const start = within(card).getByRole("button", { name: "开始 Gus 鉴定" });
     // F19-4-001: the no-gameplay-yet hint was removed.
     expect(screen.queryByText("尚未填写玩法字段。")).toBeNull();
-    expect(screen.getByText(copy.gusWaitingTitle)).toBeVisible();
-    expect(screen.getByText(copy.gusWaitingMessage)).toBeVisible();
+    // T4D: nothing claims Gus is already looking, and the old meta line is gone.
+    expect(screen.queryByText(copy.gusWaitingTitle)).toBeNull();
+    expect(screen.queryByText(copy.gusWaitingMessage)).toBeNull();
+    expect(screen.queryByText(/模式：问问 Gus；状态/)).toBeNull();
+    expect(screen.getAllByRole("button", { name: copy.startGeneration })).toHaveLength(1);
+    expect(screen.queryByRole("region", { name: copy.fishingTitle })).toBeNull();
+
+    fireEvent.click(within(card).getByRole("checkbox"));
+    fireEvent.click(start);
+
+    await waitFor(() => expect(bodies).toEqual([{ generatePreview: true }]));
+    expect(await screen.findByRole("region", { name: copy.fishingTitle })).toBeVisible();
+    expect(screen.queryByRole("region", { name: "准备交给 Gus 鉴定" })).toBeNull();
+  });
+
+  it.each([false, true])("starts Gus right away when the create page hands over, exactly once (StrictMode %s)", async (strict) => {
+    const bodies: unknown[] = [];
+    let generated = false;
+    server.use(
+      http.get("/api/v1/drafts/:draft_id", () =>
+        HttpResponse.json(
+          generated
+            ? askGusDraft({ status: "REVIEWABLE", revision: 3 })
+            : askGusDraft({ status: "DRAFT", revision: 1, presentation: null, gameplay: null }),
+        ),
+      ),
+      http.post("/api/v1/drafts/:draft_id/generate", async ({ request }) => {
+        bodies.push(await request.json());
+        generated = true;
+        return new Response(
+          '{"type":"attempt.started","attemptId":"a-1"}\n{"type":"attempt.succeeded","attemptId":"a-1","draftRevision":3,"draft":{}}\n',
+          { status: 200, headers: { "Content-Type": "application/x-ndjson" } },
+        );
+      }),
+    );
+    function LocationState() {
+      const location = useLocation();
+      return <output data-testid="location-state">{`${location.pathname} ${JSON.stringify(location.state)}`}</output>;
+    }
+    const Wrapper = strict ? StrictMode : Fragment;
+    render(
+      <Wrapper>
+        <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+          <MemoryRouter
+            initialEntries={[{ pathname: "/drafts/draft-1", state: { generatePreview: true, autoStart: true } }]}
+          >
+            <Routes>
+              <Route
+                path="/drafts/:draftId"
+                element={
+                  <>
+                    <AskGusReviewPage />
+                    <LocationState />
+                  </>
+                }
+              />
+            </Routes>
+          </MemoryRouter>
+        </QueryClientProvider>
+      </Wrapper>,
+    );
+
+    expect(await screen.findByRole("button", { name: copy.fullRegenerate })).toBeVisible();
+    if (!strict) {
+      // The hand-over flag is consumed, so a refresh never starts a second round.
+      // (Checked without StrictMode only; the app itself does not render in StrictMode.)
+      // Router replacement can commit after the mocked generation finishes.
+      await waitFor(() => {
+        expect(screen.getByTestId("location-state")).toHaveTextContent('/drafts/draft-1 {"generatePreview":true}');
+      });
+    }
+    // StrictMode's doubled effects still start exactly one round.
+    expect(bodies).toEqual([{ generatePreview: true }]);
+    expect(screen.queryByRole("region", { name: "准备交给 Gus 鉴定" })).toBeNull();
+  });
+
+  it("does not auto-start a draft that is already past DRAFT", async () => {
+    const generateSpy = vi.fn(() => new Response(null, { status: 500 }));
+    server.use(
+      http.get("/api/v1/drafts/:draft_id", () =>
+        HttpResponse.json(askGusDraft({ status: "REVIEWABLE", revision: 3 })),
+      ),
+      http.post("/api/v1/drafts/:draft_id/generate", generateSpy),
+    );
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <MemoryRouter initialEntries={[{ pathname: "/drafts/draft-1", state: { autoStart: true } }]}>
+          <Routes>
+            <Route path="/drafts/:draftId" element={<AskGusReviewPage />} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    expect(await screen.findByRole("button", { name: copy.fullRegenerate })).toBeVisible();
+    expect(generateSpy).not.toHaveBeenCalled();
   });
 
   it("offers a cancel entry in the running banner for a GENERATING draft", async () => {
@@ -1030,6 +1230,132 @@ describe("ask gus review", () => {
   });
 });
 
+describe("Tech Pack T9B waiting hub", () => {
+  /** A first round whose stream the test drives line by line. */
+  async function startStreamedRound() {
+    let current: Record<string, unknown> = { status: "DRAFT", revision: 1, presentation: null, gameplay: null };
+    const encoder = new TextEncoder();
+    let push: (event: unknown) => void = () => undefined;
+    let close: () => void = () => undefined;
+    let opened = false;
+    server.use(
+      http.get("/api/v1/drafts/:draft_id", () => HttpResponse.json(askGusDraft(current))),
+      http.post("/api/v1/drafts/:draft_id/generate", () => {
+        current = { ...current, status: "GENERATING" };
+        const body = new ReadableStream<Uint8Array>({
+          start(controller) {
+            push = (event) => controller.enqueue(encoder.encode(JSON.stringify(event) + "\n"));
+            close = () => controller.close();
+            opened = true;
+          },
+        });
+        return new Response(body, { status: 200, headers: { "Content-Type": "application/x-ndjson" } });
+      }),
+    );
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: copy.startGeneration }));
+    await waitFor(() => expect(opened).toBe(true));
+    push({ type: "attempt.started", attemptId: "a-1" });
+    push({ type: "stage.started", stage: "INPUT_VALIDATION", ordinal: 1, total: 8 });
+    push({ type: "stage.succeeded", stage: "INPUT_VALIDATION", ordinal: 1, total: 8 });
+    push({ type: "stage.started", stage: "DISH_ANALYSIS", ordinal: 2, total: 8 });
+    const finish = (outcome: "success" | "error") => {
+      if (outcome === "success") {
+        current = { status: "REVIEWABLE", revision: 3 };
+        push({ type: "attempt.succeeded", attemptId: "a-1", draftRevision: 3, draft: {} });
+      } else {
+        current = { ...current, status: "FAILED" };
+        push({
+          type: "attempt.failed",
+          attemptId: "a-1",
+          error: {
+            code: "PTS_GEN_LOW_CONFIDENCE",
+            message: "图片识别置信度过低，请换一张更清晰的照片。",
+            retryable: false,
+            requestId: "req-1",
+            recommendedAction: "",
+          },
+        });
+      }
+      close();
+    };
+    return { finish };
+  }
+
+  const scrolled: Element[] = [];
+  const originalScroll = Element.prototype.scrollIntoView;
+  beforeEach(() => {
+    scrolled.length = 0;
+    Element.prototype.scrollIntoView = function record(this: Element) {
+      scrolled.push(this);
+    };
+  });
+  afterEach(() => {
+    Element.prototype.scrollIntoView = originalScroll;
+  });
+
+  it("shows one progress card, beside the river, while Gus works", async () => {
+    await startStreamedRound();
+
+    const hub = await screen.findByTestId("gus-waiting-hub");
+    const progress = await within(hub).findByRole("region", { name: copy.generationProgressHeading });
+    expect(progress).toHaveClass("generation-card--panel");
+    await waitFor(() => expect(within(progress).getByText("13%")).toBeVisible());
+    expect(within(hub).getByRole("region", { name: copy.fishingTitle })).toBeVisible();
+    // Never a second, full-width progress banner.
+    expect(screen.getAllByRole("region", { name: copy.generationProgressHeading })).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: copy.cancelGeneration })).toHaveLength(1);
+    expect(screen.queryByText(copy.generationInProgress)).toBeNull();
+  });
+
+  it("keeps the reattached status and its actions in the side column", async () => {
+    server.use(
+      http.get("/api/v1/drafts/:draft_id", () =>
+        HttpResponse.json(askGusDraft({ status: "GENERATING", revision: 3 })),
+      ),
+    );
+    renderPage();
+
+    const hub = await screen.findByTestId("gus-waiting-hub");
+    const side = hub.querySelector(".gus-waiting-hub__side") as HTMLElement;
+    expect(within(side).getByText(copy.generationInProgress)).toBeVisible();
+    expect(within(side).getByRole("button", { name: copy.refreshDraft })).toBeVisible();
+    expect(screen.getAllByText(copy.generationInProgress)).toHaveLength(1);
+  });
+
+  it.each([
+    ["success", "格斯已经鉴定好啦！", "结束钓鱼并查看结果", ".gus-layout"],
+    ["error", "格斯鉴定遇到了一点问题", "结束钓鱼并查看原因", ".gus-result-panel > div"],
+  ] as const)(
+    "settles the side card on %s without cutting the cast, then goes straight there on request",
+    async (outcome, title, action, target) => {
+      const { finish } = await startStreamedRound();
+      const hub = await screen.findByTestId("gus-waiting-hub");
+      fireEvent.click(within(hub).getByRole("button", { name: copy.fishingCastButton }));
+      const stage = within(hub).getByRole("button", { name: copy.fishingStageLabel });
+
+      finish(outcome);
+
+      expect(await within(hub).findByRole("status")).toHaveTextContent(title);
+      expect(stage).toBeInTheDocument();
+      expect(stage).toHaveAttribute("data-phase", "WAITING_BITE");
+      expect(screen.queryByRole("region", { name: copy.generationProgressHeading })).toBeNull();
+      expect(screen.queryByRole("dialog")).toBeNull();
+
+      fireEvent.click(within(hub).getByRole("button", { name: action }));
+
+      expect(screen.queryByTestId("gus-waiting-hub")).toBeNull();
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(scrolled).toEqual([document.querySelector(target)]);
+      if (outcome === "success") {
+        expect(await screen.findByRole("heading", { name: "南瓜汤" })).toBeVisible();
+      } else {
+        expect(screen.getByText("图片识别置信度过低，请换一张更清晰的照片。")).toBeVisible();
+      }
+    },
+  );
+});
+
 describe("M13 Task 59 regeneration instructions", () => {
   it("shows the optional instruction box beside the full regenerate action", async () => {
     server.use(
@@ -1040,13 +1366,15 @@ describe("M13 Task 59 regeneration instructions", () => {
     const label = await screen.findByLabelText(
       copy.regenerationInstructionsLabel,
     );
+    expect(label).not.toBeVisible();
+    fireEvent.click(screen.getByText(copy.regenerationInstructionsLabel));
     expect(label).toBeVisible();
     expect(label).toHaveAttribute("placeholder", copy.regenerationInstructionsPlaceholder);
     expect(label).toHaveAttribute("maxlength", "500");
     expect(
       screen.getByRole("button", { name: copy.fullRegenerate }),
     ).toBeVisible();
-    expect(screen.getByText(copy.regenerationInstructionsHint)).toBeVisible();
+    expect(screen.queryByText(/说明只作用于下一次完整重新生成/)).toBeNull();
   });
 
   it("submits the instruction as the generate body on full regeneration", async () => {
@@ -1071,6 +1399,7 @@ describe("M13 Task 59 regeneration instructions", () => {
     const input = await screen.findByLabelText(
       copy.regenerationInstructionsLabel,
     );
+    fireEvent.click(screen.getByText(copy.regenerationInstructionsLabel));
     fireEvent.change(input, {
       target: { value: "  鱼片切厚一点，摆成扇形。  " },
     });
@@ -1079,6 +1408,7 @@ describe("M13 Task 59 regeneration instructions", () => {
     await waitFor(() => expect(bodies).toHaveLength(1));
     expect(bodies[0]).toEqual({
       regenerationInstructions: "鱼片切厚一点，摆成扇形。",
+      generatePreview: false,
     });
     // The instruction stays in the box after the failed round.
     expect(input).toHaveValue("  鱼片切厚一点，摆成扇形。  ");
@@ -1104,6 +1434,7 @@ describe("M13 Task 59 regeneration instructions", () => {
     renderPage();
 
     const input = await screen.findByLabelText(copy.regenerationInstructionsLabel);
+    fireEvent.click(screen.getByText(copy.regenerationInstructionsLabel));
     fireEvent.change(input, { target: { value: "鱼片切厚一点" } });
     fireEvent.click(screen.getByRole("button", { name: copy.fullRegenerate }));
 
@@ -1111,7 +1442,10 @@ describe("M13 Task 59 regeneration instructions", () => {
     fireEvent.click(screen.getByRole("button", { name: copy.fullRegenerate }));
 
     await waitFor(() => expect(bodies).toHaveLength(2));
-    expect(bodies).toEqual([{ regenerationInstructions: "鱼片切厚一点" }, {}]);
+    expect(bodies).toEqual([
+      { regenerationInstructions: "鱼片切厚一点", generatePreview: false },
+      { generatePreview: false },
+    ]);
   });
 
   it("keeps new input when historical successful progress arrives later", async () => {
@@ -1134,6 +1468,7 @@ describe("M13 Task 59 regeneration instructions", () => {
     renderPage();
 
     const input = await screen.findByLabelText(copy.regenerationInstructionsLabel);
+    fireEvent.click(screen.getByText(copy.regenerationInstructionsLabel));
     fireEvent.change(input, { target: { value: "我刚输入的新要求" } });
     releaseProgress();
 
@@ -1164,7 +1499,7 @@ describe("M13 Task 59 regeneration instructions", () => {
     );
 
     await waitFor(() => expect(bodies).toHaveLength(1));
-    expect(bodies[0]).toEqual({});
+    expect(bodies[0]).toEqual({ generatePreview: false });
   });
 
   it("continues a failed instructed round without restart and resends its body", async () => {
@@ -1196,6 +1531,7 @@ describe("M13 Task 59 regeneration instructions", () => {
     renderPage();
 
     const input = await screen.findByLabelText(copy.regenerationInstructionsLabel);
+    fireEvent.click(screen.getByText(copy.regenerationInstructionsLabel));
     fireEvent.change(input, { target: { value: "鱼片切厚一点" } });
     fireEvent.click(screen.getByRole("button", { name: copy.fullRegenerate }));
     await screen.findByText(copy.generationProgressSaved);
@@ -1209,8 +1545,8 @@ describe("M13 Task 59 regeneration instructions", () => {
     expect(new URL(urls[0]).searchParams.get("restart")).toBe("true");
     expect(new URL(urls[1]).searchParams.get("restart")).toBeNull();
     expect(bodies).toEqual([
-      { regenerationInstructions: "鱼片切厚一点" },
-      { regenerationInstructions: "鱼片切厚一点" },
+      { regenerationInstructions: "鱼片切厚一点", generatePreview: false },
+      { regenerationInstructions: "鱼片切厚一点", generatePreview: false },
     ]);
     expect(input).toHaveValue("鱼片切厚一点");
   });
@@ -1236,4 +1572,89 @@ describe("M13 Task 59 regeneration instructions", () => {
     await screen.findByText(copy.preparingNewResult);
     expect(calls).toBe(1);
   });
+});
+
+
+it("uploads, replaces the failed draft in place and restarts with its preview flag", async () => {
+  const calls: unknown[] = [];
+  const failed = askGusDraft({ status: "FAILED", presentation: null, gameplay: null, visuals: null });
+  server.use(
+    http.get("/api/v1/drafts/:draft_id", () => HttpResponse.json(failed)),
+    http.get("/api/v1/drafts/:draft_id/generation", () => HttpResponse.json(successfulProgress({
+      status: "FAILED", generatePreview: true,
+      error: { code: "PTS_GEN_LOW_CONFIDENCE", message: "retry", retryable: false, requestId: "r" },
+    }))),
+    http.post("/api/v1/assets/images", () => {
+      calls.push("upload");
+      return HttpResponse.json({ assetId: "new-photo" });
+    }),
+    http.post("/api/v1/drafts/draft-1/replace-photo", async ({ request }) => {
+      calls.push(await request.json());
+      return HttpResponse.json({ ...failed, status: "DRAFT", revision: 4,
+        source: { ...source, originalImageAssetId: "new-photo" } });
+    }),
+    http.post("/api/v1/drafts/draft-1/generate", async ({ request }) => {
+      calls.push([new URL(request.url).searchParams.get("restart"), await request.json()]);
+      return new Response(new ReadableStream(), { headers: { "Content-Type": "application/x-ndjson" } });
+    }),
+  );
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  renderPage(client);
+  const choose = await screen.findByRole("button", { name: "更换照片重新鉴定" });
+  const input = document.querySelector<HTMLInputElement>('input[type="file"]')!;
+  expect(input.accept).toBe("image/jpeg,image/png,image/webp");
+  const click = vi.spyOn(input, "click");
+  fireEvent.click(choose);
+  expect(click).toHaveBeenCalledOnce();
+  fireEvent.change(input, { target: { files: [new File(["x"], "plate.png", { type: "image/png" })] } });
+  await waitFor(() => expect(calls).toEqual([
+    "upload", { originalImageAssetId: "new-photo" }, ["true", { generatePreview: true }],
+  ]));
+  expect(client.getQueryData(["draft", "draft-1"])).toMatchObject({ revision: 4, status: "DRAFT" });
+});
+
+it("allows a replacement after reload without an attempt", async () => {
+  server.use(http.get("/api/v1/drafts/:draft_id", () => HttpResponse.json(
+    askGusDraft({ status: "FAILED", presentation: null, gameplay: null, visuals: null }),
+  )));
+  renderPage();
+  expect(await screen.findByRole("button", { name: "更换照片" })).toBeVisible();
+});
+
+it("keeps the previous dish and error banner when replacement fails", async () => {
+  server.use(
+    http.get("/api/v1/drafts/:draft_id", () => HttpResponse.json(askGusDraft())),
+    http.get("/api/v1/drafts/:draft_id/generation", () => HttpResponse.json(successfulProgress({
+      status: "FAILED", kind: "FULL_REGENERATE",
+      error: { code: "PTS_PROVIDER_UNAVAILABLE", message: "offline", retryable: true, requestId: "r" },
+    }))),
+    http.post("/api/v1/assets/images", () => HttpResponse.json({ assetId: "new-photo" })),
+    http.post("/api/v1/drafts/draft-1/replace-photo", () => HttpResponse.json({}, { status: 409 })),
+  );
+  renderPage();
+  fireEvent.click(await screen.findByRole("button", { name: "更换照片" }));
+  fireEvent.change(document.querySelector('input[type="file"]')!, {
+    target: { files: [new File(["x"], "plate.png", { type: "image/png" })] },
+  });
+  expect(await screen.findByText(copy.uploadFailed)).toBeVisible();
+  expect(screen.getByText("offline").closest('[role="alert"]')).toBeVisible();
+  expect(screen.getByText("南瓜汤")).toBeVisible();
+});
+
+
+it("shows the current quota on a result badge after the bonus arrives", async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  server.use(
+    http.get("/api/v1/drafts/:draft_id", () => HttpResponse.json(askGusDraft())),
+    http.get("/api/v1/drafts/:draft_id/generation", () =>
+      HttpResponse.json(successfulProgress({ trialUsed: true, trialRemaining: 0 })),
+    ),
+    http.get("/api/v1/settings/provider/trial", () => HttpResponse.json({ remaining: 1, limit: 3 })),
+  );
+  renderPage(client);
+  expect(await screen.findByText(copy.trialUsageBadge.replace("{remaining}", "0"))).toBeVisible();
+  client.setQueryData(["achievements"], {
+    achievements: [{ id: "pelican_town_thank_you", unlocked: true, rewardBonusTrialQuota: 1 }],
+  });
+  expect(await screen.findByText(copy.trialUsageBadge.replace("{remaining}", "1"))).toBeVisible();
 });

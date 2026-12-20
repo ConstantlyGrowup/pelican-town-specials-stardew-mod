@@ -1,4 +1,6 @@
 import "./styles/global.css";
+import "./styles/workbenches.css";
+import "./styles/stardew.css";
 import { createRoot } from "react-dom/client";
 import {
   apiClient,
@@ -54,11 +56,11 @@ export async function bootstrapAndProbe(
 
 const rootElement = document.getElementById("root");
 if (rootElement) {
-  void bootstrapAndProbe().then(() => {
+  const boot = bootstrapAndProbe().then(() => {
     startHeartbeat();
   });
   createRoot(rootElement).render(
-    <AppProviders>
+    <AppProviders boot={boot}>
       <App />
     </AppProviders>,
   );

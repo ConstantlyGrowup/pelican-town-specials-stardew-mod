@@ -1,30 +1,17 @@
 # Pelican Town Specials｜开发约束
 
-本文是开发控制面的项目约束摘要。它不替代正式技术设计；如果摘要与用户后来确认的设计不一致，先停止当前 Session，报告冲突并同步正式设计、实施计划和项目索引。
+本文是开发控制面的项目约束摘要，当前主要描述 v1.5.7 代码基线。它不替代 v2 总控方案；如果摘要与 v2 或用户后来确认的设计不一致，以 v2 / 用户确认为准，并报告冲突位置。
 
 ## 权威文档
 
 | 文档 | 权威范围 |
 |---|---|
-| `docs/architecture/MVP_TECHNICAL_DESIGN.md` v2.15 | v1.5.6 核心本地版协议，并链接 Milestone 9/10/11、Task 36.1/36.2/49 与 Task 56 故障续作扩展 |
-| `docs/architecture/M14_INGREDIENT_RAG_TECHNICAL_DESIGN.md` v1.2 | M14 Task63 本地检索设计及 Task67 显式 RAG Provider 候选选择增量；默认仍为 LEGACY |
-| `docs/architecture/PHASE_3_CANONICAL_MEMORY_TECHNICAL_DESIGN.md` v1.1 | Milestone 9 SQLite、领域/端口、候选算法、matcher、复用、登记、计时、失败与验收协议；用户已验收并授权实施 |
-| `docs/architecture/RELEASE_TELEMETRY_TECHNICAL_DESIGN.md` v1.2 | Milestone 10 EXE 无感后台统计、PostHog sink、字段 allowlist、事件、性能与指标协议；已实施、独立审阅并随 v1.4.0 发布 |
-| `docs/plans/MVP_IMPLEMENTATION_PLAN.md` v2.9 | Task 1–49 与 M13 Task 57–60 已随 v1.5.6 或更早版本发布；M12 Task 50–55 已验收；M14 Task 61–67 已验收并推送，默认仍为 LEGACY |
-| `docs/plans/2026-08-25-milestone-9-canonical-memory.md` v1.1 | Milestone 9 文件、依赖、Acceptance、测试、人工验收和 focused commit 计划；已验收并授权按 Task 31→36 实施 |
-| `docs/plans/2026-08-25-milestone-10-release-telemetry.md` v1.2 | Milestone 10 Task 37–39 文件、依赖、Acceptance、测试、外部配置、打包和 focused commit 计划；已实施、验收并随 v1.4.0 发布 |
-| `docs/plans/2026-08-26-task-36-1-source-referenced-icon.md` v1.0 | fresh/miss/full-regenerate/Blueprint 使用当前原图生成像素图标，Canonical HIT 复用历史图标；已验收并随 v1.4.0 发布 |
-| `docs/plans/2026-08-26-task-36-2-official-openai-provider-compatibility.md` v1.0 | 官方/非官方 OpenAI-compatible 端点适配：省略官方不兼容参数、按单图 `image`/多图 `image[]` 编码，并保持非官方兼容端点回归；已验收并推送 |
-| `docs/architecture/TRIAL_EXPERIENCE_TECHNICAL_DESIGN.md` v1.2 | Milestone 11 试用预留/完整成功确认、任意失败不扣、个人服务接管、结果快照及 Task 43/44；已随 v1.5.0 发布 |
-| `docs/plans/2026-08-30-milestone-11-trial-experience.md` v1.2 | Task 40–44 的依赖、Acceptance、测试、统一验收与 v1.5.0 发布结果 |
-| `docs/plans/2026-09-23-milestone-14-ingredient-rag-evaluation.md` v1.5 | M14 Task 61–67 与用户追加 Task66.1 扩样对照已完成；JEV 合理率与 Task67 Gold ID 命中率分开记录，默认仍为 LEGACY |
-| `最初设计功能清点/StarValleyCook_项目顶层规划_v3.0.md` | 现行五期路线与阶段边界；第三期记忆、第四期在线后端、第五期管理端 |
-| `最初设计功能清点/第三期-全局生成记忆与Canonical召回-规划锚点_v3.0.md` v3.3 | 当前第三期产品/机制真源；Milestone 9 已验收并授权实施 |
-| `design docs/PelicanTownSpecials_一期顶层设计_v2.2.docx` | 一期产品定义与 Ask Gus 三操作 / 并列入口（Git ignored） |
-| `design docs/StarValleyCook_第二期产品体验与品牌化设计_v1.1.docx` | 二期体验、首页/导航与品牌叙事（Git ignored） |
-| `StarValleyCook_项目设计源索引与状态快照.md` | 设计源索引、产品命名、阶段状态和文档同步线索；保持 ignored |
-| `docs/development/STATUS.md` | 当前开发 Session、工作树事实、阻塞和下一步；是开发状态唯一真源 |
-| `docs/development/sessions/` | 每个 Session 的追加式历史证据 |
+| `docs/plans/v2-masterplan/MASTERPLAN_*.md` 及 `packs/` | **现行唯一规划真源（v2.0）**：视觉体系、协作范式、模块与 Wave 任务包（含双通道 Provider、钓鱼等待区、料理蓝图 2.0、菜单工坊等）；本地 Git ignored |
+| `docs/development/STATUS.md` | 开发状态唯一真源（当前发布版本、最近完成的工作） |
+| `docs/plans/archive/v1/`（本地 Git ignored）与 `docs/archive/v1/` | **已归档**的 v1 规划、技术设计、设计稿与早期 Task 文档，说明见 `docs/plans/archive/v1/ARCHIVE_README.md`；仅供历史回查，与 v2 冲突时以 v2 为准 |
+| `docs/development/sessions/`、`M12_*`/`M14_*` | 历史 Session 与评测证据 |
+
+> 2026-12-03 起 v1 时代的全部规划文档已统一归档。下文「产品与技术冻结项」及各节描述的是 **v1.5.7 代码基线**；其中与 v2 总控方案冲突的条目（例如单通道 Provider 设置、试用额度与 Key 口径、一级导航、视觉口径）以 v2 为准，随对应 v2 任务包落地后再回改本文。文中提到的 `docs/plans/…`、`docs/architecture/…`、`最初设计功能清点/…`、`design docs/…` 路径均已移入 `docs/plans/archive/v1/`。
 
 ## 产品与技术冻结项
 
@@ -37,6 +24,8 @@
 - 为降低小白用户配置门槛，应用维护当前 Windows 用户级环境变量 PTS_OPENAI_API_KEY；支持新增、更新和删除，不写机器级环境变量，不要求管理员权限。Key 不得进入 JSON、日志、错误正文、前端状态、测试快照、Context Packet 或 Git。
 - Task 30 新手试用入口已实施、验收并随 v1.3.0 发布（Session `2026-08-16-task-30-trial-entry-impl`）：独立隐藏试用档案 + `app-state/trial-state.json` 本机软额度（N=2）+ 首次 Provider 调用前原子 claim + 保存个人配置自动退出 + 已配置用户优先消耗试用额度 + CI Secret 注入 gitignored 资源 Key；试用 Key 不进入 Git/API/前端/日志；仍不属于第三期。
 - Milestone 11 已完成、统一验收并随 v1.5.0 发布：不发送 `/models`、最小 Token query 或图像探测；每个试用 attempt 的首次真实 Provider 调用就是可用性检查。Task 40 把永久 claim 改为按 attemptId 预留，只有全部生成阶段与 Draft promotion 完整成功才确认，任一失败/取消均释放；Task 41 提供用户显式确认的个人额度接管，禁止无提示自动付费 fallback；Task 42 显示固定 `trialUsed/trialRemaining` 快照；验收补丁加入“直接重试”和试用 Key 轮换；Task 43 支持清空蓝图分类及逐个移除标签；Task 44 支持试用不可用时经确认放弃草稿并返回主页。
+- Tech Pack T9A 覆盖 T5B 额度规则。公共试用基础额度 2 次，集齐 8 项基础成就和威利商店 4 枚徽章后，「鹈鹕镇的致谢」一次性增加 1 次。试用账本 v5 保留 v4 已消费次数与已提交快照，v1–v3 最多继承 2 次余额。试用专用识图与对话模型为 `gpt-6.2-sol`，生图模型为 `gpt-image-2.6`，个人配置不变。
+- Tech Pack T5B 试用口径（2026-12-04，覆盖下方 Task 47 的额度 5）：真实耗 Token 试用总额度收敛为 1；`trial-state.json` 升级为 schema v4，合法 v1/v2/v3 文件首次读取时一次性迁移为 `remaining = min(旧剩余, 1)`（v1 旧上限 2，v2/v3 旧上限 5），清空预留、保留 `enabled` 与 `providerPreference`，v4 后续重启不重复重置。开箱示范菜品/菜单与「零额度体验样菜」均为 `CACHE_REUSED`/`SEEDED`，0 次 Provider 调用、不扣试用、不写入 Canonical Registry。
 - Task 47 当前正式试用口径（2026-09-02 用户明确覆盖旧 N=2/历史保留规则）：隐藏公共试用使用 `gpt-image-2`，总额度为 5；合法 v1/v2 `trial-state.json` 在升级时一次性迁移为 schema v3，清空消费/预留/commit 快照，使所有旧用户恢复完整 5 次，同时保留 `enabled` 和 v2 `providerPreference`。schema v3 后续重启不重复重置。个人 `ProviderSettings.image_model` 默认 `gpt-image-2-max` 与已保存设置不变；Key、完整成功才扣次、失败释放、R-09、API、遥测与 Canonical 均不变。
 - Task 45 Blueprint 英文 metadata 补丁：curated 分类/标签继续以中文 canonical 值保存并进入后端、Prompt 与存档；`en-US` 只在前端显示英文标签并允许英文搜索，`zh-CN` 保持中文，未映射自由值原样回退。不得借此改变 API/schema、候选集合或根 README 的分支定位。
 - Milestone 8 将生成执行扩展为进程级固定 3 个并行运行槽；第 4 个请求在创建 attempt、改变草稿状态和调用 Provider 前返回 `PTS_GEN_BUSY`，提示最多同时运行 3 个任务并由用户稍后手动重试。
@@ -45,10 +34,11 @@
 - 问问 Gus 结果页仅三操作：接受并存档、完整重新生成、拒绝；使用完整原子重生成；不提供进入料理蓝图。
 - 料理蓝图仅从首页 / 开始创作等独立入口创建并加载基础模板；不提供 Ask Gus → Blueprint 产品转换路径；代码中历史 convert 端点若存在则不得在 UI 暴露。
 - 一级导航冻结为 首页 / 开始创作 / 收集品 / 设置（`/` `/create` `/cookbook` `/settings`）；「使用与安装说明」不作为一级导航；Bring It In-Game 保持导出后流程页；Pack the Menu 由收集品驱动。
-- 首页为单一 `/`：品牌叙事 + 创作入口 + 本地草稿 Dashboard；品牌 Hero 增强属于 Milestone 6，当前实现以 Dashboard 为主，不得标为已完成。
-- 收集品不可编辑且不暴露来源模式。
-- Mod 目标为 Stardew Valley 1.6.15、Content Patcher 2.9.0、纯 JSON/PNG 内容包；本地 Mods 路径只从 `PTS_STARDEW_MODS_DIR` 获取。
-- `AuthorName` 在工作区首次创建时生成并持久化为 `D<YYYYMMDD>`；身份/账号策略后移第四期重新讨论。
+- 首页为单一 `/`：品牌 Hero + 创作入口 + 本地草稿 Dashboard（草稿分页每页 10 条）。
+- 收集品不可编辑且不暴露来源模式；按最新收录优先排序，每页 8 条，支持单个与批量删除。
+- Task 68 响应式布局（2026-09-27 本地提交 `54b43f4`）：产品页面适配 320px 起的手机、平板与桌面宽度，只改样式与布局，不改变路由、API 或业务行为。
+- Mod 目标为 Stardew Valley 1.6.15、Content Patcher 2.9.0、纯 JSON/PNG 内容包；T9C 在 Windows 依次查找已保存目录、`PTS_STARDEW_MODS_DIR`、Steam、GOG 和常见安装目录，其他系统仅查前两项。用户可手动选择目录或提供本地快捷方式。仅在用户点击安装时写入本应用编译的菜单包，同名更新须核对 Mod 身份。前置框架只做只读体检与链接引导，不下载、不安装。唯一允许启动的外部程序是玩家自己装好的 `StardewModdingAPI.exe`（2026-12-19 用户确认）：仅在玩家点击「用 SMAPI 启动游戏」时打开已识别游戏目录内的该文件，前端不能指定路径或参数，游戏已在运行时不重复启动。
+- `AuthorName` 在工作区首次创建时生成并持久化为 `D<YYYYMMDD>`；菜单可选署名（T9D）只改变显示名与 Mod `manifest.json` 的 `Author`，`UniqueID` 始终使用该 ASCII 默认名；身份/账号策略后移第四期重新讨论。
 - 第三期只规划并验证问问 Gus 的本地 Canonical 召回：可复用结构化词条与像素图标，但最终专属预览必须使用本次用户原图重新生成。
 - Milestone 9 冻结（2026-09-03 Task 49 阈值调整）：全局有效 Canonical 至少 N=2；同语言现实原料主导 Top 5；模型只选最高候选且 `>=0.85`（包含边界 `0.85` 命中、`0.849` 与 `0.80` miss）；仅正式 Ask Gus 存档写入；完整重新生成/Blueprint 不召回；效果只衡量总耗时和真实单次任务成本。此前 90% / 2026-08-29 的 0.80 均为历史开发口径；v1.5.4 及更早安装包为 0.80，Task 49 已随 v1.5.5 发布（正式包自 v1.5.5 起为 0.85）。
 - Task 36.1 冻结：Canonical HIT 直接复用历史 icon、零图标生成；Ask Gus INITIAL miss、FULL_REGENERATE 与 Blueprint 必须以当前 Draft 原图作为单图 edit 参考生成新 icon，再沿用现有背景透明化和 16×16 归一化。不得新增图片调用次数、设置项、前端/API/schema 或相似度模型。
@@ -80,21 +70,18 @@
 
 - Python 内部字段和函数使用 `snake_case`；API 通过统一 alias generator 输出 `camelCase`；TypeScript 使用 OpenAPI 生成类型。
 - 新功能必须先观察与目标一致的失败测试，再写最小实现，随后执行局部测试和相关回归测试。
-- Task Subagent 不修改超出 Context Packet `allowed_files` 的文件，不处理未授权的未来里程碑。
 - 真实模型、真实游戏和真实用户素材只在计划明确的人工验证中使用；默认测试不得产生模型费用。
 - 发现需要改变用户可见机制或已批准接口时，停止当前 Task，先更新设计并获得用户确认。
 
-## Git 与 Session 约束
+## Git 与协作约束
 
 - 控制面文件可提交；设计稿、技术设计、实施计划和项目索引按 `.gitignore` 保持本地。
-- 一个 Task 对应一个串行修改型 Session；同一时间只能有一个活动修改型 Session。
-- Session 状态必须遵循 `planned → active → verification → awaiting_user_acceptance → accepted → committed`。
-- 默认必须等待用户验收后提交。纯后台且无功能变化的 Task，只有在自动测试和代码检查完全覆盖目标时才可自动审批；有疑问时升级用户 Review。
+- 2026-12-03 起旧的包工-子代理-审阅协作流程已废止，不再单独设 QA Agent，正式启用「纯顶层规划会话（只给规划与 Spike/Art/Tech/Fix 任务包，不改业务代码、不亲自跑验收）+ 外部实施 Agent 自行测试/复看自检 + 用户亲自打开应用验收功能」范式，详见 `AGENTS.md`；`docs/development/sessions/` 只作历史证据。
 - 提交使用用户配置的 Git 身份，不添加 Agent 署名；推送必须另行获得授权。
 
 ## Task 49 上游分析一致性（2026-09-03 用户授权）
 
-双语图片分析 prompt 要求同义菜名优先同一常用名（如西红柿炒鸡蛋→番茄炒蛋），原料 normalizedName 与做法等字段稳定表达，保留本体差异和图像不确定性。schema、既有 Draft/Canonical、Provider 参数/调用数、本地评分与 Top 5 不变；不设置 temperature/seed，不声称真实输出确定性。最终阈值 0.85 是模型置信度门槛，不是本地加权分数。实现及验证遵守 Task 49 Packet，不产生真实模型费用。
+双语图片分析 prompt 要求同义菜名优先同一常用名（如西红柿炒鸡蛋→番茄炒蛋），原料 normalizedName 与做法等字段稳定表达，保留本体差异和图像不确定性。schema、既有 Draft/Canonical、Provider 参数/调用数、本地评分与 Top 5 不变；不设置 temperature/seed，不声称真实输出确定性。最终阈值 0.85 是模型置信度门槛，不是本地加权分数。实现及验证未产生真实模型费用。
 
 ## Milestone 12 评测范围（已授权实施，非当前生产机制）
 
@@ -111,7 +98,7 @@ M12 v1.1 调序：Task 50 先实现全部必要脚本/记录模板/Current 与�
 - 成功阶段输出写入本地 typed checkpoint，Provider 故障或进程中断后可由用户手动继续同一 Gus 方案；不自动续跑。只保存已校验的数据和受管资产引用，无 Key、Provider 原始正文或临时 URL。
 - 仅同 draft/source/revision/language/kind/catalog/protocol 兼容时复用。新配置/新 Key 可以继续旧候选；不回放旧凭据。损坏/不兼容时安全回退普通生成。
 - INITIAL 与 FULL_REGENERATE 失败均可继续；显式完整重新生成始终从头，旧成功稿到新稿全部成功才原子替换。成功、主动取消、拒绝/删除使 checkpoint 失效。
-- Blueprint 不扩展；3 槽/单草稿单 owner、失败不扣试用、显式个人服务接管、Canonical 仅正式存档登记均保留。详情和冻结验收见 Task56 Packet。
+- Blueprint 不扩展；3 槽/单草稿单 owner、失败不扣试用、显式个人服务接管、Canonical 仅正式存档登记均保留。详情见 Task56 Session 记录。
 
 ## 2026-09-04 M12 恢复
 
@@ -126,10 +113,10 @@ Task50–55 全部完成并经用户整体验收，用户授权提交推送 MVP 
 
 用户已确认本 Milestone 的六步方向；Task 61–66 的当前完成状态以 `STATUS.md` 为准。计划细节见 `docs/plans/2026-09-23-milestone-14-ingredient-rag-evaluation.md`。原料 RAG 是新任务，M12“Embedding 只用于开发期评测、不得进入生产包”的限制只约束已关闭的 M12，不能阻止经 M14 设计/评测后获准的本地产品重构。
 
-M14 的 PostHog 看板使用预置数据演示 10–15 个匿名安装、每安装最多 5 次试用的使用路径；底层事件与开发记录保留来源，看板不显示永久说明，未来真实事件仍进入同一看板，但任何归因分析须按来源区分；不把预置数值当作真实观测或因果证明。真正的原料质量结论须以冻结 Query 集、JEV 结构化全量评测和同集对照为依据。JEV 不输出理由；人工只作抽样或争议复核。目录缺少对应物的原料在评测样本冻结前排除，兜底率不作为改善指标。当前正式安装包为 v1.5.6。原先 Task61 阶段未授权的真实模型费用，已由用户随后对 Task64、Task66 的明确评测授权覆盖；Task66 用户明确授权发送限定字段至 OpenRouter Decisions API、最多 72 次，本轮实际 8 次。该授权不包含自动切换产品默认、push、main/tag 或 Release。
+M14 的 PostHog 看板使用预置数据演示 10–15 个匿名安装、每安装最多 5 次试用的使用路径；底层事件与开发记录保留来源，看板不显示永久说明，未来真实事件仍进入同一看板，但任何归因分析须按来源区分；不把预置数值当作真实观测或因果证明。真正的原料质量结论须以冻结 Query 集、JEV 结构化全量评测和同集对照为依据。JEV 不输出理由；人工只作抽样或争议复核。目录缺少对应物的原料在评测样本冻结前排除，兜底率不作为改善指标。当前正式安装包为 v1.5.7。原先 Task61 阶段未授权的真实模型费用，已由用户随后对 Task64、Task66 的明确评测授权覆盖；Task66 用户明确授权发送限定字段至 OpenRouter Decisions API、最多 72 次，本轮实际 8 次。该授权不包含自动切换产品默认、push、main/tag 或 Release。
 
 用户随后明确授权 Task66.1 新 96 道菜同集盲评，OpenRouter Decisions API 最多 576 次计费请求，只发送菜名、现实原料、最终游戏目录项与固定 rubric，不发送 Gold、方案标签、候选分数或 Key；实际 311 次成功请求、220 次精确同状态复用，usage 汇总费用 `$0.007338282`。新集仍为策划题集，旧侧 45 个 fallback 对应的现实原料均有预冻结合法 Gold，不能据此称游戏没有该物品，也不能把 fallback 率当效果 KPI；产品默认切换、push/main/tag/Release 未获此授权。
 
 ## 2026-09-24 Task67 当前边界
 
-Task67 的完整离线评测和显式 RAG Provider 候选选择已获用户验收，并随 `7b45e1a` 推送至 `feat/mvp-implementation`。仅显式选择内部 RAG 时，链路才在本地 Top 5 召回后按菜调用一次文本 Provider，从候选中选择目录 ID 或拒匹配；默认产品链路仍为 LEGACY。人审简版报告记录的 Gold 主指标为 120 道菜全菜正确 56/120→94/120、单原料正确 264/360→327/360；仅本地 RAG 中间结果为 84/120。此前 JEV 事后修正结果 65/120→92/120 是不同评测指标，不能与 Gold 命中率合并。Task67 未执行真实产品路径或 JEV 复测，正式 Release 仍为 v1.5.6。
+Task67 的完整离线评测和显式 RAG Provider 候选选择已获用户验收，并随 `7b45e1a` 推送至 `feat/mvp-implementation`。内部 RAG 在本地 Top 5 召回后按菜调用一次文本 Provider，从候选中选择目录 ID 或拒匹配；v1.5.7 已将它设为默认，资源不可用时回退 LEGACY。人审简版报告记录的 Gold 主指标为 120 道菜全菜正确 56/120→94/120、单原料正确 264/360→327/360；仅本地 RAG 中间结果为 84/120。此前 JEV 事后修正结果 65/120→92/120 是不同评测指标，不能与 Gold 命中率合并。Task67 未执行真实产品路径或 JEV 复测，Task67 已随 v1.5.7 发布。

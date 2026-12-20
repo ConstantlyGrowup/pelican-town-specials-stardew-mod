@@ -409,3 +409,84 @@ def test_launcher_mode_protects_docs_and_disables_schema_routes(tmp_path: Path) 
     assert docs.status_code == 404
     assert redoc.status_code == 404
     assert schema.status_code == 404
+
+
+def _activation_client(
+    tmp_path: Path, activations: list[str]
+) -> TestClient:
+    dist_dir = tmp_path / "dist"
+    dist_dir.mkdir()
+    (dist_dir / "index.html").write_text("<main>Pelican Town Specials</main>")
+
+    def activate() -> bool:
+        activations.append("focus")
+        return True
+
+    tracker = ActivityTracker(
+        activate_callback=activate,
+        launcher_token="launcher-secret-token-value",
+    )
+    application = create_app(
+        workspace_paths=WorkspacePaths.create(tmp_path / "workspace"),
+        security_state=SecurityState(
+            config=SecurityConfig(
+                allowed_hosts=frozenset({"testserver"}),
+                expected_port=None,
+            ),
+        ),
+        static_dir=dist_dir,
+        activity_tracker=tracker,
+    )
+    return TestClient(application, raise_server_exceptions=False)
+
+
+def test_activate_requires_launcher_token_and_focuses_window(tmp_path: Path) -> None:
+    activations: list[str] = []
+    client = _activation_client(tmp_path, activations)
+
+    missing = client.post("/app/activate", headers={"Host": "testserver"})
+    wrong = client.post(
+        "/app/activate",
+        headers={"Host": "testserver", "X-PTS-Launcher-Token": "not-the-token"},
+    )
+    bad_host = client.post(
+        "/app/activate",
+        headers={"Host": "evil.example", "X-PTS-Launcher-Token": "launcher-secret-token-value"},
+    )
+    assert activations == []
+
+    accepted = client.post(
+        "/app/activate",
+        headers={"Host": "testserver", "X-PTS-Launcher-Token": "launcher-secret-token-value"},
+    )
+
+    assert missing.status_code == 403
+    assert missing.json()["error"]["code"] == "PTS_AUTH_LAUNCHER_INVALID"
+    assert wrong.status_code == 403
+    assert bad_host.status_code == 403
+    assert bad_host.json()["error"]["code"] == "PTS_AUTH_HOST_INVALID"
+    assert accepted.status_code == 200
+    assert accepted.json() == {"activated": True}
+    assert activations == ["focus"]
+
+
+def test_activate_is_rejected_when_launcher_issued_no_token(
+    static_client: tuple[TestClient, ActivityTracker, FakeClock],
+) -> None:
+    client, _, _ = static_client
+
+    response = client.post(
+        "/app/activate",
+        headers={"Host": "testserver", "X-PTS-Launcher-Token": "anything-at-all-here"},
+    )
+
+    assert response.status_code == 403
+    assert response.json()["error"]["code"] == "PTS_AUTH_LAUNCHER_INVALID"
+
+
+def test_activate_is_not_part_of_public_openapi(
+    static_client: tuple[TestClient, ActivityTracker, FakeClock],
+) -> None:
+    client, _, _ = static_client
+
+    assert "/app/activate" not in _application(client).openapi()["paths"]

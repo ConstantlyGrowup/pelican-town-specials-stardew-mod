@@ -20,6 +20,7 @@ dependencies = [
     "numpy==2.5.2",
     "onnxruntime==1.26.0",
     "sentencepiece==0.2.2",
+    "pywebview>=5.4,<7",
 ]
 
 [dependency-groups]

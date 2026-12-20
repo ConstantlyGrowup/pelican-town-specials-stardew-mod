@@ -8,7 +8,7 @@
 
 param(
     [string]$Repository = "ConstantlyGrowup/pelican-town-specials-stardew-mod",
-    [string]$Tag = "v1.5.7",
+    [string]$Tag = "v2.0.0",
     [string]$FixturePath = ""
 )
 

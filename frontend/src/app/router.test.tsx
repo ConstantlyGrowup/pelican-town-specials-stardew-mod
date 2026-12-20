@@ -1,5 +1,5 @@
 import "@testing-library/jest-dom/vitest";
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
 import { MemoryRouter } from "react-router-dom";
@@ -11,20 +11,30 @@ import { AppRouter } from "./router";
 const copy = catalogs["zh-CN"];
 
 const server = setupServer(
+  // Tech Pack T7C: the app shell's achievement watcher takes its baseline.
+  http.get("/api/v1/achievements", () =>
+    HttpResponse.json({ unlockedCount: 0, totalCount: 8, achievements: [] }),
+  ),
   http.get("/api/v1/settings/provider", () =>
     HttpResponse.json({
       providerKind: "OPENAI_COMPATIBLE",
-      baseUrl: "https://yibuapi.com/v1",
+      chatBaseUrl: "https://yibuapi.com/v1",
+      imageBaseUrl: "https://images.example.test/v1",
       visionModel: "",
       textModel: "",
       imageModel: "",
       chatTimeoutSeconds: 120,
       imageTimeoutSeconds: 300,
       maxAutomaticRetries: 2,
-      apiKeyConfigured: false,
-      apiKeySource: "NONE",
+      chatApiKeyConfigured: false,
+      chatApiKeySource: "NONE",
+      imageApiKeyConfigured: false,
+      imageApiKeySource: "NONE",
     }),
   ),
+  http.get("/api/v1/fishing/shop", () => HttpResponse.json({
+    goldBalance: 0, caughtSpeciesIds: [], speciesCatchCounts: {}, items: [],
+  })),
   http.get("/api/v1/cookbook", () =>
     HttpResponse.json({ items: [], nextCursor: null, total: 0 }),
   ),
@@ -112,8 +122,8 @@ describe("router", () => {
       "href",
       "/",
     );
-    expect(screen.getByRole("heading", { name: copy.createFirstDraft })).toBeVisible();
-    expect(screen.getByText(copy.tagline)).toBeVisible();
+    expect(screen.getByRole("heading", { level: 1, name: copy.productName })).toBeVisible();
+    expect(screen.getByRole("link", { name: /拍照自动鉴定/ })).toHaveAttribute("href", "/create?mode=gus");
     expect(await screen.findByRole("heading", { name: "南瓜汤" })).toBeVisible();
     expect(screen.getByRole("link", { name: "南瓜汤" })).toHaveAttribute(
       "href",
@@ -138,14 +148,9 @@ describe("router", () => {
       ),
     );
     renderAt("/");
-    expect(screen.getByRole("heading", { name: copy.createFirstDraft })).toBeVisible();
-    expect(await screen.findByText(copy.draftsEmpty)).toBeVisible();
-    const emptyState = screen.getByText(copy.draftsEmpty).closest(".empty-state");
-    expect(emptyState).not.toBeNull();
-    expect(within(emptyState as HTMLElement).getByRole("link", { name: copy.createFirstDraft })).toHaveAttribute(
-      "href",
-      "/create",
-    );
+    expect(screen.getByRole("heading", { level: 1, name: copy.productName })).toBeVisible();
+    await waitFor(() => expect(screen.queryByRole("heading", { name: copy.myDrafts })).toBeNull());
+    expect(screen.getByRole("link", { name: /0 Token 手绘/ })).toHaveAttribute("href", "/create?mode=blueprint");
   });
 
   it("resolves /settings", () => {

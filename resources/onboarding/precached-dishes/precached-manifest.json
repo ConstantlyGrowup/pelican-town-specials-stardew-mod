@@ -1,0 +1,776 @@
+{
+  "schemaVersion": 1,
+  "catalogVersion": "stardew-1.6.15-v1",
+  "samples": [
+    {
+      "sampleId": "sample_blueberry_tiramisu",
+      "assets": {
+        "photo": "sample_blueberry_tiramisu/photo.png",
+        "icon16": "sample_blueberry_tiramisu/icon-16.png",
+        "preview": "sample_blueberry_tiramisu/preview.png"
+      },
+      "localizations": {
+        "zh-CN": {
+          "analysis": {
+            "confidence": 0.9,
+            "cookingMethods": [
+              "浸泡",
+              "分层组装",
+              "冷藏定型"
+            ],
+            "cuisine": "意大利菜",
+            "flavorProfile": [
+              "咖啡香",
+              "可可味",
+              "奶香",
+              "甜味",
+              "莓果酸甜"
+            ],
+            "recognizedDish": "提拉米苏",
+            "safetyNotes": [
+              "含乳制品，可能含蛋和麸质；对相关食物过敏者请谨慎食用。",
+              "可能含咖啡因。"
+            ],
+            "semanticIngredients": [
+              {
+                "name": "马斯卡彭奶酪奶油",
+                "normalizedName": "马斯卡彭奶酪",
+                "quantityHint": null,
+                "visibleConfidence": 0.92
+              },
+              {
+                "name": "手指饼干",
+                "normalizedName": "手指饼干",
+                "quantityHint": null,
+                "visibleConfidence": 0.72
+              },
+              {
+                "name": "可可粉",
+                "normalizedName": "可可粉",
+                "quantityHint": "表面覆盖",
+                "visibleConfidence": 0.98
+              },
+              {
+                "name": "咖啡液",
+                "normalizedName": "咖啡",
+                "quantityHint": "用于浸泡饼干",
+                "visibleConfidence": 0.58
+              },
+              {
+                "name": "莓果酱",
+                "normalizedName": "莓果酱",
+                "quantityHint": "装盘搭配",
+                "visibleConfidence": 0.88
+              },
+              {
+                "name": "蓝莓",
+                "normalizedName": "蓝莓",
+                "quantityHint": "数颗",
+                "visibleConfidence": 0.99
+              }
+            ],
+            "summary": "圆形分层甜点，表面覆可可粉，配莓果酱和蓝莓装盘。"
+          },
+          "presentation": {
+            "categoryLabel": "精致甜点",
+            "description": "将小麦粉制成的柔软饼层浸入浓郁咖啡，叠入细腻奶酪与糖的奶油层，冷藏定型后配上蓝莓。莓果的酸甜让咖啡与奶香更加平衡。",
+            "displayName": "蓝莓咖啡提拉米苏",
+            "gusComment": "浸泡、分层、冷藏——这可是需要耐心的甜点！咖啡的香气和蓝莓的酸味搭得出奇地好，吃完还能让人精神一振。",
+            "internalName": "BlueberryCoffeeTiramisu",
+            "tags": [
+              "甜点",
+              "咖啡",
+              "蓝莓",
+              "精致",
+              "提神"
+            ]
+          },
+          "gameplay": {
+            "buff": {
+              "attributes": {
+                "attack": 0,
+                "combatLevel": 0,
+                "defense": 0,
+                "farmingLevel": 0,
+                "fishingLevel": 0,
+                "foragingLevel": 0,
+                "immunity": 0,
+                "luckLevel": 0,
+                "magneticRadius": 0,
+                "maxStamina": 0,
+                "miningLevel": 0,
+                "speed": 1
+              },
+              "durationMinutes": 30,
+              "id": "CoffeeEnergy",
+              "isDebuff": false
+            },
+            "ingredients": [
+              {
+                "catalogVersion": "stardew-1.6.15-v1",
+                "displayName": "奶酪",
+                "itemId": "424",
+                "mappingReason": "selected validated vanilla candidate",
+                "quantity": 1
+              },
+              {
+                "catalogVersion": "stardew-1.6.15-v1",
+                "displayName": "蛋",
+                "itemId": "176",
+                "mappingReason": "catalog fallback: no candidate matched the ingredient",
+                "quantity": 1
+              },
+              {
+                "catalogVersion": "stardew-1.6.15-v1",
+                "displayName": "糖",
+                "itemId": "245",
+                "mappingReason": "selected validated vanilla candidate",
+                "quantity": 1
+              },
+              {
+                "catalogVersion": "stardew-1.6.15-v1",
+                "displayName": "三倍浓缩咖啡",
+                "itemId": "253",
+                "mappingReason": "selected validated vanilla candidate",
+                "quantity": 1
+              },
+              {
+                "catalogVersion": "stardew-1.6.15-v1",
+                "displayName": "蓝莓",
+                "itemId": "258",
+                "mappingReason": "selected validated vanilla candidate",
+                "quantity": 1
+              }
+            ],
+            "isDrink": false,
+            "recipeUnlock": "DEFAULT",
+            "recovery": {
+              "edibility": 58
+            },
+            "sellPrice": 440
+          }
+        },
+        "en-US": {
+          "analysis": {
+            "confidence": 0.9,
+            "cookingMethods": [
+              "Soaking",
+              "Layering",
+              "Chilling"
+            ],
+            "cuisine": "Italian",
+            "flavorProfile": [
+              "Coffee",
+              "Cocoa",
+              "Creamy",
+              "Sweet",
+              "Sweet-tart berries"
+            ],
+            "recognizedDish": "Tiramisu",
+            "safetyNotes": [
+              "Contains dairy and may contain egg and gluten.",
+              "May contain caffeine."
+            ],
+            "semanticIngredients": [
+              {
+                "name": "Mascarpone cream",
+                "normalizedName": "mascarpone",
+                "quantityHint": null,
+                "visibleConfidence": 0.92
+              },
+              {
+                "name": "Ladyfingers",
+                "normalizedName": "ladyfingers",
+                "quantityHint": null,
+                "visibleConfidence": 0.72
+              },
+              {
+                "name": "Cocoa powder",
+                "normalizedName": "cocoa powder",
+                "quantityHint": "Dusting on top",
+                "visibleConfidence": 0.98
+              },
+              {
+                "name": "Coffee",
+                "normalizedName": "coffee",
+                "quantityHint": "For soaking the ladyfingers",
+                "visibleConfidence": 0.58
+              },
+              {
+                "name": "Berry jam",
+                "normalizedName": "berry jam",
+                "quantityHint": "Served on the plate",
+                "visibleConfidence": 0.88
+              },
+              {
+                "name": "Blueberries",
+                "normalizedName": "blueberries",
+                "quantityHint": "A few berries",
+                "visibleConfidence": 0.99
+              }
+            ],
+            "summary": "A round layered dessert dusted with cocoa and served with berry jam and blueberries."
+          },
+          "presentation": {
+            "categoryLabel": "Dessert",
+            "description": "Soft wheat sponge is soaked in coffee, layered with sweetened cheese cream and chilled. Blueberries add a tart bite to the coffee and cream.",
+            "displayName": "Blueberry Coffee Tiramisu",
+            "gusComment": "Soaking, layering and chilling takes patience. The tart blueberries go surprisingly well with the coffee, and a bite will perk you up.",
+            "internalName": "BlueberryCoffeeTiramisu",
+            "tags": [
+              "Dessert",
+              "Coffee",
+              "Blueberry",
+              "Delicate",
+              "Energizing"
+            ]
+          },
+          "gameplay": {
+            "buff": {
+              "attributes": {
+                "attack": 0,
+                "combatLevel": 0,
+                "defense": 0,
+                "farmingLevel": 0,
+                "fishingLevel": 0,
+                "foragingLevel": 0,
+                "immunity": 0,
+                "luckLevel": 0,
+                "magneticRadius": 0,
+                "maxStamina": 0,
+                "miningLevel": 0,
+                "speed": 1
+              },
+              "durationMinutes": 30,
+              "id": "CoffeeEnergy",
+              "isDebuff": false
+            },
+            "ingredients": [
+              {
+                "catalogVersion": "stardew-1.6.15-v1",
+                "displayName": "Cheese",
+                "itemId": "424",
+                "mappingReason": "selected validated vanilla candidate",
+                "quantity": 1
+              },
+              {
+                "catalogVersion": "stardew-1.6.15-v1",
+                "displayName": "Egg",
+                "itemId": "176",
+                "mappingReason": "catalog fallback: no candidate matched the ingredient",
+                "quantity": 1
+              },
+              {
+                "catalogVersion": "stardew-1.6.15-v1",
+                "displayName": "Sugar",
+                "itemId": "245",
+                "mappingReason": "selected validated vanilla candidate",
+                "quantity": 1
+              },
+              {
+                "catalogVersion": "stardew-1.6.15-v1",
+                "displayName": "Triple Shot Espresso",
+                "itemId": "253",
+                "mappingReason": "selected validated vanilla candidate",
+                "quantity": 1
+              },
+              {
+                "catalogVersion": "stardew-1.6.15-v1",
+                "displayName": "Blueberry",
+                "itemId": "258",
+                "mappingReason": "selected validated vanilla candidate",
+                "quantity": 1
+              }
+            ],
+            "isDrink": false,
+            "recipeUnlock": "DEFAULT",
+            "recovery": {
+              "edibility": 58
+            },
+            "sellPrice": 440
+          }
+        }
+      }
+    },
+    {
+      "sampleId": "sample_blue_hawaii",
+      "assets": {
+        "photo": "sample_blue_hawaii/photo.png",
+        "icon16": "sample_blue_hawaii/icon-16.png",
+        "preview": "sample_blue_hawaii/preview.png"
+      },
+      "localizations": {
+        "zh-CN": {
+          "analysis": {
+            "confidence": 0.62,
+            "cookingMethods": [
+              "调制",
+              "加冰"
+            ],
+            "cuisine": "西式鸡尾酒",
+            "flavorProfile": [
+              "清凉",
+              "甜味",
+              "柑橘风味"
+            ],
+            "recognizedDish": "蓝色夏威夷鸡尾酒",
+            "safetyNotes": [
+              "可能含有酒精，未成年人、孕妇及需避免酒精者不宜饮用",
+              "冰块可能融化稀释饮品，饮用前确认卫生状况"
+            ],
+            "semanticIngredients": [
+              {
+                "name": "蓝色利口酒",
+                "normalizedName": "蓝橙利口酒",
+                "quantityHint": "少量至适量",
+                "visibleConfidence": 0.48
+              },
+              {
+                "name": "透明基酒",
+                "normalizedName": "白朗姆酒",
+                "quantityHint": "适量",
+                "visibleConfidence": 0.3
+              },
+              {
+                "name": "柑橘风味饮料",
+                "normalizedName": "柠檬汁或柠檬汽水",
+                "quantityHint": "适量",
+                "visibleConfidence": 0.28
+              },
+              {
+                "name": "碎冰",
+                "normalizedName": "碎冰",
+                "quantityHint": "大量",
+                "visibleConfidence": 0.98
+              }
+            ],
+            "summary": "这是一杯以蓝色利口酒调制、装满碎冰的明亮蓝绿色鸡尾酒，可能带有甜味和柑橘风味。"
+          },
+          "presentation": {
+            "categoryLabel": "饮品",
+            "description": "将冰镇的姜汁汽水与菠萝和椰子调和，呈现明亮的海蓝色与热带果香；入口清凉甜润，气泡感十足，是适合海滩午后的清爽鸡尾酒。",
+            "displayName": "蓝色夏威夷鸡尾酒",
+            "gusComment": "这杯的蓝色让我想起夏威夷的海。姜汁汽水带来气泡和一点辛香，菠萝与椰子则把热带风味补齐了。",
+            "internalName": "BlueHawaiiCocktail",
+            "tags": [
+              "清凉",
+              "甜味",
+              "柑橘风味",
+              "热带",
+              "鸡尾酒"
+            ]
+          },
+          "gameplay": {
+            "buff": {
+              "attributes": {
+                "attack": 0,
+                "combatLevel": 0,
+                "defense": 0,
+                "farmingLevel": 0,
+                "fishingLevel": 0,
+                "foragingLevel": 0,
+                "immunity": 0,
+                "luckLevel": 0,
+                "magneticRadius": 0,
+                "maxStamina": 0,
+                "miningLevel": 0,
+                "speed": 1
+              },
+              "durationMinutes": 70,
+              "id": "blueHawaiiChill",
+              "isDebuff": false
+            },
+            "ingredients": [
+              {
+                "catalogVersion": "stardew-1.6.15-v1",
+                "displayName": "Ginger Ale",
+                "itemId": "903",
+                "mappingReason": "selected validated vanilla candidate",
+                "quantity": 1
+              },
+              {
+                "catalogVersion": "stardew-1.6.15-v1",
+                "displayName": "Pineapple",
+                "itemId": "832",
+                "mappingReason": "selected validated vanilla candidate",
+                "quantity": 1
+              },
+              {
+                "catalogVersion": "stardew-1.6.15-v1",
+                "displayName": "Egg",
+                "itemId": "176",
+                "mappingReason": "catalog fallback: no candidate matched the ingredient",
+                "quantity": 1
+              }
+            ],
+            "isDrink": true,
+            "recipeUnlock": "DEFAULT",
+            "recovery": {
+              "edibility": 35
+            },
+            "sellPrice": 245
+          }
+        },
+        "en-US": {
+          "analysis": {
+            "confidence": 0.62,
+            "cookingMethods": [
+              "Mixing",
+              "Adding ice"
+            ],
+            "cuisine": "Western cocktail",
+            "flavorProfile": [
+              "Cooling",
+              "Sweet",
+              "Citrus"
+            ],
+            "recognizedDish": "Blue Hawaii Cocktail",
+            "safetyNotes": [
+              "May contain alcohol. Unsuitable for minors, pregnant people or anyone avoiding alcohol.",
+              "Melting ice can dilute the drink. Check that it has been handled hygienically."
+            ],
+            "semanticIngredients": [
+              {
+                "name": "Blue liqueur",
+                "normalizedName": "blue curaçao",
+                "quantityHint": "A small to moderate amount",
+                "visibleConfidence": 0.48
+              },
+              {
+                "name": "Clear base spirit",
+                "normalizedName": "white rum",
+                "quantityHint": "To taste",
+                "visibleConfidence": 0.3
+              },
+              {
+                "name": "Citrus drink",
+                "normalizedName": "lemon juice or lemon soda",
+                "quantityHint": "To taste",
+                "visibleConfidence": 0.28
+              },
+              {
+                "name": "Crushed ice",
+                "normalizedName": "crushed ice",
+                "quantityHint": "Plenty",
+                "visibleConfidence": 0.98
+              }
+            ],
+            "summary": "A bright blue-green cocktail with blue liqueur and plenty of crushed ice, likely sweet with a citrus note."
+          },
+          "presentation": {
+            "categoryLabel": "Drink",
+            "description": "Chilled ginger ale, pineapple and coconut make a bright sea-blue drink with tropical fruit flavor and a lively fizz.",
+            "displayName": "Blue Hawaii Cocktail",
+            "gusComment": "That blue makes me think of the sea in Hawaii. Ginger ale adds bubbles and a little bite, and pineapple and coconut bring the tropical flavor.",
+            "internalName": "BlueHawaiiCocktail",
+            "tags": [
+              "Cooling",
+              "Sweet",
+              "Citrus",
+              "Tropical",
+              "Cocktail"
+            ]
+          },
+          "gameplay": {
+            "buff": {
+              "attributes": {
+                "attack": 0,
+                "combatLevel": 0,
+                "defense": 0,
+                "farmingLevel": 0,
+                "fishingLevel": 0,
+                "foragingLevel": 0,
+                "immunity": 0,
+                "luckLevel": 0,
+                "magneticRadius": 0,
+                "maxStamina": 0,
+                "miningLevel": 0,
+                "speed": 1
+              },
+              "durationMinutes": 70,
+              "id": "blueHawaiiChill",
+              "isDebuff": false
+            },
+            "ingredients": [
+              {
+                "catalogVersion": "stardew-1.6.15-v1",
+                "displayName": "Ginger Ale",
+                "itemId": "903",
+                "mappingReason": "selected validated vanilla candidate",
+                "quantity": 1
+              },
+              {
+                "catalogVersion": "stardew-1.6.15-v1",
+                "displayName": "Pineapple",
+                "itemId": "832",
+                "mappingReason": "selected validated vanilla candidate",
+                "quantity": 1
+              },
+              {
+                "catalogVersion": "stardew-1.6.15-v1",
+                "displayName": "Egg",
+                "itemId": "176",
+                "mappingReason": "catalog fallback: no candidate matched the ingredient",
+                "quantity": 1
+              }
+            ],
+            "isDrink": true,
+            "recipeUnlock": "DEFAULT",
+            "recovery": {
+              "edibility": 35
+            },
+            "sellPrice": 245
+          }
+        }
+      }
+    },
+    {
+      "sampleId": "sample_burrata_salad",
+      "assets": {
+        "photo": "sample_burrata_salad/photo.png",
+        "icon16": "sample_burrata_salad/icon-16.png",
+        "preview": "sample_burrata_salad/preview.png"
+      },
+      "localizations": {
+        "zh-CN": {
+          "analysis": {
+            "confidence": 0.91,
+            "cookingMethods": [
+              "冷食",
+              "切配"
+            ],
+            "cuisine": "意大利菜",
+            "flavorProfile": [
+              "奶香浓郁",
+              "清爽多汁",
+              "微酸",
+              "轻甜"
+            ],
+            "recognizedDish": "布拉塔奶酪番茄沙拉",
+            "safetyNotes": [
+              "含乳制品；乳糖不耐受或奶类过敏者慎食。",
+              "照片中的花朵可能为装饰，食用前应确认其为可食用花材。"
+            ],
+            "semanticIngredients": [
+              {
+                "name": "布拉塔奶酪",
+                "normalizedName": "burrata cheese",
+                "quantityHint": "约1球",
+                "visibleConfidence": 0.97
+              },
+              {
+                "name": "圣女果",
+                "normalizedName": "cherry tomatoes",
+                "quantityHint": "适量",
+                "visibleConfidence": 0.98
+              },
+              {
+                "name": "柑橘",
+                "normalizedName": "citrus fruit",
+                "quantityHint": "少量",
+                "visibleConfidence": 0.78
+              },
+              {
+                "name": "橄榄油",
+                "normalizedName": "olive oil",
+                "quantityHint": "少量",
+                "visibleConfidence": 0.72
+              }
+            ],
+            "summary": "一份以布拉塔奶酪为中心、搭配彩色圣女果和柑橘元素的清爽沙拉。"
+          },
+          "presentation": {
+            "categoryLabel": "沙拉",
+            "description": "将奶酪、鲜嫩番茄与橙子切配后拌匀，奶香浓郁而清爽多汁，带有柔和的酸甜风味。",
+            "displayName": "布拉塔奶酪番茄沙拉",
+            "gusComment": "这道沙拉不需要点火，正适合炎热的夏日！奶酪让它足够丰盛，番茄和橙子则带来一口清新的活力。",
+            "internalName": "BurrataTomatoSalad",
+            "tags": [
+              "意大利菜",
+              "冷食",
+              "奶香",
+              "清爽",
+              "酸甜"
+            ]
+          },
+          "gameplay": {
+            "buff": {
+              "attributes": {
+                "attack": 0,
+                "combatLevel": 0,
+                "defense": 0,
+                "farmingLevel": 0,
+                "fishingLevel": 0,
+                "foragingLevel": 0,
+                "immunity": 0,
+                "luckLevel": 0,
+                "magneticRadius": 0,
+                "maxStamina": 0,
+                "miningLevel": 0,
+                "speed": 1
+              },
+              "durationMinutes": 20,
+              "id": "freshness",
+              "isDebuff": false
+            },
+            "ingredients": [
+              {
+                "catalogVersion": "stardew-1.6.15-v1",
+                "displayName": "奶酪",
+                "itemId": "424",
+                "mappingReason": "selected validated vanilla candidate",
+                "quantity": 1
+              },
+              {
+                "catalogVersion": "stardew-1.6.15-v1",
+                "displayName": "蛋",
+                "itemId": "176",
+                "mappingReason": "catalog fallback: no candidate matched the ingredient",
+                "quantity": 1
+              },
+              {
+                "catalogVersion": "stardew-1.6.15-v1",
+                "displayName": "橙子",
+                "itemId": "635",
+                "mappingReason": "selected validated vanilla candidate",
+                "quantity": 1
+              },
+              {
+                "catalogVersion": "stardew-1.6.15-v1",
+                "displayName": "蒜油",
+                "itemId": "772",
+                "mappingReason": "selected validated vanilla candidate",
+                "quantity": 1
+              }
+            ],
+            "isDrink": false,
+            "recipeUnlock": "DEFAULT",
+            "recovery": {
+              "edibility": 42
+            },
+            "sellPrice": 220
+          }
+        },
+        "en-US": {
+          "analysis": {
+            "confidence": 0.91,
+            "cookingMethods": [
+              "Serving chilled",
+              "Slicing and assembling"
+            ],
+            "cuisine": "Italian",
+            "flavorProfile": [
+              "Rich and creamy",
+              "Fresh and juicy",
+              "Mildly tart",
+              "Lightly sweet"
+            ],
+            "recognizedDish": "Burrata Tomato Salad",
+            "safetyNotes": [
+              "Contains dairy.",
+              "The flowers in the photo may be decorative. Confirm they are edible before eating."
+            ],
+            "semanticIngredients": [
+              {
+                "name": "Burrata",
+                "normalizedName": "burrata cheese",
+                "quantityHint": "About one ball",
+                "visibleConfidence": 0.97
+              },
+              {
+                "name": "Cherry tomatoes",
+                "normalizedName": "cherry tomatoes",
+                "quantityHint": "To taste",
+                "visibleConfidence": 0.98
+              },
+              {
+                "name": "Citrus",
+                "normalizedName": "citrus fruit",
+                "quantityHint": "A little",
+                "visibleConfidence": 0.78
+              },
+              {
+                "name": "Olive oil",
+                "normalizedName": "olive oil",
+                "quantityHint": "A little",
+                "visibleConfidence": 0.72
+              }
+            ],
+            "summary": "A fresh salad centered on a ball of burrata, with colorful cherry tomatoes and citrus."
+          },
+          "presentation": {
+            "categoryLabel": "Salad",
+            "description": "Creamy burrata tossed with ripe tomatoes and orange. It’s juicy, with a mild sweet-tart finish.",
+            "displayName": "Burrata Tomato Salad",
+            "gusComment": "No stove needed, which is just right on a hot day. The cheese makes it satisfying, and the tomato and orange keep it fresh.",
+            "internalName": "BurrataTomatoSalad",
+            "tags": [
+              "Italian",
+              "Chilled",
+              "Creamy",
+              "Fresh",
+              "Sweet-tart"
+            ]
+          },
+          "gameplay": {
+            "buff": {
+              "attributes": {
+                "attack": 0,
+                "combatLevel": 0,
+                "defense": 0,
+                "farmingLevel": 0,
+                "fishingLevel": 0,
+                "foragingLevel": 0,
+                "immunity": 0,
+                "luckLevel": 0,
+                "magneticRadius": 0,
+                "maxStamina": 0,
+                "miningLevel": 0,
+                "speed": 1
+              },
+              "durationMinutes": 20,
+              "id": "freshness",
+              "isDebuff": false
+            },
+            "ingredients": [
+              {
+                "catalogVersion": "stardew-1.6.15-v1",
+                "displayName": "Cheese",
+                "itemId": "424",
+                "mappingReason": "selected validated vanilla candidate",
+                "quantity": 1
+              },
+              {
+                "catalogVersion": "stardew-1.6.15-v1",
+                "displayName": "Egg",
+                "itemId": "176",
+                "mappingReason": "catalog fallback: no candidate matched the ingredient",
+                "quantity": 1
+              },
+              {
+                "catalogVersion": "stardew-1.6.15-v1",
+                "displayName": "Orange",
+                "itemId": "635",
+                "mappingReason": "selected validated vanilla candidate",
+                "quantity": 1
+              },
+              {
+                "catalogVersion": "stardew-1.6.15-v1",
+                "displayName": "Oil of Garlic",
+                "itemId": "772",
+                "mappingReason": "selected validated vanilla candidate",
+                "quantity": 1
+              }
+            ],
+            "isDrink": false,
+            "recipeUnlock": "DEFAULT",
+            "recovery": {
+              "edibility": 42
+            },
+            "sellPrice": 220
+          }
+        }
+      }
+    }
+  ]
+}

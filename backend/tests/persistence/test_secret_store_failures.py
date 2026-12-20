@@ -7,7 +7,8 @@ from pydantic import SecretStr
 
 from pelican_town_specials.domain.errors import AppError
 from pelican_town_specials.persistence.secret_store import (
-    API_KEY_ENVIRONMENT_VARIABLE,
+    CHAT_API_KEY_ENV_VAR,
+    ProviderChannel,
     WindowsEnvironmentSecretStore,
 )
 
@@ -59,78 +60,78 @@ def test_set_rolls_back_user_value_when_process_write_fails() -> None:
     old_value = "old-process-value"
     new_value = "new-process-value"
     adapter = FailingEnvironmentAdapter(
-        process={API_KEY_ENVIRONMENT_VARIABLE: old_value},
-        current_user={API_KEY_ENVIRONMENT_VARIABLE: old_value},
+        process={CHAT_API_KEY_ENV_VAR: old_value},
+        current_user={CHAT_API_KEY_ENV_VAR: old_value},
         fail_on="set_process",
     )
     store = WindowsEnvironmentSecretStore(adapter)
 
-    assert _error_code(store.set_api_key, SecretStr(new_value)) == (
+    assert _error_code(store.set_channel_api_key, ProviderChannel.CHAT, SecretStr(new_value)) == (
         "PTS_WORKSPACE_SECRET_STORE_UNAVAILABLE"
     )
-    assert adapter.process[API_KEY_ENVIRONMENT_VARIABLE] == old_value
-    assert adapter.current_user[API_KEY_ENVIRONMENT_VARIABLE] == old_value
+    assert adapter.process[CHAT_API_KEY_ENV_VAR] == old_value
+    assert adapter.current_user[CHAT_API_KEY_ENV_VAR] == old_value
 
 
 def test_set_rolls_back_process_value_when_user_write_fails() -> None:
     old_value = "old-user-value"
     new_value = "new-user-value"
     adapter = FailingEnvironmentAdapter(
-        process={API_KEY_ENVIRONMENT_VARIABLE: old_value},
-        current_user={API_KEY_ENVIRONMENT_VARIABLE: old_value},
+        process={CHAT_API_KEY_ENV_VAR: old_value},
+        current_user={CHAT_API_KEY_ENV_VAR: old_value},
         fail_on="set_current_user",
     )
     store = WindowsEnvironmentSecretStore(adapter)
 
-    assert _error_code(store.set_api_key, SecretStr(new_value)) == (
+    assert _error_code(store.set_channel_api_key, ProviderChannel.CHAT, SecretStr(new_value)) == (
         "PTS_WORKSPACE_SECRET_STORE_UNAVAILABLE"
     )
-    assert adapter.process[API_KEY_ENVIRONMENT_VARIABLE] == old_value
-    assert adapter.current_user[API_KEY_ENVIRONMENT_VARIABLE] == old_value
+    assert adapter.process[CHAT_API_KEY_ENV_VAR] == old_value
+    assert adapter.current_user[CHAT_API_KEY_ENV_VAR] == old_value
 
 
 def test_delete_rolls_back_process_value_when_user_delete_fails() -> None:
     old_value = "value-before-delete"
     adapter = FailingEnvironmentAdapter(
-        process={API_KEY_ENVIRONMENT_VARIABLE: old_value},
-        current_user={API_KEY_ENVIRONMENT_VARIABLE: old_value},
+        process={CHAT_API_KEY_ENV_VAR: old_value},
+        current_user={CHAT_API_KEY_ENV_VAR: old_value},
         fail_on="delete_current_user",
     )
     store = WindowsEnvironmentSecretStore(adapter)
 
-    assert _error_code(store.delete_api_key) == (
+    assert _error_code(store.delete_channel_api_key, ProviderChannel.CHAT) == (
         "PTS_WORKSPACE_SECRET_STORE_UNAVAILABLE"
     )
-    assert adapter.process[API_KEY_ENVIRONMENT_VARIABLE] == old_value
-    assert adapter.current_user[API_KEY_ENVIRONMENT_VARIABLE] == old_value
+    assert adapter.process[CHAT_API_KEY_ENV_VAR] == old_value
+    assert adapter.current_user[CHAT_API_KEY_ENV_VAR] == old_value
 
 
 def test_delete_rolls_back_user_value_when_process_delete_fails() -> None:
     old_value = "value-before-delete"
     adapter = FailingEnvironmentAdapter(
-        process={API_KEY_ENVIRONMENT_VARIABLE: old_value},
-        current_user={API_KEY_ENVIRONMENT_VARIABLE: old_value},
+        process={CHAT_API_KEY_ENV_VAR: old_value},
+        current_user={CHAT_API_KEY_ENV_VAR: old_value},
         fail_on="delete_process",
     )
     store = WindowsEnvironmentSecretStore(adapter)
 
-    assert _error_code(store.delete_api_key) == (
+    assert _error_code(store.delete_channel_api_key, ProviderChannel.CHAT) == (
         "PTS_WORKSPACE_SECRET_STORE_UNAVAILABLE"
     )
-    assert adapter.process[API_KEY_ENVIRONMENT_VARIABLE] == old_value
-    assert adapter.current_user[API_KEY_ENVIRONMENT_VARIABLE] == old_value
+    assert adapter.process[CHAT_API_KEY_ENV_VAR] == old_value
+    assert adapter.current_user[CHAT_API_KEY_ENV_VAR] == old_value
 
 
 def test_environment_read_failures_use_safe_app_error() -> None:
     value = "never-return-this-value"
     adapter = FailingEnvironmentAdapter(
-        current_user={API_KEY_ENVIRONMENT_VARIABLE: value},
+        current_user={CHAT_API_KEY_ENV_VAR: value},
         fail_on="get_process",
     )
     store = WindowsEnvironmentSecretStore(adapter)
 
     with pytest.raises(AppError) as exc_info:
-        store.get_api_key()
+        store.get_channel_api_key(ProviderChannel.CHAT)
 
     error = exc_info.value
     assert error.code == "PTS_WORKSPACE_SECRET_STORE_UNAVAILABLE"

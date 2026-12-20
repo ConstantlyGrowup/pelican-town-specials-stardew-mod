@@ -3,10 +3,14 @@
 from __future__ import annotations
 
 import asyncio
+import io
 from collections.abc import AsyncIterator
 
 import pytest
+from PIL import Image
 
+from pelican_town_specials.application.generation import GenerationService
+from pelican_town_specials.domain.assets import AssetKind, MediaType
 from pelican_town_specials.domain.common import GenerationStage
 from pelican_town_specials.domain.dish import FieldAuthority
 from pelican_town_specials.domain.draft import DraftStatus
@@ -18,10 +22,12 @@ from pelican_town_specials.generation.blueprint import (
 from pelican_town_specials.generation.events import GenerationEvent
 from pelican_town_specials.images import downscale_for_vision
 from pelican_town_specials.images.vision_input import EDIT_MIN_PIXELS
+from pelican_town_specials.persistence.asset_store import AssetMetadata
 from pelican_town_specials.providers.contracts import ImageOperation
 
 from .conftest import (
     GenerationHarness,
+    _png_bytes,
     blueprint_preview_command,
 )
 
@@ -115,6 +121,53 @@ async def test_blueprint_stage_order_and_image_only_calls(
     assert restored.revision == blueprint_stale.revision + 1
     assert restored.visuals is not None
     assert restored.visuals.source_revision == restored.revision
+
+
+async def test_blueprint_can_add_a_preview_to_its_saved_pixel_icon(
+    harness: GenerationHarness, blueprint_stale
+) -> None:
+    icon = harness.asset_store.put(
+        _png_bytes(size=16, color="purple"),
+        AssetMetadata(
+            kind=AssetKind.ICON_16, media_type=MediaType.PNG,
+            file_extension=".png", width=16, height=16,
+        ),
+    )
+    assert blueprint_stale.visuals is not None
+    ready = blueprint_stale.model_copy(
+        update={
+            "status": DraftStatus.REVIEWABLE,
+            "visuals": blueprint_stale.visuals.model_copy(
+                update={
+                    "preview_asset_id": None,
+                    "icon_source_asset_id": icon.asset_id,
+                    "icon_16_asset_id": icon.asset_id,
+                }
+            ),
+        }
+    )
+    harness.draft_repository.control_write(
+        ready, expected_revision=ready.revision, expected_attempt_id=None
+    )
+    service = GenerationService(
+        orchestrator=harness.orchestrator, draft_repository=harness.draft_repository
+    )
+
+    lines = [
+        line async for line in service.begin_generation(ready.draft_id, generate_preview=True)
+    ]
+
+    assert '"type":"attempt.succeeded"' in lines[-1]
+    assert harness.gateway.calls == ["image"]
+    assert len(harness.gateway.image_requests[0].source_images) == 2
+    with Image.open(io.BytesIO(harness.gateway.image_requests[0].source_images[1].data)) as reference:
+        assert reference.size == (1024, 1024)
+    result = harness.draft_repository.get(ready.draft_id)
+    assert result.status is DraftStatus.REVIEWABLE
+    assert result.gameplay == ready.gameplay and result.presentation == ready.presentation
+    assert result.visuals is not None
+    assert result.visuals.icon_16_asset_id == result.visuals.icon_source_asset_id == icon.asset_id
+    assert result.visuals.preview_asset_id is not None
 
 
 def test_blueprint_buff_prompt_uses_localized_rows_icons_and_duration(

@@ -3,6 +3,12 @@ import type { components } from "./generated/schema";
 
 type AssetView = components["schemas"]["AssetView"];
 
+export function isSupportedPhoto(file: File): boolean {
+  return file.size <= 20 * 1024 * 1024 && (file.type
+    ? /^image\/(jpe?g|png|webp)$/i.test(file.type)
+    : /\.(jpe?g|png|webp)$/i.test(file.name));
+}
+
 /**
  * Narrow multipart transport adapter. The generated schema types the binary
  * upload body as a string, but browsers must send FormData; the adapter keeps

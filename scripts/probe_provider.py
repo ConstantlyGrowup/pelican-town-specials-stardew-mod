@@ -19,7 +19,10 @@ from uuid import uuid4
 from pelican_town_specials.application.settings import ProviderSettings
 from pelican_town_specials.domain.common import Language
 from pelican_town_specials.domain.errors import AppError
-from pelican_town_specials.persistence.secret_store import ApiKeySource, SecretValue
+from pelican_town_specials.persistence.secret_store import (
+    ProviderChannel,
+    WindowsEnvironmentSecretStore,
+)
 from pelican_town_specials.providers import OpenAICompatibleGateway
 from pelican_town_specials.providers.contracts import (
     AskGusDesignRequest,
@@ -35,17 +38,6 @@ from PIL import Image
 
 _REPO_ROOT = Path(__file__).resolve().parents[1]
 _OUTPUT_PATH = _REPO_ROOT / "output" / "spikes" / "provider-capabilities.json"
-
-
-class _EnvSecretStore:
-    def __init__(self, key: str | None) -> None:
-        self._key = key
-
-    def get_api_key(self) -> SecretValue | None:
-        return SecretValue(self._key) if self._key else None
-
-    def get_source(self) -> ApiKeySource:
-        return ApiKeySource.NONE
 
 
 def _env(name: str) -> str:
@@ -65,8 +57,10 @@ def _sample_image() -> ProviderImageInput:
 
 
 def _settings() -> ProviderSettings:
+    base_url = _env("PTS_OPENAI_BASE_URL") or "https://yibuapi.com/v1"
     return ProviderSettings(
-        base_url=_env("PTS_OPENAI_BASE_URL") or "https://yibuapi.com/v1",
+        chat_base_url=base_url,
+        image_base_url=base_url,
         vision_model=_env("PTS_VISION_MODEL"),
         text_model=_env("PTS_TEXT_MODEL"),
         image_model=_env("PTS_IMAGE_MODEL"),
@@ -78,8 +72,8 @@ def _failed(reason: str) -> CapabilityResult:
 
 
 def _run_probe() -> ProviderCapabilities:
-    api_key = _env("PTS_OPENAI_API_KEY")
-    if not api_key:
+    secret_store = WindowsEnvironmentSecretStore()
+    if not any(secret_store.get_channel_api_key(channel) for channel in ProviderChannel):
         return ProviderCapabilities(
             chatMultimodal=_failed("not configured"),
             chatJsonSchema=_failed("not configured"),
@@ -91,7 +85,7 @@ def _run_probe() -> ProviderCapabilities:
     settings = _settings()
     gateway = OpenAICompatibleGateway(
         settings=settings,
-        secret_store=_EnvSecretStore(api_key),
+        secret_store=secret_store,
     )
     image = _sample_image()
 

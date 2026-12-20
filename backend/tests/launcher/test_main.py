@@ -6,6 +6,11 @@ from pathlib import Path
 
 from fastapi import FastAPI
 
+from pelican_town_specials.api.routes.app_control import ActivityTracker
+from pelican_town_specials.launcher.desktop import (
+    DesktopWindowSpec,
+    DesktopWindowUnavailable,
+)
 from pelican_town_specials.launcher.instance import RuntimeRecord
 from pelican_town_specials.launcher.main import LauncherDependencies, run_launcher
 
@@ -139,6 +144,65 @@ class FakePortReservation:
         self.closed = True
 
 
+class FakeDesktopRunner:
+    """Records the requested window without opening any GUI."""
+
+    def __init__(
+        self,
+        *,
+        unavailable: bool = False,
+        prepare_before_failing: bool = False,
+        on_run: Callable[[FakeDesktopRunner], None] | None = None,
+    ) -> None:
+        self.unavailable = unavailable
+        self.prepare_before_failing = prepare_before_failing
+        self.on_run = on_run
+        self.specs: list[DesktopWindowSpec] = []
+        self.loaded_urls: list[str] = []
+        self.activations = 0
+        self.closed = False
+
+    def run(self, spec: DesktopWindowSpec) -> None:
+        self.specs.append(spec)
+        if self.unavailable and not self.prepare_before_failing:
+            raise DesktopWindowUnavailable("WebView2 runtime missing")
+        # Like the real runner: the splash shows while prepare() boots the
+        # service; its errors propagate out of run().
+        if spec.prepare is not None:
+            self.loaded_urls.append(spec.prepare())
+        if self.unavailable:
+            raise DesktopWindowUnavailable("window failed after the service booted")
+        if self.on_run is not None:
+            self.on_run(self)
+
+    def activate(self) -> bool:
+        self.activations += 1
+        return True
+
+    def close(self) -> None:
+        self.closed = True
+
+
+class FakeDesktopFactory:
+    def __init__(self, runner: FakeDesktopRunner | None = None) -> None:
+        self.runner = runner or FakeDesktopRunner()
+        self.calls = 0
+
+    def __call__(self) -> FakeDesktopRunner:
+        self.calls += 1
+        return self.runner
+
+
+class FakeActivator:
+    def __init__(self, activated: bool) -> None:
+        self.activated = activated
+        self.records: list[RuntimeRecord] = []
+
+    def __call__(self, record: RuntimeRecord) -> bool:
+        self.records.append(record)
+        return self.activated
+
+
 class FakeServerRunner:
     def __init__(self) -> None:
         self.servers: list[FakeServer] = []
@@ -161,13 +225,14 @@ class FakeServerRunner:
         return server
 
 
-def test_first_instance_starts_health_checks_opens_launch_url_and_cleans_up(
+def test_browser_flag_starts_health_checks_opens_launch_url_and_cleans_up(
     tmp_path: Path,
 ) -> None:
     lock = FakeLock(acquired=True)
     records = FakeRecordStore()
     health = FakeHealthProbe()
     server_runner = FakeServerRunner()
+    desktop = FakeDesktopFactory()
     opened_urls: list[str] = []
     dependencies = _dependencies(
         static_dir=_static_dir(tmp_path),
@@ -176,12 +241,15 @@ def test_first_instance_starts_health_checks_opens_launch_url_and_cleans_up(
         health=health,
         server_runner=server_runner,
         open_browser=opened_urls.append,
+        desktop_factory=desktop,
     )
 
     result = run_launcher(
-        ["--workspace", str(tmp_path / "workspace"), "--port", "43127"],
+        ["--workspace", str(tmp_path / "workspace"), "--port", "43127", "--browser"],
         dependencies=dependencies,
     )
+
+    assert desktop.calls == 0
 
     assert result == 0
     assert server_runner.addresses == [("127.0.0.1", 43127)]
@@ -207,6 +275,7 @@ def test_second_instance_reuses_healthy_runtime_without_starting_another_server(
     records = FakeRecordStore(existing)
     health = FakeHealthProbe()
     server_runner = FakeServerRunner()
+    activator = FakeActivator(activated=False)
     opened_urls: list[str] = []
 
     result = run_launcher(
@@ -218,11 +287,14 @@ def test_second_instance_reuses_healthy_runtime_without_starting_another_server(
             health=health,
             server_runner=server_runner,
             open_browser=opened_urls.append,
+            activator=activator,
         ),
     )
 
     assert result == 0
     assert health.urls == [existing.url]
+    # The running instance has no desktop window (e.g. --browser): reopen the URL.
+    assert activator.records == [existing]
     assert opened_urls == [existing.url]
     assert server_runner.servers == []
     assert records.record == existing
@@ -354,6 +426,8 @@ def test_cleanup_continues_when_server_wait_fails(tmp_path: Path) -> None:
         open_browser=lambda _url: None,
         wait_for_health=FakeHealthProbe().wait_until_ready,
         server_runner=server_runner,  # type: ignore[arg-type]
+        desktop_runner_factory=FakeDesktopFactory(),
+        activate_instance=FakeActivator(activated=False),
         static_dir=_static_dir(tmp_path),
         process_id=lambda: 1234,
         utcnow=lambda: datetime(2026, 8, 3, 12, tzinfo=UTC),
@@ -429,6 +503,8 @@ def test_cleanup_continues_when_server_stop_and_wait_fail(tmp_path: Path) -> Non
         open_browser=lambda _url: None,
         wait_for_health=FakeHealthProbe().wait_until_ready,
         server_runner=server_runner,  # type: ignore[arg-type]
+        desktop_runner_factory=FakeDesktopFactory(),
+        activate_instance=FakeActivator(activated=False),
         static_dir=_static_dir(tmp_path),
         process_id=lambda: 1234,
         utcnow=lambda: datetime(2026, 8, 3, 12, tzinfo=UTC),
@@ -453,6 +529,333 @@ def test_cleanup_continues_when_server_stop_and_wait_fail(tmp_path: Path) -> Non
     assert lock.released is True
 
 
+def test_default_launch_opens_desktop_window_and_exits_when_window_closes(
+    tmp_path: Path,
+) -> None:
+    lock = FakeLock(acquired=True)
+    records = FakeRecordStore()
+    server_runner = FakeServerRunner()
+    opened_urls: list[str] = []
+    state_while_open: dict[str, object] = {}
+
+    def capture_state(_runner: FakeDesktopRunner) -> None:
+        server = server_runner.servers[0]
+        state_while_open["stopped"] = server.stopped
+        state_while_open["waited"] = server.waited
+        state_while_open["lock_released"] = lock.released
+        state_while_open["record"] = records.record
+
+    desktop = FakeDesktopFactory(FakeDesktopRunner(on_run=capture_state))
+    workspace = tmp_path / "workspace"
+
+    result = run_launcher(
+        ["--workspace", str(workspace), "--port", "43127"],
+        dependencies=_dependencies(
+            static_dir=_static_dir(tmp_path),
+            lock=lock,
+            records=records,
+            health=FakeHealthProbe(),
+            server_runner=server_runner,
+            open_browser=opened_urls.append,
+            desktop_factory=desktop,
+        ),
+    )
+
+    assert result == 0
+    assert opened_urls == []
+    assert desktop.calls == 1
+    [spec] = desktop.runner.specs
+    # T5A: the window opens on the splash first, then loads the app URL.
+    assert spec.url is None
+    assert spec.prepare is not None
+    [loaded] = desktop.runner.loaded_urls
+    assert loaded.startswith("http://127.0.0.1:43127/#launch=")
+    assert len(loaded) > len("http://127.0.0.1:43127/#launch=")
+    assert spec.title == "鹈鹕镇新菜单 · Pelican Town Specials"
+    assert (spec.width, spec.height) == (1360, 860)
+    assert spec.min_size == (1024, 680)
+    assert spec.background_color == "#F2E2C9"
+    assert spec.storage_path == workspace.resolve() / "app-state" / "webview"
+    # While the window is open the server keeps serving and the lock is held.
+    assert state_while_open["stopped"] is False
+    assert state_while_open["waited"] is False
+    assert state_while_open["lock_released"] is False
+    assert isinstance(state_while_open["record"], RuntimeRecord)
+    # Closing the window returns from run(): everything is torn down at once.
+    server = server_runner.servers[0]
+    assert server.stopped is True
+    assert server.waited is True
+    assert records.record is None
+    assert lock.released is True
+    assert len(records.writes) == 1
+    assert records.writes[0].launcher_token is not None
+
+
+def test_desktop_unavailable_falls_back_to_browser_with_fresh_launch_token(
+    tmp_path: Path,
+) -> None:
+    lock = FakeLock(acquired=True)
+    server_runner = FakeServerRunner()
+    opened_urls: list[str] = []
+    desktop = FakeDesktopFactory(FakeDesktopRunner(unavailable=True))
+
+    result = run_launcher(
+        ["--workspace", str(tmp_path / "workspace"), "--port", "43127"],
+        dependencies=_dependencies(
+            static_dir=_static_dir(tmp_path),
+            lock=lock,
+            records=FakeRecordStore(),
+            health=FakeHealthProbe(),
+            server_runner=server_runner,
+            open_browser=opened_urls.append,
+            desktop_factory=desktop,
+        ),
+    )
+
+    assert result == 0
+    assert len(desktop.runner.specs) == 1
+    assert desktop.runner.loaded_urls == []
+    assert len(opened_urls) == 1
+    assert opened_urls[0].startswith("http://127.0.0.1:43127/#launch=")
+    assert len(server_runner.servers) == 1
+    assert server_runner.servers[0].waited is True
+    assert lock.released is True
+
+
+def test_window_failing_after_boot_reuses_the_server_with_a_fresh_token(
+    tmp_path: Path,
+) -> None:
+    server_runner = FakeServerRunner()
+    opened_urls: list[str] = []
+    desktop = FakeDesktopFactory(
+        FakeDesktopRunner(unavailable=True, prepare_before_failing=True)
+    )
+
+    result = run_launcher(
+        ["--workspace", str(tmp_path / "workspace"), "--port", "43127"],
+        dependencies=_dependencies(
+            static_dir=_static_dir(tmp_path),
+            lock=FakeLock(acquired=True),
+            records=FakeRecordStore(),
+            health=FakeHealthProbe(),
+            server_runner=server_runner,
+            open_browser=opened_urls.append,
+            desktop_factory=desktop,
+        ),
+    )
+
+    assert result == 0
+    [loaded] = desktop.runner.loaded_urls
+    [opened] = opened_urls
+    assert opened.startswith("http://127.0.0.1:43127/#launch=")
+    assert opened != loaded
+    # The service booted once behind the splash and is not started again.
+    assert len(server_runner.servers) == 1
+    assert server_runner.servers[0].waited is True
+
+
+def test_no_browser_alone_skips_window_and_browser_and_waits_for_server(
+    tmp_path: Path,
+) -> None:
+    server_runner = FakeServerRunner()
+    desktop = FakeDesktopFactory()
+    opened_urls: list[str] = []
+
+    result = run_launcher(
+        ["--workspace", str(tmp_path / "workspace"), "--port", "43127", "--no-browser"],
+        dependencies=_dependencies(
+            static_dir=_static_dir(tmp_path),
+            lock=FakeLock(acquired=True),
+            records=FakeRecordStore(),
+            health=FakeHealthProbe(),
+            server_runner=server_runner,
+            open_browser=opened_urls.append,
+            desktop_factory=desktop,
+        ),
+    )
+
+    assert result == 0
+    assert desktop.calls == 0
+    assert opened_urls == []
+    assert server_runner.servers[0].waited is True
+
+
+def test_exit_after_health_check_alone_returns_without_window(tmp_path: Path) -> None:
+    server_runner = FakeServerRunner()
+    desktop = FakeDesktopFactory()
+    opened_urls: list[str] = []
+    records = FakeRecordStore()
+
+    result = run_launcher(
+        [
+            "--workspace",
+            str(tmp_path / "workspace"),
+            "--port",
+            "43127",
+            "--exit-after-health-check",
+        ],
+        dependencies=_dependencies(
+            static_dir=_static_dir(tmp_path),
+            lock=FakeLock(acquired=True),
+            records=records,
+            health=FakeHealthProbe(),
+            server_runner=server_runner,
+            open_browser=opened_urls.append,
+            desktop_factory=desktop,
+        ),
+    )
+
+    assert result == 0
+    assert desktop.calls == 0
+    assert opened_urls == []
+    assert len(records.writes) == 1
+    assert records.record is None
+    assert server_runner.servers[0].stopped is True
+
+
+def test_app_shutdown_request_closes_desktop_window_and_stops_server(
+    tmp_path: Path,
+) -> None:
+    server_runner = FakeServerRunner()
+    observed: dict[str, bool] = {}
+
+    def request_shutdown_from_ui(runner: FakeDesktopRunner) -> None:
+        tracker = server_runner.apps[0].state.activity_tracker
+        assert isinstance(tracker, ActivityTracker)
+        tracker.request_shutdown()
+        observed["window_closed"] = runner.closed
+        observed["server_stopped"] = server_runner.servers[0].stopped
+
+    desktop = FakeDesktopFactory(FakeDesktopRunner(on_run=request_shutdown_from_ui))
+
+    result = run_launcher(
+        ["--workspace", str(tmp_path / "workspace"), "--port", "43127"],
+        dependencies=_dependencies(
+            static_dir=_static_dir(tmp_path),
+            lock=FakeLock(acquired=True),
+            records=FakeRecordStore(),
+            health=FakeHealthProbe(),
+            server_runner=server_runner,
+            desktop_factory=desktop,
+        ),
+    )
+
+    assert result == 0
+    assert observed == {"window_closed": True, "server_stopped": True}
+
+
+def test_desktop_activation_hook_is_wired_to_window_runner(tmp_path: Path) -> None:
+    server_runner = FakeServerRunner()
+    records = FakeRecordStore()
+    observed: dict[str, object] = {}
+
+    def activate_from_second_launch(runner: FakeDesktopRunner) -> None:
+        tracker = server_runner.apps[0].state.activity_tracker
+        assert isinstance(tracker, ActivityTracker)
+        record = records.record
+        assert record is not None
+        observed["token_ok"] = tracker.is_launcher_token(record.launcher_token)
+        observed["wrong_token"] = tracker.is_launcher_token("x" * 43)
+        observed["activated"] = tracker.request_activation()
+        observed["activations"] = runner.activations
+
+    desktop = FakeDesktopFactory(FakeDesktopRunner(on_run=activate_from_second_launch))
+
+    result = run_launcher(
+        ["--workspace", str(tmp_path / "workspace"), "--port", "43127"],
+        dependencies=_dependencies(
+            static_dir=_static_dir(tmp_path),
+            lock=FakeLock(acquired=True),
+            records=records,
+            health=FakeHealthProbe(),
+            server_runner=server_runner,
+            desktop_factory=desktop,
+        ),
+    )
+
+    assert result == 0
+    assert observed == {
+        "token_ok": True,
+        "wrong_token": False,
+        "activated": True,
+        "activations": 1,
+    }
+
+
+def test_second_default_launch_focuses_existing_desktop_window(tmp_path: Path) -> None:
+    existing = _runtime_record(port=43128)
+    activator = FakeActivator(activated=True)
+    opened_urls: list[str] = []
+    server_runner = FakeServerRunner()
+
+    result = run_launcher(
+        ["--workspace", str(tmp_path / "workspace")],
+        dependencies=_dependencies(
+            static_dir=_static_dir(tmp_path),
+            lock=FakeLock(acquired=False),
+            records=FakeRecordStore(existing),
+            health=FakeHealthProbe(),
+            server_runner=server_runner,
+            open_browser=opened_urls.append,
+            activator=activator,
+        ),
+    )
+
+    assert result == 0
+    assert activator.records == [existing]
+    assert opened_urls == []
+    assert server_runner.servers == []
+
+
+def test_second_launch_with_browser_flag_opens_url_without_activation(
+    tmp_path: Path,
+) -> None:
+    existing = _runtime_record(port=43128)
+    activator = FakeActivator(activated=True)
+    opened_urls: list[str] = []
+
+    result = run_launcher(
+        ["--workspace", str(tmp_path / "workspace"), "--browser"],
+        dependencies=_dependencies(
+            static_dir=_static_dir(tmp_path),
+            lock=FakeLock(acquired=False),
+            records=FakeRecordStore(existing),
+            health=FakeHealthProbe(),
+            server_runner=FakeServerRunner(),
+            open_browser=opened_urls.append,
+            activator=activator,
+        ),
+    )
+
+    assert result == 0
+    assert activator.records == []
+    assert opened_urls == [existing.url]
+
+
+def test_second_launch_with_no_browser_neither_activates_nor_opens(
+    tmp_path: Path,
+) -> None:
+    activator = FakeActivator(activated=True)
+    opened_urls: list[str] = []
+
+    result = run_launcher(
+        ["--workspace", str(tmp_path / "workspace"), "--no-browser"],
+        dependencies=_dependencies(
+            static_dir=_static_dir(tmp_path),
+            lock=FakeLock(acquired=False),
+            records=FakeRecordStore(_runtime_record(port=43128)),
+            health=FakeHealthProbe(),
+            server_runner=FakeServerRunner(),
+            open_browser=opened_urls.append,
+            activator=activator,
+        ),
+    )
+
+    assert result == 0
+    assert activator.records == []
+    assert opened_urls == []
+
+
 def _dependencies(
     *,
     static_dir: Path,
@@ -461,6 +864,8 @@ def _dependencies(
     health: FakeHealthProbe,
     server_runner: FakeServerRunner,
     open_browser: Callable[[str], None] | None = None,
+    desktop_factory: FakeDesktopFactory | None = None,
+    activator: FakeActivator | None = None,
 ) -> LauncherDependencies:
     return LauncherDependencies(
         instance_lock_factory=lambda _workspace: lock,
@@ -469,6 +874,8 @@ def _dependencies(
         open_browser=open_browser or (lambda _url: None),
         wait_for_health=health.wait_until_ready,
         server_runner=server_runner,
+        desktop_runner_factory=desktop_factory or FakeDesktopFactory(),
+        activate_instance=activator or FakeActivator(activated=False),
         static_dir=static_dir,
         process_id=lambda: 1234,
         utcnow=lambda: datetime(2026, 8, 3, 12, tzinfo=UTC),

@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 from uuid import UUID
 
 from pelican_town_specials.domain.archive import (
+    ArchivedDish,
     CookbookDishDetail,
     CookbookDishSummary,
 )
@@ -33,7 +34,12 @@ class CookbookService:
         # Newest acceptance first: the dish the user just accepted into the
         # cookbook leads the list, so index insertion order never surfaces.
         archives.sort(key=lambda archive: archive.archived_at, reverse=True)
-        items = [CookbookDishSummary.from_archived_dish(archive) for archive in archives]
+        items = [
+            CookbookDishSummary.from_archived_dish(
+                archive, original_image_asset_id=self._legacy_original_image(archive)
+            )
+            for archive in archives
+        ]
         return Page(items=items, nextCursor=None, total=len(items))
 
     def get_detail(self, dish_id: UUID) -> CookbookDishDetail:
@@ -41,7 +47,15 @@ class CookbookService:
             archive = self._repository.get(dish_id)
         except (FileNotFoundError, OSError) as exc:
             raise self._not_found_error() from exc
-        return CookbookDishDetail.from_archived_dish(archive)
+        return CookbookDishDetail.from_archived_dish(
+            archive, original_image_asset_id=self._legacy_original_image(archive)
+        )
+
+    def _legacy_original_image(self, archive: ArchivedDish) -> UUID | None:
+        if archive.source is not None or self._drafts is None:
+            return None
+        source = self._drafts.find_archived_source(archive)
+        return source.original_image_asset_id if source is not None else None
 
     async def delete(self, dish_id: UUID) -> None:
         try:

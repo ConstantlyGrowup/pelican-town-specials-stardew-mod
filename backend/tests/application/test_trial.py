@@ -20,9 +20,10 @@ from backend.tests.generation.conftest import (
 )
 
 from pelican_town_specials.application.trial import (
-    TRIAL_BASE_URL,
+    TRIAL_CHAT_BASE_URL,
     TRIAL_CHAT_TIMEOUT_SECONDS,
     TRIAL_GENERATION_LIMIT,
+    TRIAL_IMAGE_BASE_URL,
     TRIAL_IMAGE_MODEL,
     TRIAL_IMAGE_TIMEOUT_SECONDS,
     TRIAL_MAX_AUTOMATIC_RETRIES,
@@ -38,7 +39,7 @@ from pelican_town_specials.application.trial import (
 from pelican_town_specials.domain.common import Language
 from pelican_town_specials.domain.dish import DishAnalysis
 from pelican_town_specials.domain.errors import AppError, recommended_action
-from pelican_town_specials.persistence.secret_store import ApiKeySource
+from pelican_town_specials.persistence.secret_store import ApiKeySource, ProviderChannel
 from pelican_town_specials.persistence.workspace import WorkspacePaths
 from pelican_town_specials.providers.contracts import (
     AskGusDesignRequest,
@@ -63,7 +64,7 @@ def _service(
     tmp_path: Path, *, key: str | None = "sk-test-trial"
 ) -> tuple[TrialAccessService, WorkspacePaths]:
     workspace = WorkspacePaths.create(tmp_path / "workspace")
-    service = TrialAccessService(workspace, key_provider=lambda: key)
+    service = TrialAccessService(workspace, key_provider=lambda _channel: key)
     return service, workspace
 
 
@@ -80,95 +81,23 @@ def test_initial_status_is_available_disabled_with_full_quota(tmp_path: Path) ->
     assert status.provider_preference is TrialProviderPreference.TRIAL_FIRST
 
 
-def test_public_trial_preset_uses_gpt_image_2_and_five_attempts(
-    tmp_path: Path,
+@pytest.mark.parametrize(("chat", "image"), [("test-chat", None), (None, "test-image")])
+def test_trial_requires_both_channel_keys(
+    tmp_path: Path, chat: str | None, image: str | None
 ) -> None:
-    service, _ = _service(tmp_path)
-
-    status = service.status()
-    settings = service.trial_provider_settings()
-
-    assert status.limit == 5
-    assert status.remaining == 5
-    assert settings.image_model == "gpt-image-2"
-
-
-def test_v2_trial_state_migrates_to_v3_with_fresh_quota_and_preference(
-    tmp_path: Path,
-) -> None:
-    service, workspace = _service(tmp_path)
-    reservation_id = str(uuid4())
-    committed_id = str(uuid4())
-    service.state_path.write_text(
-        json.dumps(
-            {
-                "schemaVersion": 2,
-                "enabled": True,
-                "consumedAttempts": 2,
-                "reservations": [reservation_id],
-                "committedAttempts": {committed_id: 3},
-                "providerPreference": "PERSONAL",
-            }
-        ),
-        encoding="utf-8",
+    service = TrialAccessService(
+        WorkspacePaths.create(tmp_path / "workspace"),
+        key_provider={ProviderChannel.CHAT: chat, ProviderChannel.IMAGE: image}.get,
     )
 
-    reloaded = TrialAccessService(workspace, key_provider=lambda: "sk-test-trial")
-
-    status = reloaded.status()
-    assert status.enabled is True
-    assert status.claimed_attempts == 0
-    assert status.limit == TRIAL_GENERATION_LIMIT == 5
-    assert status.remaining == 5
-    assert status.provider_preference is TrialProviderPreference.PERSONAL
-    payload = json.loads(reloaded.state_path.read_text(encoding="utf-8"))
-    assert payload == {
-        "committedAttempts": {},
-        "consumedAttempts": 0,
-        "enabled": True,
-        "providerPreference": "PERSONAL",
-        "reservations": [],
-        "schemaVersion": 3,
-    }
+    assert not service.status().available
+    with pytest.raises(AppError) as raised:
+        service.trial_secret_store()
+    assert raised.value.code == "PTS_TRIAL_UNAVAILABLE"
+    assert raised.value.details == {}
 
 
-def test_v2_snake_case_trial_state_migrates_to_v3_with_fresh_quota_and_preference(
-    tmp_path: Path,
-) -> None:
-    service, workspace = _service(tmp_path)
-    reservation_id = str(uuid4())
-    committed_id = str(uuid4())
-    service.state_path.write_text(
-        json.dumps(
-            {
-                "schema_version": 2,
-                "enabled": True,
-                "consumed_attempts": 2,
-                "reservations": [reservation_id],
-                "committed_attempts": {committed_id: 3},
-                "provider_preference": "PERSONAL",
-            }
-        ),
-        encoding="utf-8",
-    )
 
-    reloaded = TrialAccessService(workspace, key_provider=lambda: "sk-test-trial")
-
-    status = reloaded.status()
-    assert status.enabled is True
-    assert status.provider_preference is TrialProviderPreference.PERSONAL
-    assert status.claimed_attempts == 0
-    assert status.limit == 5
-    assert status.remaining == 5
-    payload = json.loads(reloaded.state_path.read_text(encoding="utf-8"))
-    assert payload == {
-        "committedAttempts": {},
-        "consumedAttempts": 0,
-        "enabled": True,
-        "providerPreference": "PERSONAL",
-        "reservations": [],
-        "schemaVersion": 3,
-    }
 
 
 def test_status_surfaces_camel_case_fields(tmp_path: Path) -> None:
@@ -198,7 +127,7 @@ def test_enable_returns_enabled_status_and_persists(tmp_path: Path) -> None:
     assert status.enabled is True
     assert status.available is True
 
-    reloaded = TrialAccessService(workspace, key_provider=lambda: "sk-test-trial")
+    reloaded = TrialAccessService(workspace, key_provider=lambda _channel: "sk-test-trial")
     assert reloaded.status().enabled is True
 
 
@@ -209,7 +138,7 @@ def test_state_persists_claimed_attempts_across_instances(tmp_path: Path) -> Non
     assert service.reserve_attempt(attempt_id) is True
     assert service.commit_attempt(attempt_id) == TRIAL_GENERATION_LIMIT - 1
 
-    reloaded = TrialAccessService(workspace, key_provider=lambda: "sk-test-trial")
+    reloaded = TrialAccessService(workspace, key_provider=lambda _channel: "sk-test-trial")
 
     status = reloaded.status()
     assert status.enabled is True
@@ -258,96 +187,7 @@ def test_reserve_commit_release_are_idempotent_and_commit_is_a_fixed_snapshot(
     assert service.status().remaining == TRIAL_GENERATION_LIMIT - 1
 
 
-def test_release_returns_quota_without_affecting_other_attempts(
-    tmp_path: Path,
-) -> None:
-    service, _ = _service(tmp_path)
-    first = uuid4()
-    second = uuid4()
 
-    assert service.reserve_attempt(first) is True
-    assert service.reserve_attempt(second) is True
-    assert service.status().claimed_attempts == 0
-    assert service.status().remaining == TRIAL_GENERATION_LIMIT
-
-    assert service.commit_attempt(second) == TRIAL_GENERATION_LIMIT - 1
-    assert service.status().claimed_attempts == 1
-    assert service.release_attempt(first) is True
-    assert service.release_attempt(first) is False
-    assert service.reserve_attempt(uuid4()) is True
-    assert service.status().claimed_attempts == 1
-
-
-def test_v1_claimed_attempts_migrate_to_v3_with_fresh_quota(
-    tmp_path: Path,
-) -> None:
-    service, workspace = _service(tmp_path)
-    service.state_path.write_text(
-        json.dumps(
-            {
-                "schemaVersion": 1,
-                "enabled": True,
-                "claimedAttempts": 2,
-            }
-        ),
-        encoding="utf-8",
-    )
-
-    reloaded = TrialAccessService(workspace, key_provider=lambda: "sk-test-trial")
-
-    status = reloaded.status()
-    assert status.enabled is True
-    assert status.claimed_attempts == 0
-    assert status.remaining == TRIAL_GENERATION_LIMIT == 5
-    payload = json.loads(reloaded.state_path.read_text(encoding="utf-8"))
-    assert payload == {
-        "committedAttempts": {},
-        "consumedAttempts": 0,
-        "enabled": True,
-        "providerPreference": "TRIAL_FIRST",
-        "reservations": [],
-        "schemaVersion": 3,
-    }
-
-
-def test_v3_trial_state_does_not_reset_consumption_after_restart(
-    tmp_path: Path,
-) -> None:
-    service, workspace = _service(tmp_path)
-    service.state_path.write_text(
-        json.dumps(
-            {
-                "schemaVersion": 2,
-                "enabled": True,
-                "consumedAttempts": 2,
-                "reservations": [],
-                "committedAttempts": {},
-                "providerPreference": "TRIAL_FIRST",
-            }
-        ),
-        encoding="utf-8",
-    )
-
-    migrated = TrialAccessService(workspace, key_provider=lambda: "sk-test-trial")
-    attempt_id = uuid4()
-    assert migrated.reserve_attempt(attempt_id) is True
-    assert migrated.commit_attempt(attempt_id) == 4
-
-    committed_payload = json.loads(
-        migrated.state_path.read_text(encoding="utf-8")
-    )
-    assert committed_payload["schemaVersion"] == 3
-    assert committed_payload["consumedAttempts"] == 1
-
-    reloaded = TrialAccessService(workspace, key_provider=lambda: "sk-test-trial")
-
-    status = reloaded.status()
-    assert status.claimed_attempts == 1
-    assert status.remaining == 4
-    payload = json.loads(reloaded.state_path.read_text(encoding="utf-8"))
-    assert payload["schemaVersion"] == 3
-    assert payload["consumedAttempts"] == 1
-    assert payload["committedAttempts"] == {str(attempt_id): 4}
 
 
 def test_trial_state_personal_preference_round_trips_through_public_status(
@@ -359,7 +199,7 @@ def test_trial_state_personal_preference_round_trips_through_public_status(
 
     parsed = TrialState.model_validate(payload)
     service.state_path.write_text(json.dumps(payload), encoding="utf-8")
-    reloaded = TrialAccessService(workspace, key_provider=lambda: "sk-test-trial")
+    reloaded = TrialAccessService(workspace, key_provider=lambda _channel: "sk-test-trial")
 
     assert parsed.provider_preference is TrialProviderPreference.PERSONAL
     assert reloaded._state.provider_preference is TrialProviderPreference.PERSONAL
@@ -381,7 +221,7 @@ def test_set_preference_persists_without_changing_quota(tmp_path: Path) -> None:
     assert personal.provider_preference is TrialProviderPreference.PERSONAL
     assert personal.claimed_attempts == before.claimed_attempts
     assert personal.remaining == before.remaining
-    reloaded = TrialAccessService(workspace, key_provider=lambda: "sk-test-trial")
+    reloaded = TrialAccessService(workspace, key_provider=lambda _channel: "sk-test-trial")
     assert reloaded.preference() is TrialProviderPreference.PERSONAL
     assert reloaded.status().claimed_attempts == before.claimed_attempts
     assert reloaded.status().remaining == before.remaining
@@ -412,7 +252,7 @@ def test_reloading_clears_unconfirmed_reservations(tmp_path: Path) -> None:
     assert service.reserve_attempt(attempt_id) is True
     assert service.status().claimed_attempts == 0
 
-    reloaded = TrialAccessService(workspace, key_provider=lambda: "sk-test-trial")
+    reloaded = TrialAccessService(workspace, key_provider=lambda _channel: "sk-test-trial")
 
     assert reloaded.status().claimed_attempts == 0
     assert reloaded.status().remaining == TRIAL_GENERATION_LIMIT
@@ -457,13 +297,6 @@ def test_trial_opportunity_true_when_available_and_fresh(tmp_path: Path) -> None
 
     assert service.trial_opportunity() is True
 
-
-def test_trial_opportunity_true_while_quota_remains(tmp_path: Path) -> None:
-    service, _ = _service(tmp_path)
-    service.enable()
-    service.claim_attempt()
-
-    assert service.trial_opportunity() is True
 
 
 def test_trial_opportunity_false_when_exhausted(tmp_path: Path) -> None:
@@ -532,13 +365,13 @@ def test_concurrent_claims_never_exceed_limit(tmp_path: Path) -> None:
 
 def test_corrupted_state_file_degrades_to_disabled(tmp_path: Path) -> None:
     workspace = WorkspacePaths.create(tmp_path / "workspace")
-    service = TrialAccessService(workspace, key_provider=lambda: "sk-test-trial")
+    service = TrialAccessService(workspace, key_provider=lambda _channel: "sk-test-trial")
     service.enable()
     # No backup exists yet (first write), so corrupting the main file forces
     # the loader to degrade to a fresh disabled state.
     service.state_path.write_text("{ not json", encoding="utf-8")
 
-    reloaded = TrialAccessService(workspace, key_provider=lambda: "sk-test-trial")
+    reloaded = TrialAccessService(workspace, key_provider=lambda _channel: "sk-test-trial")
 
     status = reloaded.status()
     assert status.enabled is False
@@ -546,25 +379,36 @@ def test_corrupted_state_file_degrades_to_disabled(tmp_path: Path) -> None:
     assert status.remaining == TRIAL_GENERATION_LIMIT
 
 
-def test_file_key_provider_reads_strips_and_returns_none_when_missing(
+def test_file_key_provider_reads_independent_channel_keys(tmp_path: Path) -> None:
+    chat_path = tmp_path / "trial_chat_api_key.txt"
+    chat_path.write_text("  trial-chat  \n", encoding="ascii")
+    (tmp_path / "trial_image_api_key.txt").write_text("trial-image", encoding="ascii")
+    provider = FileTrialKeyProvider(tmp_path)
+
+    assert provider(ProviderChannel.CHAT) == "trial-chat"
+    assert provider(ProviderChannel.IMAGE) == "trial-image"
+    chat_path.write_text("changed", encoding="ascii")
+    assert provider(ProviderChannel.CHAT) == "trial-chat"
+
+
+def test_legacy_trial_key_is_used_only_when_both_channel_files_are_absent(
     tmp_path: Path,
 ) -> None:
-    key_path = tmp_path / "trial_api_key.txt"
-    key_path.write_text("  sk-test-trial  \n", encoding="ascii")
+    (tmp_path / "trial_api_key.txt").write_text("legacy-trial", encoding="ascii")
+    provider = FileTrialKeyProvider(tmp_path)
+    assert [provider(channel) for channel in ProviderChannel] == ["legacy-trial"] * 2
 
-    provider = FileTrialKeyProvider(key_path)
-
-    assert provider() == "sk-test-trial"
-    assert provider() == "sk-test-trial"  # cached
-    assert FileTrialKeyProvider(tmp_path / "missing.txt")() is None
+    (tmp_path / "trial_chat_api_key.txt").write_bytes(b"\xff")
+    provider = FileTrialKeyProvider(tmp_path)
+    assert all(provider(channel) is None for channel in ProviderChannel)
 
 
 def test_static_secret_store_exposes_secret_and_environment_source() -> None:
-    store = StaticSecretStore("sk-test-trial")
+    store = StaticSecretStore(chat_key="trial-chat", image_key="trial-image")
 
-    assert store.get_api_key() is not None
-    assert store.get_api_key().get_secret_value() == "sk-test-trial"
-    assert store.get_source() is ApiKeySource.ENVIRONMENT
+    assert store.get_channel_api_key(ProviderChannel.CHAT).get_secret_value() == "trial-chat"
+    assert store.get_channel_api_key(ProviderChannel.IMAGE).get_secret_value() == "trial-image"
+    assert all(store.get_channel_source(ch) is ApiKeySource.ENVIRONMENT for ch in ProviderChannel)
 
 
 def test_trial_provider_settings_use_frozen_preset(tmp_path: Path) -> None:
@@ -572,7 +416,8 @@ def test_trial_provider_settings_use_frozen_preset(tmp_path: Path) -> None:
 
     settings = service.trial_provider_settings()
 
-    assert settings.base_url == TRIAL_BASE_URL
+    assert settings.chat_base_url == TRIAL_CHAT_BASE_URL
+    assert settings.image_base_url == TRIAL_IMAGE_BASE_URL
     assert settings.vision_model == TRIAL_VISION_MODEL
     assert settings.text_model == TRIAL_TEXT_MODEL
     assert settings.image_model == TRIAL_IMAGE_MODEL
@@ -586,9 +431,10 @@ def test_trial_secret_store_is_static_and_environment_sourced(tmp_path: Path) ->
 
     store = service.trial_secret_store()
 
-    assert store.get_api_key() is not None
-    assert store.get_api_key().get_secret_value() == "sk-test-trial"
-    assert store.get_source() is ApiKeySource.ENVIRONMENT
+    for channel in ProviderChannel:
+        value = store.get_channel_api_key(channel)
+        assert value is not None and value.get_secret_value() == "sk-test-trial"
+        assert store.get_channel_source(channel) is ApiKeySource.ENVIRONMENT
 
 
 def test_trial_limit_error_code_and_recommended_action() -> None:
@@ -784,6 +630,33 @@ async def test_trial_safe_gateway_strips_app_error_details() -> None:
             assert stub.ingredient_verifier_calls == 1
 
 
+@pytest.mark.parametrize("method", ["analyze_dish", "generate_image"])
+async def test_trial_safe_gateway_scrubs_both_channels_from_error_messages(method: str) -> None:
+    sensitive_values = (
+        "https://trial-chat.test/v1", "https://trial-image.test/v2",
+        "trial-chat-model", "trial-image-model", "trial-chat-value", "trial-image-value",
+    )
+    stub = _StubGateway()
+    _set_result(
+        stub, method,
+        AppError(
+            code="PTS_PROVIDER_REQUEST_FAILED",
+            message=" ".join(sensitive_values),
+            http_status=502,
+            details={"providerError": " ".join(sensitive_values)},
+            retryable=True,
+        ),
+    )
+    gateway = TrialSafeGateway(stub, sensitive_values=sensitive_values)
+
+    with pytest.raises(AppError) as raised:
+        await _invoke(gateway, method)
+
+    assert raised.value.details == {}
+    assert all(value not in raised.value.message for value in sensitive_values)
+    assert raised.value.__cause__ is None
+
+
 async def test_trial_safe_gateway_passes_results_through() -> None:
     for method in _METHODS:
         stub = _StubGateway()
@@ -810,3 +683,150 @@ async def test_trial_safe_gateway_passes_non_app_errors_through() -> None:
         assert raised.value is inner_error
         if method == "verify_ingredient_candidates":
             assert stub.ingredient_verifier_calls == 1
+
+
+def test_public_trial_preset_uses_new_models_and_two_attempts(
+    tmp_path: Path,
+) -> None:
+    service, _ = _service(tmp_path)
+
+    status = service.status()
+    settings = service.trial_provider_settings()
+
+    assert TRIAL_GENERATION_LIMIT == 2
+    assert status.limit == 2
+    assert status.remaining == 2
+    assert settings.image_model == "gpt-image-2.6"
+    assert settings.vision_model == settings.text_model == "gpt-6.2-sol"
+    assert settings.chat_base_url == settings.image_base_url == "https://totokens.cc/v1"
+    assert json.loads(json.dumps(TrialState().model_dump(by_alias=True)))["schemaVersion"] == 5
+
+
+def _write_state(service: TrialAccessService, payload: dict[str, object]) -> None:
+    service.state_path.write_text(json.dumps(payload), encoding="utf-8")
+
+
+@pytest.mark.parametrize(
+    ("payload", "expected_remaining"),
+    [
+        # v1 granted 2 attempts.
+        ({"schemaVersion": 1, "enabled": True, "claimedAttempts": 0}, 2),
+        ({"schemaVersion": 1, "enabled": True, "claimedAttempts": 1}, 1),
+        ({"schemaVersion": 1, "enabled": True, "claimedAttempts": 2}, 0),
+        # v2 and v3 granted 5 attempts.
+        ({"schemaVersion": 2, "enabled": True, "consumedAttempts": 0}, 2),
+        ({"schemaVersion": 2, "enabled": True, "consumedAttempts": 3}, 2),
+        ({"schemaVersion": 2, "enabled": True, "consumedAttempts": 5}, 0),
+        ({"schemaVersion": 3, "enabled": True, "consumedAttempts": 0}, 2),
+        ({"schemaVersion": 3, "enabled": True, "consumedAttempts": 4}, 1),
+        ({"schemaVersion": 3, "enabled": True, "consumedAttempts": 5}, 0),
+        ({"schemaVersion": 3, "enabled": True, "consumedAttempts": 9}, 0),
+    ],
+)
+def test_legacy_trial_state_migrates_to_v5_with_at_most_two_remaining(
+    tmp_path: Path, payload: dict[str, object], expected_remaining: int
+) -> None:
+    service, workspace = _service(tmp_path)
+    _write_state(service, payload)
+
+    migrated = TrialAccessService(workspace, key_provider=lambda _channel: "sk-test-trial")
+
+    status = migrated.status()
+    assert status.enabled is True
+    assert status.limit == 2
+    assert status.remaining == expected_remaining
+    stored = json.loads(migrated.state_path.read_text(encoding="utf-8"))
+    assert stored["schemaVersion"] == 5
+    assert stored["consumedAttempts"] == 2 - expected_remaining
+    assert stored["reservations"] == []
+
+    # A second start reads v5 as-is: no reset, no rewrite.
+    before = migrated.state_path.read_bytes()
+    again = TrialAccessService(workspace, key_provider=lambda _channel: "sk-test-trial")
+    assert again.status().remaining == expected_remaining
+    assert again.state_path.read_bytes() == before
+
+
+@pytest.mark.parametrize("snake_case", [False, True])
+def test_v2_and_v3_migration_keeps_preference_and_clears_reservations(
+    tmp_path: Path, snake_case: bool
+) -> None:
+    service, workspace = _service(tmp_path)
+    committed_id = str(uuid4())
+    payload: dict[str, object] = (
+        {
+            "schema_version": 2,
+            "enabled": True,
+            "consumed_attempts": 2,
+            "reservations": [str(uuid4())],
+            "committed_attempts": {committed_id: 3},
+            "provider_preference": "PERSONAL",
+        }
+        if snake_case
+        else {
+            "schemaVersion": 3,
+            "enabled": True,
+            "consumedAttempts": 2,
+            "reservations": [str(uuid4())],
+            "committedAttempts": {committed_id: 3},
+            "providerPreference": "PERSONAL",
+        }
+    )
+    _write_state(service, payload)
+
+    reloaded = TrialAccessService(workspace, key_provider=lambda _channel: "sk-test-trial")
+
+    status = reloaded.status()
+    assert status.provider_preference is TrialProviderPreference.PERSONAL
+    assert status.remaining == 2
+    assert json.loads(reloaded.state_path.read_text(encoding="utf-8")) == {
+        "committedAttempts": {committed_id: 2},
+        "consumedAttempts": 0,
+        "enabled": True,
+        "providerPreference": "PERSONAL",
+        "reservations": [],
+        "schemaVersion": 5,
+        "bonusAttempts": 0,
+        "bonusGrants": [],
+    }
+
+
+@pytest.mark.parametrize(("consumed", "remaining"), [(0, 2), (1, 1), (9, 0)])
+def test_v4_migration_preserves_consumption_and_snapshots(tmp_path: Path, consumed: int, remaining: int) -> None:
+    service, workspace = _service(tmp_path)
+    before = uuid4()
+    commits = {str(before): 0} if consumed else {}
+    _write_state(service, {
+        "schemaVersion": 4, "enabled": True, "providerPreference": "PERSONAL",
+        "consumedAttempts": consumed, "reservations": [str(uuid4())], "committedAttempts": commits,
+    })
+    migrated = TrialAccessService(workspace, key_provider=lambda _: None)
+    assert migrated.status().remaining == remaining
+    assert migrated.status().enabled
+    assert migrated.preference() is TrialProviderPreference.PERSONAL
+    payload = json.loads(service.state_path.read_bytes())
+    assert payload["schemaVersion"] == 5 and payload["reservations"] == []
+    assert payload["committedAttempts"] == commits
+    assert payload["bonusGrants"] == [] and payload["bonusAttempts"] == 0
+
+
+def test_bonus_is_durable_and_can_be_spent_only_once(tmp_path: Path) -> None:
+    service, workspace = _service(tmp_path)
+    assert service.claim_attempt()
+    first, second = uuid4(), uuid4()
+    assert service.reserve_attempt(first)
+    assert not service.reserve_attempt(second)
+    assert service.release_attempt(first)
+    assert service.reserve_attempt(second)
+    assert service.commit_attempt(second) == 0
+    assert not service.trial_opportunity()
+    grant = "achievement:pelican_town_thank_you"
+    assert service.grant_bonus_attempt(grant)
+    assert not service.grant_bonus_attempt(grant)
+    assert service.commit_attempt(second) == 0
+    assert service.trial_opportunity()
+    again = TrialAccessService(workspace, key_provider=lambda _: "fixture")
+    assert not again.grant_bonus_attempt(grant)
+    assert (again.status().limit, again.status().remaining) == (3, 1)
+    assert again.claim_attempt() and not again.claim_attempt()
+    assert again.status().remaining == 0

@@ -8,11 +8,15 @@ import { CookbookPage } from "../features/cookbook/CookbookPage";
 import { AskGusReviewPage } from "../features/draft/AskGusReviewPage";
 import { BlueprintEditorPage } from "../features/draft/BlueprintEditorPage";
 import { BringInGamePage } from "../features/export/BringInGamePage";
+import { FishingBreakPage } from "../features/fishing/FishingBreakPage";
 import { PackMenuPage } from "../features/export/PackMenuPage";
 import { HomePage } from "../features/home/HomePage";
+import { MenuEditorPage } from "../features/menus/MenuEditorPage";
+import { MenusPage } from "../features/menus/MenusPage";
 import { SettingsPage } from "../features/settings/SettingsPage";
 import { useCopy } from "../i18n/locale";
 import { AppShell } from "./layout/AppShell";
+import { ParchmentSkeleton } from "../components/ui/ParchmentSkeleton";
 
 type DraftView = components["schemas"]["DraftView"];
 
@@ -40,10 +44,7 @@ function DraftRoute() {
 
   if (query.isLoading) {
     return (
-      <main>
-        <h1>{copy.draftTitle}</h1>
-        <p>{copy.loading}</p>
-      </main>
+      <ParchmentSkeleton title={copy.draftTitle} />
     );
   }
 
@@ -70,7 +71,10 @@ export function AppRouter() {
         <Route path="drafts/:draftId" element={<DraftRoute />} />
         <Route path="cookbook" element={<CookbookPage />} />
         <Route path="cookbook/:dishId" element={<CookbookDetailPage />} />
+        <Route path="menus" element={<MenusPage />} />
+        <Route path="menus/:menuId" element={<MenuEditorPage />} />
         <Route path="pack-menu" element={<PackMenuPage />} />
+        <Route path="fishing" element={<FishingBreakPage />} />
         <Route path="bring-in-game/:exportId" element={<BringInGamePage />} />
         <Route
           path="*"

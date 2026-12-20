@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+import hashlib
+import json
 from collections.abc import Mapping
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 from uuid import UUID
 
 from pydantic import (
@@ -14,8 +16,32 @@ from pydantic import (
 )
 from pydantic.alias_generators import to_camel
 
-from .common import ImmutableDict, ImmutableList, StrictModel, ensure_utc, ensure_uuid4
+from .common import (
+    ImmutableDict,
+    ImmutableList,
+    Language,
+    StrictModel,
+    ensure_utc,
+    ensure_uuid4,
+)
 from .dish import GameplaySpec, PresentationSpec, Provenance, VisualSpec
+
+# Where an archived dish came from: archived locally, imported from a shared
+# ``.ptsmenu`` package (Tech Pack T4), or seeded by onboarding (Tech Pack T5B).
+DishOrigin = Literal["LOCAL", "IMPORTED", "SEEDED"]
+
+
+def compute_content_hash(
+    presentation: PresentationSpec, gameplay: GameplaySpec, visuals: VisualSpec
+) -> str:
+    """The archive content hash the export validator re-checks (same as drafts)."""
+    payload = {
+        "presentation": presentation.model_dump(by_alias=True, mode="json"),
+        "gameplay": gameplay.model_dump(by_alias=True, mode="json"),
+        "visuals": visuals.model_dump(by_alias=True, mode="json"),
+    }
+    canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
 def _serialize_utc_datetime(value: datetime) -> str:
@@ -26,6 +52,23 @@ def _validate_uuid4_public_boundary(value: object) -> object:
     if isinstance(value, UUID):
         return ensure_uuid4(value)
     return value
+
+
+class ArchiveSource(StrictModel):
+    """The original photo and language, without the user's draft instructions."""
+
+    model_config = ConfigDict(frozen=True)
+
+    # Tech Pack T4D: pixel-only blueprint dishes have no photo.
+    original_image_asset_id: UUID | None = None
+    language: Language
+
+    @field_validator("original_image_asset_id", mode="before")
+    @classmethod
+    def _validate_original_image_asset_id(cls, value: UUID | None) -> UUID | None:
+        if value is None:
+            return None
+        return ensure_uuid4(value)
 
 
 class ArchivedDish(StrictModel):
@@ -47,6 +90,8 @@ class ArchivedDish(StrictModel):
     content_hash: str
     internal_provenance: Provenance
     source_draft_id: UUID
+    source: ArchiveSource | None = None
+    origin: DishOrigin = "LOCAL"
 
     def model_copy(
         self,
@@ -160,6 +205,11 @@ class CookbookDishSummary(StrictModel):
     category_label: str = Field(min_length=1, max_length=40)
     description: str = Field(min_length=1, max_length=400)
     tags: list[str] = Field(default_factory=list, max_length=12)
+    original_image_asset_id: UUID | None = None
+    preview_asset_id: UUID | None = None
+    icon_16_asset_id: UUID | None = None
+    origin: DishOrigin = "LOCAL"
+    sell_price: int | None = None
 
     @field_validator("dish_id", mode="before")
     @classmethod
@@ -176,7 +226,9 @@ class CookbookDishSummary(StrictModel):
         return _serialize_utc_datetime(value)
 
     @classmethod
-    def from_archived_dish(cls, archive: ArchivedDish) -> CookbookDishSummary:
+    def from_archived_dish(
+        cls, archive: ArchivedDish, *, original_image_asset_id: UUID | None = None
+    ) -> CookbookDishSummary:
         return cls(
             dish_id=archive.dish_id,
             archived_at=archive.archived_at,
@@ -184,44 +236,32 @@ class CookbookDishSummary(StrictModel):
             category_label=archive.presentation.category_label,
             description=archive.presentation.description,
             tags=list(archive.presentation.tags),
+            original_image_asset_id=(
+                original_image_asset_id
+                or (archive.source.original_image_asset_id if archive.source else None)
+            ),
+            preview_asset_id=archive.visuals.preview_asset_id,
+            icon_16_asset_id=archive.visuals.icon_16_asset_id,
+            origin=archive.origin,
+            sell_price=archive.gameplay.sell_price,
         )
 
 
-class CookbookDishDetail(StrictModel):
-    dish_id: UUID
-    archived_at: datetime
-    display_name: str = Field(min_length=1, max_length=60)
+class CookbookDishDetail(CookbookDishSummary):
     internal_name: str = Field(min_length=3, max_length=48)
-    category_label: str = Field(min_length=1, max_length=40)
-    description: str = Field(min_length=1, max_length=400)
-    tags: list[str] = Field(default_factory=list, max_length=12)
     gameplay: GameplaySpec
     visuals: CookbookVisuals
 
-    @field_validator("dish_id", mode="before")
     @classmethod
-    def _validate_dish_id(cls, value: object) -> object:
-        return _validate_uuid4_public_boundary(value)
-
-    @field_validator("archived_at", mode="before")
-    @classmethod
-    def _validate_detail_archived_at(cls, value: datetime) -> datetime:
-        return ensure_utc(value)
-
-    @field_serializer("archived_at", when_used="json")
-    def _serialize_archived_at(self, value: datetime) -> str:
-        return _serialize_utc_datetime(value)
-
-    @classmethod
-    def from_archived_dish(cls, archive: ArchivedDish) -> CookbookDishDetail:
+    def from_archived_dish(
+        cls, archive: ArchivedDish, *, original_image_asset_id: UUID | None = None
+    ) -> CookbookDishDetail:
+        summary = CookbookDishSummary.from_archived_dish(
+            archive, original_image_asset_id=original_image_asset_id
+        )
         return cls(
-            dish_id=archive.dish_id,
-            archived_at=archive.archived_at,
-            display_name=archive.presentation.display_name,
+            **summary.model_dump(),
             internal_name=archive.presentation.internal_name,
-            category_label=archive.presentation.category_label,
-            description=archive.presentation.description,
-            tags=list(archive.presentation.tags),
             gameplay=archive.gameplay,
             visuals=CookbookVisuals.from_visuals(archive.visuals),
         )

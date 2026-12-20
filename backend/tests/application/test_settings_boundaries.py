@@ -11,7 +11,8 @@ from pelican_town_specials.application.settings import (
 
 def _valid_update(**overrides: object) -> ProviderSettingsUpdate:
     values: dict[str, object] = {
-        "baseUrl": "https://example.test/v1",
+        "chatBaseUrl": "https://example.test/v1",
+        "imageBaseUrl": "https://example.test/v1",
         "visionModel": "vision-model",
         "textModel": "text-model",
         "imageModel": "image-model",
@@ -24,9 +25,9 @@ def _valid_update(**overrides: object) -> ProviderSettingsUpdate:
 
 
 def test_base_url_normalization_does_not_reintroduce_root_trailing_slash() -> None:
-    settings = ProviderSettings(baseUrl="https://example.test///")
+    settings = ProviderSettings(chatBaseUrl="https://example.test///")
 
-    assert settings.base_url == "https://example.test"
+    assert settings.chat_base_url == "https://example.test"
 
 
 @pytest.mark.parametrize("field", ["visionModel", "textModel", "imageModel"])

@@ -73,6 +73,15 @@ beforeEach(() => {
     http.get("/api/v1/drafts/:draft_id/generation", () =>
       HttpResponse.json({ draftId: "draft-1", active: false, attempt: null }),
     ),
+    http.get("/api/v1/pixel-studio/manifest", () =>
+      HttpResponse.json({
+        schemaVersion: 1,
+        canvasSize: 16,
+        recommendedPalette: ["#3B2313"],
+        categories: [],
+        unlockedStickers: [],
+      }),
+    ),
   );
 });
 afterEach(() => {
@@ -162,6 +171,26 @@ function renderPage() {
   );
 }
 
+/** Tech Pack T5A: the dish form lives on step 2 of the blueprint wizard. */
+async function openStep2({ advanced = false }: { advanced?: boolean } = {}) {
+  // Works in either UI language: the second step tab, then the drawer summary.
+  const stepTab = await waitFor(() => {
+    const tab = document.querySelectorAll<HTMLButtonElement>(".blueprint-step-tab")[1];
+    if (!tab) throw new Error("wizard not rendered yet");
+    return tab;
+  });
+  fireEvent.click(stepTab);
+  if (advanced) {
+    // Internal name, tags, edibility, drink and buff sit in the collapsed drawer.
+    const summary = await waitFor(() => {
+      const element = document.querySelector<HTMLElement>(".blueprint-advanced > summary");
+      if (!element) throw new Error("drawer not rendered yet");
+      return element;
+    });
+    fireEvent.click(summary);
+  }
+}
+
 describe("blueprint editor", () => {
   it("renders preview and icon assets through the asset endpoint", async () => {
     server.use(
@@ -183,7 +212,8 @@ describe("blueprint editor", () => {
       "src",
       "/api/v1/assets/preview-1",
     );
-    expect(screen.getByRole("img", { name: "南瓜汤像素图标" })).toHaveAttribute(
+    fireEvent.click(screen.getByRole("button", { name: copy.galleryIcon }));
+    expect((await screen.findByRole("img", { name: "南瓜汤像素图标" }))).toHaveAttribute(
       "src",
       "/api/v1/assets/icon-1",
     );
@@ -202,6 +232,7 @@ describe("blueprint editor", () => {
       ),
     );
     renderPage();
+    await openStep2();
 
     expect(
       await screen.findByRole("status", {
@@ -230,6 +261,7 @@ describe("blueprint editor", () => {
       ),
     );
     renderPage();
+    await openStep2();
 
     await screen.findByRole("status", {
       name: "本次使用了试用额度 · 还剩 1 次",
@@ -250,6 +282,7 @@ describe("blueprint editor", () => {
       ),
     );
     renderPage();
+    await openStep2();
 
     expect(
       await screen.findByRole("status", { name: "本次生成用时 9.5 秒" }),
@@ -272,6 +305,7 @@ describe("blueprint editor", () => {
       http.patch("/api/v1/drafts/:draft_id", patchSpy),
     );
     renderPage();
+    await openStep2();
 
     await screen.findByDisplayValue("南瓜汤");
     const nameInput = screen.getByLabelText(copy.displayNameLabel);
@@ -309,6 +343,7 @@ describe("blueprint editor", () => {
       http.patch("/api/v1/drafts/:draft_id", patchSpy),
     );
     renderPage();
+    await openStep2();
 
     await screen.findByDisplayValue("南瓜汤");
     fireEvent.click(screen.getByRole("button", { name: copy.saveDraft }));
@@ -331,6 +366,7 @@ describe("blueprint editor", () => {
       http.patch("/api/v1/drafts/:draft_id", patchSpy),
     );
     renderPage();
+    await openStep2();
 
     await screen.findByDisplayValue("南瓜汤");
     fireEvent.change(screen.getByLabelText(copy.internalNameLabel), {
@@ -356,6 +392,7 @@ describe("blueprint editor", () => {
       ),
     );
     renderPage();
+    await openStep2();
 
     await screen.findByDisplayValue("南瓜汤");
     fireEvent.click(screen.getByRole("button", { name: copy.saveDraft }));
@@ -375,6 +412,7 @@ describe("blueprint editor", () => {
       ),
     );
     renderPage();
+    await openStep2();
 
     await screen.findByDisplayValue("南瓜汤");
     fireEvent.click(screen.getByRole("button", { name: copy.saveDraft }));
@@ -382,8 +420,86 @@ describe("blueprint editor", () => {
     expect(await screen.findByText(copy.revisionConflictTitle)).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: copy.refreshDraft }));
 
-    expect(await screen.findByText(/版本：2/)).toBeVisible();
+    expect(await screen.findByText(/版本 2/)).toBeVisible();
     expect(getSpy).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps a single close control and hides navigation for exactly one page of tags", async () => {
+    const items = Array.from({ length: 20 }, (_, index) => ({ value: "标签" + index }));
+    server.use(
+      http.get("/api/v1/drafts/:draft_id", () => HttpResponse.json(blueprintDraft())),
+      http.get("/api/v1/meta/tags", () => HttpResponse.json({ items, total: items.length })),
+    );
+    renderPage();
+    await openStep2({ advanced: true });
+    const tags = screen.getByRole("button", { name: copy.pickTags });
+    expect(tags.parentElement).toHaveClass("blueprint-picker-row");
+    expect(screen.getByRole("button", { name: copy.pickCategory }).parentElement).toHaveClass("blueprint-picker-row");
+    fireEvent.click(tags);
+    const dialog = screen.getByRole("dialog", { name: copy.pickTags });
+    await within(dialog).findByRole("button", { name: "标签19" });
+    expect(within(dialog).getByRole("button", { name: copy.pickClose })).toHaveTextContent("×");
+    expect(dialog.querySelector(".pixel-modal__footer, .pager")).toBeNull();
+    fireEvent.click(within(dialog).getByLabelText(copy.pickSearch));
+    expect(dialog).toBeVisible();
+    fireEvent.click(dialog.parentElement!);
+    expect(dialog).not.toBeInTheDocument();
+    fireEvent.click(tags);
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("keeps paging for longer lists and hides it when search narrows the list", async () => {
+    const items = Array.from({ length: 21 }, (_, index) => ({ value: "分类" + index }));
+    server.use(
+      http.get("/api/v1/drafts/:draft_id", () => HttpResponse.json(blueprintDraft())),
+      http.get("/api/v1/meta/categories", () => HttpResponse.json({ items, total: items.length })),
+    );
+    renderPage();
+    await openStep2();
+    fireEvent.click(screen.getByRole("button", { name: copy.pickCategory }));
+    const dialog = screen.getByRole("dialog");
+    const options = within(dialog);
+    fireEvent.click(await options.findByRole("button", { name: copy.pickNext }));
+    expect(options.getByRole("button", { name: "分类20" })).toBeVisible();
+    expect(options.getByRole("button", { name: copy.pickPrev })).toBeEnabled();
+    fireEvent.change(options.getByLabelText(copy.pickSearch), { target: { value: "分类12" } });
+    expect(options.getByRole("button", { name: "分类12" })).toBeVisible();
+    expect(dialog.querySelector(".pager")).toBeNull();
+    fireEvent.click(options.getByRole("button", { name: copy.pickClose }));
+    expect(dialog).not.toBeInTheDocument();
+  });
+
+  it("explains live recovery in a wooden sign on hover and keyboard focus", async () => {
+    server.use(http.get("/api/v1/drafts/:draft_id", () => HttpResponse.json(blueprintDraft())));
+    renderPage();
+    await openStep2({ advanced: true });
+    const help = screen.getByRole("button", { name: /饱腹度换算/ });
+    expect(help).toHaveClass("pixel-help-sign");
+    expect(help.closest(".field-label-row")).toHaveTextContent(copy.edibilityLabel);
+    expect(document.querySelector(".stardew-signpost")).toBeNull();
+    fireEvent.pointerEnter(help);
+    const sign = screen.getByRole("tooltip");
+    expect(sign).toHaveClass("stardew-signpost");
+    expect(help).toHaveAttribute("aria-describedby", sign.id);
+    expect(sign).toHaveTextContent("饱腹度换算");
+    expect(sign).toHaveTextContent("能量 = ⌈饱腹度 × 2.5⌉");
+    expect(sign).toHaveTextContent("生命 = ⌊能量 × 0.45⌋");
+    expect(sign).toHaveTextContent("填 0 表示不可食用");
+    expect(sign.querySelector(".game-ui-icon--energy")).toHaveStyle({ backgroundPosition: "0px -411px" });
+    expect(sign.querySelector(".specific-icon--health")).toHaveStyle({ backgroundPosition: "-228px -684px" });
+    for (const [input, energy, health] of [[30, 75, 33], [3, 8, 3], [0, 0, 0]]) {
+      fireEvent.change(screen.getByLabelText(copy.edibilityLabel), { target: { value: String(input) } });
+      expect(Array.from(sign.querySelectorAll("b"), (el) => el.textContent)).toEqual(["+" + energy, "+" + health]);
+    }
+    fireEvent.change(screen.getByLabelText(copy.edibilityLabel), { target: { value: "" } });
+    expect(sign).not.toHaveTextContent("NaN");
+    fireEvent.pointerLeave(help);
+    expect(screen.queryByRole("tooltip")).toBeNull();
+    fireEvent.focus(help);
+    expect(screen.getByRole("tooltip")).toHaveTextContent("饱腹度换算");
+    fireEvent.keyDown(help, { key: "Escape" });
+    expect(screen.queryByRole("tooltip")).toBeNull();
   });
 
   it("selects ingredients from the ingredient picker modal", async () => {
@@ -400,12 +516,17 @@ describe("blueprint editor", () => {
       ),
     );
     renderPage();
+    await openStep2();
 
     await screen.findByText(copy.editingBlueprint);
     fireEvent.click(screen.getByRole("button", { name: copy.pickIngredient }));
-    fireEvent.click(await screen.findByRole("button", { name: /西红柿/ }));
+    const option = await screen.findByRole("button", { name: /西红柿/ });
+    const picker = screen.getByRole("dialog", { name: copy.pickIngredient });
+    expect(picker.querySelector(".pager, .pixel-modal__footer")).toBeNull();
+    fireEvent.click(option);
 
-    expect(await screen.findByText(/西红柿（256）/)).toBeVisible();
+    expect(await screen.findByText("西红柿")).toBeVisible();
+    expect(screen.getByRole("img", { name: "西红柿" })).toHaveClass("game-object-icon");
   });
 
   it("picks a category and tags from their picker modals", async () => {
@@ -427,11 +548,12 @@ describe("blueprint editor", () => {
       ),
     );
     renderPage();
+    await openStep2({ advanced: true });
 
     await screen.findByDisplayValue("南瓜汤");
     fireEvent.click(screen.getByRole("button", { name: copy.pickCategory }));
     fireEvent.click(await screen.findByRole("button", { name: "主菜" }));
-    expect(screen.getByText("主菜")).toBeVisible();
+    expect(screen.getAllByText("主菜")).toHaveLength(2);
 
     fireEvent.click(screen.getByRole("button", { name: copy.pickTags }));
     fireEvent.click(await screen.findByRole("button", { name: "家常" }));
@@ -454,6 +576,7 @@ describe("blueprint editor", () => {
       ),
     );
     renderPage();
+    await openStep2();
 
     await screen.findByDisplayValue("南瓜汤");
     fireEvent.click(screen.getByRole("button", { name: "移除分类：汤类" }));
@@ -464,7 +587,7 @@ describe("blueprint editor", () => {
     fireEvent.click(screen.getByRole("button", { name: copy.pickCategory }));
     fireEvent.click(await screen.findByRole("button", { name: "主菜" }));
 
-    expect(screen.getByText("主菜")).toBeVisible();
+    expect(screen.getAllByText("主菜")).toHaveLength(2);
     expect(
       screen.getByRole("button", { name: "移除分类：主菜" }),
     ).toBeVisible();
@@ -479,6 +602,7 @@ describe("blueprint editor", () => {
       ),
     );
     renderPage();
+    await openStep2({ advanced: true });
 
     await screen.findByDisplayValue("南瓜汤");
     expect(
@@ -491,7 +615,7 @@ describe("blueprint editor", () => {
         name: english.removeTagAriaLabel.replace("{tag}", "fall"),
       }),
     ).toBeVisible();
-    expect(screen.getByText("Soup")).toBeVisible();
+    expect(screen.getAllByText("Soup")).toHaveLength(2);
   });
 
   it("lists English category/tag options and stores the canonical values", async () => {
@@ -529,13 +653,14 @@ describe("blueprint editor", () => {
       http.patch("/api/v1/drafts/:draft_id", patchSpy),
     );
     renderPage();
+    await openStep2({ advanced: true });
 
     await screen.findByDisplayValue("南瓜汤");
     expect(screen.queryByText("Soup")).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "Choose category" }));
     fireEvent.click(await screen.findByRole("button", { name: "Soup" }));
-    expect(screen.getByText("Soup")).toBeVisible();
+    expect(screen.getAllByText("Soup")).toHaveLength(2);
 
     fireEvent.click(screen.getByRole("button", { name: "Choose tags" }));
     fireEvent.click(
@@ -572,6 +697,7 @@ describe("blueprint editor", () => {
       ),
     );
     renderPage();
+    await openStep2({ advanced: true });
 
     await screen.findByDisplayValue("南瓜汤");
     fireEvent.click(screen.getByRole("button", { name: "Choose tags" }));
@@ -612,6 +738,7 @@ describe("blueprint editor", () => {
       http.patch("/api/v1/drafts/:draft_id", patchSpy),
     );
     renderPage();
+    await openStep2({ advanced: true });
 
     await screen.findByDisplayValue("南瓜汤");
     fireEvent.click(screen.getByRole("button", { name: "移除标签：second" }));
@@ -641,6 +768,7 @@ describe("blueprint editor", () => {
       http.patch("/api/v1/drafts/:draft_id", patchSpy),
     );
     renderPage();
+    await openStep2();
 
     await screen.findByDisplayValue("南瓜汤");
     fireEvent.click(screen.getByRole("button", { name: "移除分类：汤类" }));
@@ -657,6 +785,7 @@ describe("blueprint editor", () => {
       ),
     );
     renderPage();
+    await openStep2();
 
     await screen.findByText(copy.editingBlueprint);
     expect(screen.getByRole("button", { name: copy.updatePreview })).toBeVisible();
@@ -682,6 +811,7 @@ describe("blueprint editor", () => {
       ),
     );
     renderPage();
+    await openStep2();
 
     await screen.findByText(copy.editingBlueprint);
     expect(screen.getByRole("button", { name: copy.generatePreview })).toBeVisible();
@@ -698,6 +828,7 @@ describe("blueprint editor", () => {
       ),
     );
     renderPage();
+    await openStep2();
 
     await screen.findByText(copy.editingBlueprint);
     expect(screen.getByRole("button", { name: copy.generatePreview })).toBeVisible();
@@ -722,6 +853,7 @@ describe("blueprint editor", () => {
       ),
     );
     renderPage();
+    await openStep2();
 
     await screen.findByText(copy.editingBlueprint);
     fireEvent.click(screen.getByRole("button", { name: copy.updatePreview }));
@@ -753,6 +885,7 @@ describe("blueprint editor", () => {
       ),
     );
     renderPage();
+    await openStep2();
 
     await screen.findByText(copy.editingBlueprint);
     fireEvent.click(screen.getByRole("button", { name: copy.updatePreview }));
@@ -806,6 +939,7 @@ describe("blueprint editor", () => {
       }),
     );
     renderPage();
+    await openStep2();
 
     fireEvent.click(await screen.findByRole("button", { name: copy.updatePreview }));
     fireEvent.click(
@@ -835,6 +969,7 @@ describe("blueprint editor", () => {
       http.post("/api/v1/drafts/:draft_id/cancel", cancelSpy),
     );
     renderPage();
+    await openStep2();
 
     await screen.findByText(copy.editingBlueprint);
     fireEvent.click(screen.getByRole("button", { name: copy.updatePreview }));
@@ -853,6 +988,7 @@ describe("blueprint editor", () => {
       ),
     );
     renderPage();
+    await openStep2();
 
     await screen.findByText(copy.editingBlueprint);
     expect(screen.getByRole("button", { name: copy.retryGeneration })).toBeVisible();
@@ -877,6 +1013,7 @@ describe("blueprint editor", () => {
       ),
     );
     renderPage();
+    await openStep2();
 
     await screen.findByText(copy.editingBlueprint);
     fireEvent.click(screen.getByRole("button", { name: copy.retryGeneration }));
@@ -948,6 +1085,7 @@ describe("blueprint editor", () => {
       http.post("/api/v1/drafts/:draft_id/discard", discardSpy),
     );
     renderPage();
+    await openStep2();
 
     fireEvent.click(await screen.findByRole("button", { name: copy.generatePreview }));
     expect(await screen.findByText(copy.trialServiceUnavailable)).toBeVisible();
@@ -995,6 +1133,7 @@ describe("blueprint editor", () => {
       http.post("/api/v1/drafts/:draft_id/discard", discardSpy),
     );
     renderPage();
+    await openStep2();
 
     fireEvent.click(await screen.findByRole("button", { name: copy.generatePreview }));
     fireEvent.click(
@@ -1036,6 +1175,7 @@ describe("blueprint editor", () => {
       http.post("/api/v1/drafts/:draft_id/discard", discardSpy),
     );
     renderPage();
+    await openStep2();
 
     fireEvent.click(await screen.findByRole("button", { name: copy.generatePreview }));
     fireEvent.click(
@@ -1078,9 +1218,366 @@ describe("blueprint editor", () => {
       ),
     );
     renderPage();
+    await openStep2();
 
     await screen.findByText(copy.editingBlueprint);
     expect(screen.getByText("生成结果未通过校验。")).toBeVisible();
     expect(screen.queryByRole("button", { name: copy.retryGeneration })).toBeNull();
+  });
+
+  // --- Tech Pack T3: Pelican Blueprint Studio -------------------------------
+
+  function paintCell(x: number, y: number) {
+    fireEvent.click(screen.getByRole("button", { name: copy.blueprintStep1 }));
+    const cell = document.querySelector<HTMLElement>(`.pixel-cell[data-x="${x}"][data-y="${y}"]`);
+    if (!cell) {
+      throw new Error("pixel cell missing");
+    }
+    expect(cell).toBeVisible();
+    fireEvent.pointerDown(cell);
+    fireEvent.pointerUp(window);
+    fireEvent.click(screen.getByRole("button", { name: copy.blueprintNextStep }));
+  }
+
+  it("uses the Pelican Blueprint Studio header without Joja branding", async () => {
+    server.use(http.get("/api/v1/drafts/:draft_id", () => HttpResponse.json(blueprintDraft())));
+    renderPage();
+
+    expect(await screen.findByRole("heading", { level: 1, name: "鹈鹕镇料理制图台" })).toBeVisible();
+    expect(document.querySelector(".eyebrow")).toBeNull();
+    expect(document.body.textContent ?? "").not.toMatch(/joja/i);
+    // A draft with saved fields opens on step 2; step 1 holds the canvas.
+    fireEvent.click(screen.getByRole("button", { name: copy.blueprintStep1 }));
+    expect(screen.getByRole("group", { name: copy.pixelCanvasLabel })).toBeVisible();
+  });
+
+  it("saves, then applies the pixel icon as a 0-token local preview", async () => {
+    const patchSpy = vi.fn((info: { request: Request }) => {
+      void info;
+      return HttpResponse.json(blueprintDraft({ revision: 2 }));
+    });
+    const localSpy = vi.fn((info: { request: Request }) => {
+      void info;
+      return HttpResponse.json(
+        blueprintDraft({
+          status: "REVIEWABLE",
+          revision: 3,
+          visuals: {
+            visualBrief: "local",
+            previewAssetId: "preview-local",
+            iconSourceAssetId: "icon-local",
+            icon16AssetId: "icon-local",
+            sourceRevision: 3,
+            promptVersion: "local-pixel-studio-v1",
+          },
+        }),
+      );
+    });
+    server.use(
+      http.get("/api/v1/drafts/:draft_id", () => HttpResponse.json(blueprintDraft())),
+      http.patch("/api/v1/drafts/:draft_id", patchSpy),
+      http.post("/api/v1/drafts/:draft_id/blueprint/local-visuals", localSpy),
+    );
+    renderPage();
+    await openStep2();
+
+    await screen.findByDisplayValue("南瓜汤");
+    const apply = screen.getByRole("button", { name: copy.applyLocalVisuals });
+    expect(apply).toBeDisabled();
+    fireEvent.pointerEnter(apply);
+    expect(screen.getByRole("tooltip")).toHaveTextContent(copy.localVisualsNeedIcon);
+    fireEvent.pointerLeave(apply);
+
+    paintCell(4, 4);
+    const saveIcon = screen.getByRole("button", { name: copy.applyLocalVisuals });
+    expect(saveIcon).toBeEnabled();
+    fireEvent.click(saveIcon);
+
+    await waitFor(() => expect(localSpy).toHaveBeenCalled());
+    expect(patchSpy).toHaveBeenCalledTimes(1);
+    const request = localSpy.mock.calls[0]?.[0]?.request as Request;
+    const body = (await request.clone().json()) as {
+      expectedRevision: number;
+      icon16PngBase64: string;
+      language: string;
+    };
+    expect(body.expectedRevision).toBe(2);
+    expect(body.language).toBe("zh-CN");
+    expect(atob(body.icon16PngBase64).slice(1, 4)).toBe("PNG");
+    expect(await screen.findByRole("button", { name: copy.archiveDish })).toBeEnabled();
+    expect(screen.getByRole("img", { name: "南瓜汤预览" })).toHaveAttribute(
+      "src",
+      "/api/v1/assets/preview-local",
+    );
+  });
+
+  it("applies local visuals to a FAILED draft without patching it", async () => {
+    const patchSpy = vi.fn(() => HttpResponse.json(blueprintDraft({ revision: 2 })));
+    const localSpy = vi.fn((info: { request: Request }) => {
+      void info;
+      return HttpResponse.json(blueprintDraft({ status: "REVIEWABLE", revision: 5 }));
+    });
+    server.use(
+      http.get("/api/v1/drafts/:draft_id", () =>
+        HttpResponse.json(blueprintDraft({ status: "FAILED", revision: 4 })),
+      ),
+      http.patch("/api/v1/drafts/:draft_id", patchSpy),
+      http.post("/api/v1/drafts/:draft_id/blueprint/local-visuals", localSpy),
+    );
+    renderPage();
+    await openStep2();
+
+    await screen.findByDisplayValue("南瓜汤");
+    paintCell(0, 0);
+    fireEvent.click(screen.getByRole("button", { name: copy.applyLocalVisuals }));
+
+    await waitFor(() => expect(localSpy).toHaveBeenCalled());
+    expect(patchSpy).not.toHaveBeenCalled();
+    const request = localSpy.mock.calls[0]?.[0]?.request as Request;
+    expect(((await request.clone().json()) as { expectedRevision: number }).expectedRevision).toBe(4);
+  });
+
+  it("shows hard gameplay errors inline and blocks local preview and accept", async () => {
+    const localSpy = vi.fn(() => HttpResponse.json(blueprintDraft()));
+    server.use(
+      http.get("/api/v1/drafts/:draft_id", () =>
+        HttpResponse.json(
+          blueprintDraft({
+            status: "REVIEWABLE",
+            visuals: { previewAssetId: "preview-1", icon16AssetId: "icon-1" },
+            gameplay: {
+              ...blueprintDraft().gameplay,
+              sellPrice: 0,
+              buff: {
+                id: "too_fast",
+                durationMinutes: 125,
+                isDebuff: false,
+                attributes: { speed: 11 },
+              },
+            },
+          }),
+        ),
+      ),
+      http.post("/api/v1/drafts/:draft_id/blueprint/local-visuals", localSpy),
+    );
+    renderPage();
+
+    expect(await screen.findByText(copy.sellPriceOutOfBounds)).toBeVisible();
+    expect(screen.getByText(copy.hardValidationBlocking)).toBeVisible();
+    expect(screen.getByText(copy.buffDurationInvalid)).toBeVisible();
+    expect(screen.getByText("速度需在 0–10 之间。")).toBeVisible();
+    expect(screen.getByLabelText(copy.sellPriceLabel)).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByRole("button", { name: copy.archiveDish })).toBeDisabled();
+    paintCell(1, 1);
+    expect(screen.getByRole("button", { name: copy.applyLocalVisuals })).toBeDisabled();
+
+    fireEvent.change(screen.getByLabelText(copy.sellPriceLabel), { target: { value: "120" } });
+    fireEvent.change(screen.getByLabelText(copy.buffDurationLabel), { target: { value: "120" } });
+    fireEvent.change(screen.getByLabelText(copy.buffAttributeLabels.speed), {
+      target: { value: "2" },
+    });
+    await waitFor(() =>
+      expect(screen.queryByText(copy.hardValidationBlocking)).not.toBeInTheDocument(),
+    );
+    expect(screen.getByRole("button", { name: copy.applyLocalVisuals })).toBeEnabled();
+    expect(localSpy).not.toHaveBeenCalled();
+  });
+
+  it("adds and removes a buff in the PATCH body", async () => {
+    const patchSpy = vi.fn((info: { request: Request }) => {
+      void info;
+      return HttpResponse.json(blueprintDraft({ revision: 2 }));
+    });
+    server.use(
+      http.get("/api/v1/drafts/:draft_id", () => HttpResponse.json(blueprintDraft())),
+      http.patch("/api/v1/drafts/:draft_id", patchSpy),
+    );
+    renderPage();
+    await openStep2();
+
+    await screen.findByDisplayValue("南瓜汤");
+    fireEvent.click(screen.getByRole("button", { name: copy.addBuff }));
+    fireEvent.change(screen.getByLabelText(copy.buffAttributeLabels.maxStamina), {
+      target: { value: "200" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: copy.saveDraft }));
+
+    await waitFor(() => expect(patchSpy).toHaveBeenCalled());
+    const request = patchSpy.mock.calls[0]?.[0]?.request as Request;
+    const body = (await request.clone().json()) as {
+      gameplay: { buff: { durationMinutes: number; attributes: Record<string, number> } };
+    };
+    expect(body.gameplay.buff.durationMinutes).toBe(120);
+    expect(body.gameplay.buff.attributes.maxStamina).toBe(200);
+    expect(body.gameplay.buff.attributes.speed).toBe(1);
+  });
+
+  it("caps blueprint ingredients at five kinds", async () => {
+    const five = ["24", "188", "190", "192", "248"].map((itemId) => ({
+      itemId,
+      displayName: `Item ${itemId}`,
+      quantity: 1,
+      mappingReason: "catalog selection",
+      catalogVersion: "stardew-1.6.15-v1",
+    }));
+    server.use(
+      http.get("/api/v1/drafts/:draft_id", () =>
+        HttpResponse.json(
+          blueprintDraft({ gameplay: { ...blueprintDraft().gameplay, ingredients: five } }),
+        ),
+      ),
+    );
+    renderPage();
+    await openStep2();
+
+    await screen.findByDisplayValue("南瓜汤");
+    expect(screen.getByRole("button", { name: copy.pickIngredient })).toBeDisabled();
+    expect(screen.getByText(copy.ingredientLimitReached)).toBeVisible();
+  });
+
+  it("explains a backend gameplay rejection next to the local preview button", async () => {
+    server.use(
+      http.get("/api/v1/drafts/:draft_id", () => HttpResponse.json(blueprintDraft())),
+      http.patch("/api/v1/drafts/:draft_id", () => HttpResponse.json(blueprintDraft({ revision: 2 }))),
+      http.post("/api/v1/drafts/:draft_id/blueprint/local-visuals", () =>
+        HttpResponse.json(
+          {
+            error: {
+              code: "PTS_BLUEPRINT_GAMEPLAY_INVALID",
+              message: "invalid",
+              details: { issueCodes: "PTS_VALIDATION_INGREDIENT_NOT_USABLE" },
+              retryable: false,
+            },
+          },
+          { status: 422 },
+        ),
+      ),
+    );
+    renderPage();
+    await openStep2();
+
+    await screen.findByDisplayValue("南瓜汤");
+    paintCell(3, 3);
+    fireEvent.click(screen.getByRole("button", { name: copy.applyLocalVisuals }));
+
+    expect(await screen.findByText(copy.localVisualsGameplayInvalid)).toBeVisible();
+  });
+
+  it.each([
+    ["DRAFT", null],
+    ["REVIEWABLE", { previewAssetId: null, icon16AssetId: "icon-1", iconSourceAssetId: "icon-1" }],
+  ] as const)("offers no AI preview for a pixel-only blueprint (%s)", async (status, visuals) => {
+    server.use(
+      http.get("/api/v1/drafts/:draft_id", () =>
+        HttpResponse.json(
+          blueprintDraft({
+            status,
+            source: { ...source, originalImageAssetId: null },
+            // A fresh DRAFT has no saved fields yet; the REVIEWABLE one is a saved dish.
+            ...(visuals ? {} : { presentation: null, gameplay: null }),
+            visuals,
+          }),
+        ),
+      ),
+    );
+    renderPage();
+    // T5A: a draft without an icon opens on step 1; one with an icon on step 2.
+    if (!visuals) {
+      expect(await screen.findByRole("button", { name: copy.blueprintNextStep })).toBeVisible();
+      fireEvent.click(screen.getByRole("button", { name: copy.blueprintNextStep }));
+    }
+
+    expect(await screen.findByRole("region", { name: copy.dishStats })).toBeVisible();
+    expect(screen.queryByRole("note")).toBeNull();
+    expect(screen.queryByRole("button", { name: copy.generatePreview })).toBeNull();
+    expect(screen.queryByRole("button", { name: copy.generateBlueprintAttributePreview })).toBeNull();
+    expect(screen.queryByText(/修改字段后，保存像素图标/)).toBeNull();
+    expect(screen.getByRole("button", { name: copy.applyLocalVisuals })).toBeInTheDocument();
+    if (visuals) {
+      expect(screen.getByRole("img", { name: copy.blueprintIconPreviewTitle })).toHaveAttribute(
+        "src",
+        "/api/v1/assets/icon-1",
+      );
+    } else {
+      expect(screen.queryByRole("img", { name: copy.blueprintIconPreviewTitle })).toBeNull();
+      expect(screen.queryByRole("region", { name: /南瓜汤/ })).toBeNull();
+    }
+  });
+
+  it("walks through the two-step wizard with valid defaults for a fresh blueprint", async () => {
+    const bodies: Array<Record<string, Record<string, unknown>>> = [];
+    const patchSpy = vi.fn(async ({ request }: { request: Request }) => {
+      const body = (await request.json()) as Record<string, Record<string, unknown>>;
+      bodies.push(body);
+      return HttpResponse.json(
+        blueprintDraft({
+          status: "READY",
+          revision: 2,
+          presentation: { ...(body.presentation as object), gusComment: null },
+        }),
+      );
+    });
+    server.use(
+      http.get("/api/v1/drafts/:draft_id", () =>
+        HttpResponse.json(
+          blueprintDraft({
+            status: "DRAFT",
+            source: { ...source, originalImageAssetId: null },
+            presentation: null,
+            gameplay: null,
+            visuals: null,
+          }),
+        ),
+      ),
+      http.patch("/api/v1/drafts/:draft_id", patchSpy),
+    );
+    const { container } = renderPage();
+
+    // Step 1 · draw: the canvas and its icon tools, no form yet.
+    expect(await screen.findByRole("button", { name: copy.blueprintNextStep })).toBeVisible();
+    expect(screen.getByRole("button", { name: copy.pixelToolBrush })).toBeVisible();
+    expect(screen.getByRole("button", { name: copy.blueprintStep1 })).toHaveAttribute("aria-current", "step");
+    expect(screen.queryByLabelText(copy.displayNameLabel)).toBeNull();
+    expect(screen.queryByText("导入本地小图")).toBeNull();
+    fireEvent.pointerDown(container.querySelector('.pixel-cell[data-x="5"][data-y="6"]') as Element);
+    fireEvent.click(screen.getByRole("button", { name: copy.blueprintNextStep }));
+
+    // Step 2 · confirm: the live icon, prefilled valid values, advanced fields tucked away.
+    expect(await screen.findByRole("button", { name: copy.blueprintBackToIcon })).toBeVisible();
+    expect(screen.getByRole("img", { name: copy.blueprintIconPreviewTitle }).getAttribute("src")).toMatch(
+      /^data:image\/png;base64,/,
+    );
+    expect(screen.getByLabelText(copy.displayNameLabel)).toHaveValue("我的新料理");
+    expect(screen.getAllByText("家常")).toHaveLength(2);
+    expect(screen.getByLabelText(copy.descriptionLabel)).not.toHaveValue("");
+    expect(screen.getByText(/大麦粉/)).toBeVisible();
+    expect(screen.getByText(/牛奶/)).toBeVisible();
+    expect(screen.getByLabelText(copy.sellPriceLabel)).toHaveValue(180);
+    expect(screen.queryByText(copy.hardValidationBlocking)).toBeNull();
+    const drawer = container.querySelector("details.blueprint-advanced") as HTMLDetailsElement;
+    expect(drawer.open).toBe(false);
+    expect(screen.getByLabelText(copy.edibilityLabel)).not.toBeVisible();
+
+    // The internal name follows the dish name until it is edited by hand.
+    fireEvent.change(screen.getByLabelText(copy.displayNameLabel), { target: { value: "Maple Pancakes" } });
+    expect(screen.getByLabelText(copy.internalNameLabel)).toHaveValue("MaplePancakes");
+
+    fireEvent.click(screen.getByRole("button", { name: copy.saveDraft }));
+    await waitFor(() => expect(patchSpy).toHaveBeenCalledTimes(1));
+    const [saved] = bodies;
+    expect(saved.presentation).toMatchObject({
+      displayName: "Maple Pancakes",
+      internalName: "MaplePancakes",
+      categoryLabel: "家常",
+    });
+    expect(saved.gameplay).toMatchObject({ sellPrice: 180, recovery: { edibility: 45 } });
+    expect((saved.gameplay.ingredients as Array<{ itemId: string }>).map((item) => item.itemId)).toEqual([
+      "246",
+      "184",
+    ]);
+
+    // ← back to the icon keeps the drawing.
+    fireEvent.click(screen.getByRole("button", { name: copy.blueprintBackToIcon }));
+    expect(container.querySelector('.pixel-cell[data-x="5"][data-y="6"]')).toHaveAttribute("data-color", "#3B2313");
   });
 });

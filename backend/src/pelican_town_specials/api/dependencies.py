@@ -13,6 +13,7 @@ from pelican_town_specials.application.drafts import DraftService
 from pelican_town_specials.application.exports import ExportService
 from pelican_town_specials.application.generation import GenerationService
 from pelican_town_specials.application.meta import MetaService
+from pelican_town_specials.application.stardew_install import StardewInstallService
 from pelican_town_specials.catalog.repository import VanillaCatalog
 from pelican_town_specials.persistence.asset_store import FileAssetStore
 from pelican_town_specials.persistence.repositories import (
@@ -70,3 +71,7 @@ def attempt_repository(request: Request) -> GenerationAttemptRepository:
     return cast(
         GenerationAttemptRepository, request.app.state.attempt_repository
     )
+
+
+def stardew_install_service(request: Request) -> StardewInstallService:
+    return cast(StardewInstallService, request.app.state.stardew_install_service)

@@ -1,5 +1,6 @@
 import type { CSSProperties } from "react";
 import { useCopy } from "../i18n/locale";
+import { GamePixelTooltip } from "./ui/GamePixelTooltip";
 
 const IMAGE_EXTENSION_BY_TYPE: Record<string, string> = {
   "image/png": "png",
@@ -73,28 +74,29 @@ export function DownloadableImage({
   return (
     <span className="downloadable-image">
       <img src={src} alt={alt} {...imgProps} />
-      <button
-        type="button"
-        className="downloadable-image__button"
-        onClick={() => void onDownload()}
-        aria-label={copy.downloadImage}
-        title={copy.downloadImage}
-      >
-        <svg
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          aria-hidden="true"
-          focusable="false"
+      <GamePixelTooltip title={copy.downloadImage}>
+        <button
+          type="button"
+          className="downloadable-image__button"
+          onClick={() => void onDownload()}
+          aria-label={copy.downloadImage}
         >
-          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-          <polyline points="7 10 12 15 17 10" />
-          <line x1="12" y1="15" x2="12" y2="3" />
-        </svg>
-      </button>
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+            focusable="false"
+          >
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+            <polyline points="7 10 12 15 17 10" />
+            <line x1="12" y1="15" x2="12" y2="3" />
+          </svg>
+        </button>
+      </GamePixelTooltip>
     </span>
   );
 }

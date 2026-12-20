@@ -1,4 +1,5 @@
 import "@testing-library/jest-dom/vitest";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
 import { catalogs, LOCALE_STORAGE_KEY } from "../../i18n/copy";
@@ -16,7 +17,9 @@ function renderBadge(
   window.localStorage.setItem(LOCALE_STORAGE_KEY, locale);
   return render(
     <LocaleProvider>
-      <TrialUsageBadge fact={fact} />
+      <QueryClientProvider client={new QueryClient()}>
+        <TrialUsageBadge fact={fact} />
+      </QueryClientProvider>
     </LocaleProvider>,
   );
 }

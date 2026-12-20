@@ -18,7 +18,8 @@ type DraftItem = {
   createdAt: string;
   updatedAt: string;
   displayName: string;
-  originalImageAssetId: string;
+  originalImageAssetId: string | null;
+  icon16AssetId?: string | null;
 };
 
 function draftItem(overrides: Partial<DraftItem>): DraftItem {
@@ -118,17 +119,17 @@ describe("home page draft dashboard", () => {
   it("renders the product identity and a list of drafts with links", async () => {
     const { container } = renderPage();
 
-    expect(screen.getByRole("heading", { name: copy.createFirstDraft })).toBeVisible();
-    expect(screen.getByText(copy.tagline)).toBeVisible();
-    expect(screen.getByRole("heading", { name: copy.myDrafts })).toBeVisible();
-    expect(container.querySelector(".hero-media .hero-copy")).toBeNull();
-    expect(container.querySelector(".hero-copy--standalone")).not.toBeNull();
+    expect(screen.getByRole("heading", { level: 1 })).toHaveAccessibleName(copy.productName);
+    const portals = within(container.querySelector(".home-portal-grid") as HTMLElement);
+    expect(portals.getAllByRole("link")).toHaveLength(3);
+    expect(portals.getByRole("link", { name: /问问 Gus/ })).toHaveAttribute("href", "/create?mode=gus");
+    expect(portals.getByRole("link", { name: /料理蓝图/ })).toHaveAttribute("href", "/create?mode=blueprint");
+    expect(portals.getByRole("link", { name: /菜单工坊/ })).toHaveAttribute("href", "/menus");
+    expect(container.querySelector(".story-strip, .hero-copy--standalone")).toBeNull();
     expect(container.querySelector('img[src="/assets/ui/gus-portrait-2.png"]')).not.toBeNull();
-    expect(container.querySelector(".specific-icon--createFirstDish")).not.toBeNull();
     expect(container.querySelector(".specific-icon--blueprint")).not.toBeNull();
-    expect(container.querySelector(".feature-link .game-ui-icon--collections")).not.toBeNull();
-    expect(container.querySelector(".feature-link .game-ui-icon--gift")).not.toBeNull();
-
+    expect(container.querySelector(".game-ui-icon--collections")).not.toBeNull();
+    expect(await screen.findByRole("heading", { name: "继续创作" })).toBeVisible();
     expect(await screen.findByRole("heading", { name: "南瓜汤" })).toBeVisible();
     expect(screen.getByRole("link", { name: "南瓜汤" })).toHaveAttribute(
       "href",
@@ -144,7 +145,21 @@ describe("home page draft dashboard", () => {
     expect(screen.getByText(copy.draftStatusLabels.REVIEWABLE)).toBeVisible();
   });
 
-  it("renders an empty state that guides to /create", async () => {
+  it("shows the framed three-theme KV carousel instead of the old static banner", () => {
+    const { container } = renderPage();
+
+    const carousel = screen.getByRole("region", { name: copy.heroCarouselLabel });
+    expect(carousel).toHaveClass("home-kv-hero");
+    expect(carousel.querySelectorAll(".home-kv-slide")).toHaveLength(3);
+    expect(within(carousel).getByRole("button", { name: copy.heroSlideGusCta })).toBeVisible();
+    expect(container.querySelector(".hero, .hero-media")).toBeNull();
+    expect(container.querySelector('img[src*="home-hero-banner"]')).toBeNull();
+    // The carousel sits above the heading and the three portals.
+    const portals = container.querySelector(".home-portal-grid") as HTMLElement;
+    expect(carousel.compareDocumentPosition(portals) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("removes the draft section after loading an empty list", async () => {
     server.use(
       http.get("/api/v1/drafts", () =>
         HttpResponse.json(draftPage([], { pageSize: 10, totalPages: 0 })),
@@ -152,13 +167,9 @@ describe("home page draft dashboard", () => {
     );
     renderPage();
 
-    expect(await screen.findByText(copy.draftsEmpty)).toBeVisible();
-    const emptyState = screen.getByText(copy.draftsEmpty).closest(".empty-state");
-    expect(emptyState).not.toBeNull();
-    expect(within(emptyState as HTMLElement).getByRole("link", { name: copy.createFirstDraft })).toHaveAttribute(
-      "href",
-      "/create",
-    );
+    await waitFor(() => expect(screen.queryByRole("heading", { name: copy.myDrafts })).toBeNull());
+    expect(document.querySelector(".home-drafts")).toBeNull();
+    expect(screen.getAllByRole("link")).toHaveLength(3);
   });
 
   it("shows a load failure banner when the drafts request fails", async () => {
@@ -242,6 +253,36 @@ describe("home page draft dashboard", () => {
       screen.queryByRole("button", { name: copy.discardDraft }),
     ).toBeNull();
     expect(container.querySelector(".draft-card-icon--archived")).toHaveTextContent("✓");
+  });
+
+  it("shows the photo, else the crisp pixel icon, as the draft thumbnail", async () => {
+    server.use(
+      http.get("/api/v1/drafts", () =>
+        HttpResponse.json(
+          draftPage([
+            draftItem({ draftId: "with-photo", displayName: "有照片", originalImageAssetId: "asset-1" }),
+            draftItem({
+              draftId: "pixel-only",
+              displayName: "纯像素",
+              originalImageAssetId: null,
+              icon16AssetId: "icon-9",
+            }),
+            draftItem({ draftId: "blank", displayName: "空白蓝图", originalImageAssetId: null }),
+          ]),
+        ),
+      ),
+    );
+    renderPage();
+
+    const photo = (await screen.findByRole("link", { name: "有照片" })).querySelector("img");
+    expect(photo).toHaveAttribute("src", "/api/v1/assets/asset-1");
+    expect(photo).not.toHaveClass("is-pixel");
+    const pixel = screen.getByRole("link", { name: "纯像素" }).querySelector("img");
+    expect(pixel).toHaveAttribute("src", "/api/v1/assets/icon-9");
+    expect(pixel).toHaveClass("draft-card-thumb", "is-pixel");
+    const blank = screen.getByRole("link", { name: "空白蓝图" });
+    expect(blank.querySelector("img")).toBeNull();
+    expect(blank.querySelector(".draft-card-icon")).toHaveTextContent("✎");
   });
 });
 

@@ -101,7 +101,7 @@ def test_ci_splits_fast_push_checks_from_pr_and_main_checks() -> None:
 
 def test_version_consistency_driven_by_one_define() -> None:
     version = _frozen_version()
-    assert version == "1.5.7", "frozen metadata version is expected to be 1.5.7"
+    assert version == "2.0.0", "frozen metadata version is expected to be 2.0.0"
     # The pipeline default, the drift gate and the release input all center on
     # the same version, so the installer / ZIP / checksum / title can't disagree.
     build = _text(BUILD)
@@ -157,27 +157,17 @@ def test_minimal_write_permissions_and_no_secrets() -> None:
                 f"{path.name} must declare read-only permissions"
             )
 
-    # Task 30 trial-key forwarding contract (T30-TRIAL-006): build.yml declares
-    # the trial key as an optional workflow-call secret (so an unset repo secret
-    # keeps the gitignored trial resource absent and the trial safely reports
-    # unavailable), and both callers forward it on the reusable-pipeline call.
+    # Release-only trial key forwarding, including the legacy fallback.
     build = _text(BUILD)
+    release = _text(RELEASE)
+    ci = _text(CI)
     assert "workflow_call" in build, "build.yml must remain a reusable workflow"
-    assert "PTS_TRIAL_API_KEY" in build, (
-        "build.yml must declare the trial key secret"
-    )
-    assert "required: false" in build, (
-        "trial key secret must stay optional so an unset repo secret is safe"
-    )
-    assert "secrets.PTS_TRIAL_API_KEY" in build, (
-        "the injection step must read the forwarded trial key secret"
-    )
-    assert "PTS_TRIAL_API_KEY" not in _text(CI), (
-        "fast CI must not read or forward the trial key secret"
-    )
-    assert "PTS_TRIAL_API_KEY" in _text(RELEASE), (
-        "release.yml must forward the trial key secret to build.yml"
-    )
+    for secret in ("PTS_TRIAL_CHAT_API_KEY", "PTS_TRIAL_IMAGE_API_KEY", "PTS_TRIAL_API_KEY"):
+        declaration = build.split(f"      {secret}:\n", 1)[1].splitlines()
+        assert "required: false" in declaration[1]
+        assert f"secrets.{secret}" in build
+        assert f"secrets.{secret}" in release
+        assert secret not in ci
 
 
 def test_release_assets_checksum_and_notes_consistent() -> None:
@@ -220,7 +210,7 @@ def test_release_assets_checksum_and_notes_consistent() -> None:
         assert expected in notes, f"release notes must mention {expected!r}"
 
     readme = _text(RELEASE_README)
-    assert "v1.5.7" in readme, "bundle README must identify v1.5.7"
+    assert "v2.0.0" in readme, "bundle README must identify v2.0.0"
     assert "可先使用公共试用，也可以在「设置」页配置个人服务" in readme
     assert "英文提示" in readme
     assert "批量删除" in readme

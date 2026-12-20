@@ -1,6 +1,6 @@
 import "@testing-library/jest-dom/vitest";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
@@ -20,9 +20,69 @@ afterEach(() => server.resetHandlers());
 beforeEach(() => {
   resetSelectionStore();
   server.use(
+    http.get("/api/v1/cookbook", () => HttpResponse.json({ items: [], total: 0 })),
+    http.get("/api/v1/fishing/shop", () => HttpResponse.json({
+      goldBalance: 18, caughtSpeciesIds: [], speciesCatchCounts: {}, items: [],
+    })),
     http.get("/api/v1/cookbook/:dish_id", () => HttpResponse.json(detail)),
+    http.get("/api/v1/achievements", () => HttpResponse.json(achievementWall)),
+    http.get("/api/v1/pixel-studio/manifest", () => HttpResponse.json(studioManifest)),
   );
 });
+
+// Tech Pack T7C: the eight achievements (two unlocked) and all ten stickers.
+const ACHIEVEMENT_ROWS: Array<[string, string, string | null, string | null]> = [
+  ["first_import_menu", "第一次导入菜单", "ach-wax-seal", "远方来信火漆印"],
+  ["first_gus_dish", "格斯的首肯", "ach-chef-hat", "迷你厨师帽"],
+  ["first_blueprint_dish", "零额度像素厨神", "ach-heart-garnish", "暖心糖霜爱心"],
+  ["first_menu_created", "鹈鹕镇掌柜", "ach-stardrop-gem", "紫星果小徽章"],
+  ["first_mod_export", "搬进星露谷！", "ach-forest-leaf", "森林嫩叶芽"],
+  ["first_fish_caught", "栈桥初甩竿", null, null],
+  ["first_shop_badge", "威利的常客", null, null],
+  ["five_dishes_collected", "小镇名厨", "ach-kitchen-spark", "秘制美味星芒"],
+];
+const UNLOCKED = new Set(["first_import_menu", "first_fish_caught"]);
+const achievementWall = {
+  unlockedCount: UNLOCKED.size,
+  totalCount: 8,
+  achievements: ACHIEVEMENT_ROWS.map(([id, titleZh, stickerId, stickerZh]) => ({
+    id,
+    titleZh,
+    titleEn: id,
+    hintZh: `${titleZh}的线索`,
+    hintEn: "hint",
+    unlocked: UNLOCKED.has(id),
+    unlockedAt: UNLOCKED.has(id) ? "2026-12-17T08:30:00Z" : null,
+    rewardStickerId: stickerId,
+    rewardStickerLabelZh: stickerZh,
+    rewardStickerLabelEn: stickerZh ? `${stickerZh} EN` : null,
+    rewardStickerSpriteUrl: stickerId ? `/api/v1/pixel-studio/sprites/stickers/${stickerId}` : null,
+  })),
+};
+const STICKERS: Array<[string, string, boolean]> = [
+  ["reward-golden-star", "垂钓金星奖章", true],
+  ["reward-pearl-glaze", "珠光糖珠点缀", false],
+  ["reward-legend-crown", "传说主厨金冠", false],
+  ["reward-iridium-sparkle", "铱星紫晶星辉", false],
+  ...ACHIEVEMENT_ROWS.filter((row) => row[2]).map(
+    ([id, , stickerId, stickerZh]) => [stickerId as string, stickerZh as string, UNLOCKED.has(id)] as [string, string, boolean],
+  ),
+];
+const studioManifest = {
+  schemaVersion: 1,
+  canvasSize: 16,
+  recommendedPalette: [],
+  categories: [],
+  unlockedStickers: STICKERS.map(([id, labelZh, unlocked]) => ({
+    id,
+    labelZh,
+    labelEn: id,
+    spriteUrl: `/api/v1/pixel-studio/sprites/stickers/${id}`,
+    unlocked,
+    unlockHintZh: `${labelZh}的获取方式`,
+    unlockHintEn: "how to unlock",
+  })),
+};
 afterAll(() => server.close());
 
 function renderInRouter(initialEntries: string[]) {
@@ -33,6 +93,8 @@ function renderInRouter(initialEntries: string[]) {
         <Routes>
           <Route path="/cookbook" element={<CookbookPage />} />
           <Route path="/cookbook/:dishId" element={<CookbookDetailPage />} />
+          <Route path="/drafts/:draftId" element={<div>opened draft</div>} />
+          <Route path="/menus/:menuId" element={<div>opened menu</div>} />
         </Routes>
       </MemoryRouter>
     </QueryClientProvider>,
@@ -108,6 +170,51 @@ function numberedSummary(index: number) {
 }
 
 describe("cookbook", () => {
+  it("shows the achievement wall and the full sticker cabinet on ?tab=achievements (Tech Pack T7C)", async () => {
+    renderInRouter(["/cookbook?tab=achievements"]);
+
+    const tab = await screen.findByRole("tab", { name: `${copy.cookbookTabAchievements} (2/8)` });
+    expect(tab).toHaveAttribute("aria-selected", "true");
+    expect(tab.querySelector("img")).toHaveAttribute("src", expect.stringContaining("icon-achievement-trophy"));
+    expect(screen.getByTestId("achievements-count")).toHaveTextContent("2 / 8");
+    expect(await screen.findByTestId("stickers-count")).toHaveTextContent("2 / 10");
+
+    const wall = screen.getByRole("region", { name: copy.achievementsWallTitle });
+    const cards = within(wall).getAllByRole("listitem");
+    expect(cards).toHaveLength(8);
+    const imported = cards[0];
+    expect(imported).toHaveClass("is-unlocked");
+    expect(imported).toHaveAccessibleName(`第一次导入菜单 · ${copy.achievementDone}`);
+    expect(imported.querySelector(".achievement-card__badge")).toHaveAttribute(
+      "src",
+      expect.stringContaining("ach-first-import-menu"),
+    );
+    expect(imported).toHaveTextContent("远方来信火漆印");
+    expect(within(imported).getByRole("link", { name: copy.achievementUseSticker })).toHaveAttribute(
+      "href",
+      "/create?mode=blueprint",
+    );
+    const locked = cards[1];
+    expect(locked).toHaveClass("is-locked");
+    expect(locked).toHaveTextContent("格斯的首肯的线索");
+    expect(locked).not.toHaveTextContent("迷你厨师帽");
+    // An unlocked achievement without a sticker still shows its date.
+    expect(cards[5]).toHaveClass("is-unlocked");
+    expect(cards[5].querySelector(".achievement-card__done")).toHaveTextContent("2026");
+
+    const cabinet = screen.getByRole("region", { name: copy.achievementsStickerShelfTitle });
+    const stickers = within(cabinet).getAllByRole("listitem");
+    expect(stickers.map((item) => item.getAttribute("data-sticker-id"))).toEqual(STICKERS.map(([id]) => id));
+    expect(stickers.filter((item) => item.classList.contains("is-owned"))).toHaveLength(2);
+    expect(within(stickers[0]).getByRole("link", { name: "垂钓金星奖章" })).toHaveAttribute(
+      "href",
+      "/create?mode=blueprint",
+    );
+    const lockedSticker = within(stickers[5]).getByRole("img", { name: `迷你厨师帽 · ${copy.achievementLocked}` });
+    fireEvent.pointerEnter(lockedSticker.parentElement as HTMLElement);
+    expect(screen.getByRole("tooltip")).toHaveTextContent("迷你厨师帽的获取方式");
+  });
+
   it("renders summaries and never shows source labels even when injected", async () => {
     server.use(
       http.get("/api/v1/cookbook", () =>
@@ -137,7 +244,7 @@ describe("cookbook", () => {
     const { container } = renderInRouter(["/cookbook"]);
 
     expect(await screen.findByRole("heading", { name: copy.cookbookTitle })).toBeVisible();
-    expect(container.querySelector(".cookbook-heading .game-ui-icon--collections")).not.toBeNull();
+    expect(container.querySelector(".cookbook-tabs .game-ui-icon--collections")).not.toBeNull();
     expect(screen.queryByText(/\/\s*24/)).not.toBeInTheDocument();
   });
 
@@ -193,7 +300,8 @@ describe("cookbook", () => {
       "src",
       "/api/v1/assets/00000000-0000-4000-8000-000000000002",
     );
-    expect(screen.getByRole("img", { name: "春日面碗像素图标" })).toHaveAttribute(
+    fireEvent.click(screen.getByRole("button", { name: copy.galleryIcon }));
+    expect((await screen.findByRole("img", { name: "春日面碗像素图标" }))).toHaveAttribute(
       "src",
       "/api/v1/assets/00000000-0000-4000-8000-000000000003",
     );
@@ -203,7 +311,7 @@ describe("cookbook", () => {
     expect(screen.queryByText(/internalProvenance|secret/)).not.toBeInTheDocument();
   });
 
-  it("shows parallel pack-menu and batch-delete actions only after selection", async () => {
+  it("floats the action bar only while dishes are checked", async () => {
     server.use(
       http.get("/api/v1/cookbook", () =>
         HttpResponse.json({ items: [summary, secondSummary], nextCursor: null, total: 2 }),
@@ -214,10 +322,57 @@ describe("cookbook", () => {
     await screen.findByRole("heading", { name: "春日面碗" });
     expect(screen.queryByRole("button", { name: copy.batchDelete })).toBeNull();
 
-    fireEvent.click(screen.getAllByRole("checkbox")[0]);
-    const batchDelete = screen.getByRole("button", { name: copy.batchDelete });
-    expect(batchDelete).toBeVisible();
-    expect(screen.getByRole("button", { name: copy.packMenu })).toBeVisible();
+    expect(document.querySelector(".selection-bar")).toBeNull();
+    const check = screen.getByRole("checkbox", { name: /春日面碗/ });
+    fireEvent.click(check);
+    expect(screen.getByRole("button", { name: copy.batchDelete })).toBeVisible();
+    expect(screen.getByRole("button", { name: copy.menuCompose })).toBeEnabled();
+    expect(document.querySelector(".selection-bar")).toHaveTextContent("已选 1 道");
+    fireEvent.click(screen.getByRole("button", { name: "取消选择" }));
+    expect(check).not.toBeChecked();
+    expect(document.querySelector(".selection-bar")).toBeNull();
+  });
+
+  it("keeps locked fish as silhouettes with clues on hover and focus only", async () => {
+    renderInRouter(["/cookbook?tab=fishing"]);
+    const fish = await screen.findAllByRole("listitem", { name: copy.codexUnknownFish });
+    expect(fish).toHaveLength(8);
+    expect(screen.getByRole("tab", { name: /鱼获图鉴.*0\/8/ })).toHaveAttribute("aria-selected", "true");
+    const slot = fish[0];
+    expect(slot).toHaveClass("is-unknown");
+    expect(slot.textContent).toBe("???");
+    expect(screen.queryByText(copy.codexUnknownHint)).toBeNull();
+    const trigger = slot.querySelector("[tabindex]") as HTMLElement;
+    fireEvent.pointerEnter(trigger);
+    expect(screen.getByRole("tooltip")).toHaveTextContent(copy.codexUnknownHint);
+    fireEvent.pointerLeave(trigger);
+    expect(screen.queryByRole("tooltip")).toBeNull();
+    fireEvent.keyDown(document.body, { key: "Tab" });
+    fireEvent.focus(trigger);
+    expect(trigger).toHaveAccessibleDescription(expect.stringContaining(copy.codexUnknownHint));
+    fireEvent.keyDown(trigger, { key: "Escape" });
+    expect(screen.queryByRole("tooltip")).toBeNull();
+  });
+
+  it("composes a new menu from the selected dishes", async () => {
+    let body: unknown = null;
+    server.use(
+      http.get("/api/v1/cookbook", () =>
+        HttpResponse.json({ items: [summary, secondSummary], nextCursor: null, total: 2 }),
+      ),
+      http.post("/api/v1/menus", async ({ request }) => {
+        body = await request.json();
+        return HttpResponse.json({ menuId: "menu-1" }, { status: 201 });
+      }),
+    );
+    renderInRouter(["/cookbook"]);
+    await screen.findByRole("heading", { name: "春日面碗" });
+    expect(screen.queryByRole("button", { name: copy.menuCompose })).toBeNull();
+    fireEvent.click(screen.getAllByRole("checkbox")[1]);
+    fireEvent.click(screen.getByRole("button", { name: copy.menuCompose }));
+
+    expect(await screen.findByText("opened menu")).toBeInTheDocument();
+    expect(body).toEqual({ title: copy.menuDefaultTitle, dishIds: [secondSummary.dishId] });
   });
 
   it("confirms batch delete, deletes each selected dish, and clears the selection", async () => {
@@ -335,4 +490,58 @@ describe("cookbook", () => {
     expect(deleteSpy).toHaveBeenCalledTimes(1);
     expect(getSelectedDishIds().has("dish-1")).toBe(false);
   });
+
+  it("copies a dish into a new blueprint draft without touching the dish", async () => {
+    const cloneSpy = vi.fn(() =>
+      HttpResponse.json({ draftId: "draft-clone", mode: "BLUEPRINT" }, { status: 201 }),
+    );
+    const deleteSpy = vi.fn(() => new HttpResponse(null, { status: 204 }));
+    server.use(
+      http.post("/api/v1/cookbook/:dish_id/clone-blueprint", cloneSpy),
+      http.delete("/api/v1/cookbook/:dish_id", deleteSpy),
+    );
+    renderInRouter(["/cookbook/dish-1"]);
+
+    const clone = await screen.findByRole("button", { name: copy.cloneToBlueprint });
+    expect(screen.queryByText(copy.cloneToBlueprintHint)).toBeNull();
+    fireEvent.keyDown(document.body, { key: "Tab" });
+    fireEvent.focus(clone);
+    expect(screen.getByRole("tooltip")).toHaveTextContent(copy.cloneToBlueprintHint);
+    fireEvent.click(screen.getByRole("button", { name: copy.cloneToBlueprint }));
+
+    expect(await screen.findByText("opened draft")).toBeVisible();
+    expect(cloneSpy).toHaveBeenCalledTimes(1);
+    expect(deleteSpy).not.toHaveBeenCalled();
+  });
+
+  it("stays on the dish and explains when copying fails", async () => {
+    server.use(
+      http.post("/api/v1/cookbook/:dish_id/clone-blueprint", () =>
+        HttpResponse.json({ error: { code: "PTS_COOKBOOK_NOT_FOUND" } }, { status: 404 }),
+      ),
+    );
+    renderInRouter(["/cookbook/dish-1"]);
+
+    fireEvent.click(await screen.findByRole("button", { name: copy.cloneToBlueprint }));
+
+    expect(await screen.findByText(copy.cloneToBlueprintFailed)).toBeVisible();
+    expect(screen.getByRole("heading", { level: 1, name: "春日面碗" })).toBeVisible();
+  });
+});
+
+
+it("shows real base and shop progress on the final full-width badge", async () => {
+  const finale = {
+    ...achievementWall.achievements[1], id: "pelican_town_thank_you", titleZh: "鹈鹕镇的致谢",
+    rewardBonusTrialQuota: 1, rewardStickerId: null,
+  };
+  server.use(http.get("/api/v1/achievements", () => HttpResponse.json({
+    ...achievementWall, totalCount: 9, achievements: [...achievementWall.achievements, finale],
+  })));
+  renderInRouter(["/cookbook?tab=achievements"]);
+  const item = (await screen.findByText("鹈鹕镇的致谢")).closest("li")!;
+  expect(item).toHaveClass("achievement-card--finale");
+  expect(item.querySelector("img")).toHaveAttribute("src", expect.stringContaining("ach-pelican-town-thanks"));
+  await waitFor(() => expect(item).toHaveTextContent("基础成就 2/8 · 威利徽章 1/4"));
+  expect(item).toHaveTextContent("+1 次公共试用额度");
 });

@@ -1,12 +1,17 @@
 from __future__ import annotations
 
+from collections.abc import Mapping
+from datetime import UTC, datetime
 from typing import Any
 
+import httpx
 import pytest
 
+from pelican_town_specials.launcher.instance import RuntimeRecord
 from pelican_town_specials.launcher.runtime import (
     BrowserOpener,
     HealthProbe,
+    InstanceActivator,
     PortAllocator,
 )
 
@@ -177,3 +182,75 @@ def test_port_allocator_reserves_socket_until_caller_closes() -> None:
     reservation.close()
 
     assert candidate.closed is True
+
+
+def _record(launcher_token: str | None = "t" * 43) -> RuntimeRecord:
+    return RuntimeRecord(
+        pid=4321,
+        port=43127,
+        url="http://127.0.0.1:43127/",
+        started_at=datetime(2026, 12, 3, 12, tzinfo=UTC),
+        launcher_token=launcher_token,
+    )
+
+
+def test_instance_activator_posts_launcher_token_and_reads_result() -> None:
+    posts: list[tuple[str, dict[str, str], float]] = []
+    allowed: list[int] = []
+
+    def post_json(
+        url: str, headers: Mapping[str, str], timeout: float
+    ) -> Mapping[str, Any]:
+        posts.append((url, dict(headers), timeout))
+        return {"activated": True}
+
+    activator = InstanceActivator(post_json=post_json, allow_foreground=allowed.append)
+
+    assert activator.activate(_record()) is True
+    assert posts == [
+        (
+            "http://127.0.0.1:43127/app/activate",
+            {"X-PTS-Launcher-Token": "t" * 43},
+            3.0,
+        )
+    ]
+    assert allowed == [4321]
+
+
+def test_instance_activator_without_token_does_not_call_running_instance() -> None:
+    posts: list[str] = []
+
+    def post_json(
+        url: str, headers: Mapping[str, str], timeout: float
+    ) -> Mapping[str, Any]:
+        posts.append(url)
+        return {"activated": True}
+
+    activator = InstanceActivator(post_json=post_json, allow_foreground=lambda _pid: None)
+
+    assert activator.activate(_record(launcher_token=None)) is False
+    assert posts == []
+
+
+@pytest.mark.parametrize(
+    "outcome",
+    [
+        {"activated": False},
+        httpx.ConnectError("refused"),
+        ValueError("bad json"),
+    ],
+)
+def test_instance_activator_returns_false_when_running_instance_cannot_focus(
+    outcome: object,
+) -> None:
+    def post_json(
+        url: str, headers: Mapping[str, str], timeout: float
+    ) -> Mapping[str, Any]:
+        if isinstance(outcome, Exception):
+            raise outcome
+        assert isinstance(outcome, dict)
+        return outcome
+
+    activator = InstanceActivator(post_json=post_json, allow_foreground=lambda _pid: None)
+
+    assert activator.activate(_record()) is False

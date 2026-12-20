@@ -1,6 +1,8 @@
 """Deterministic local dish image pipeline: normalization and icons.
 
-Final previews are model-generated (two-image EDIT) and never composed here.
+Ask Gus and AI-assisted blueprint previews are model-generated (two-image
+EDIT). Blueprint 2.0's 0-token previews are composed offline by
+``local_preview_compositor``.
 """
 
 from .icon_pipeline import PNGBytes, build_icon_16

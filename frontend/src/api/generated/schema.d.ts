@@ -115,7 +115,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/settings/provider/key": {
+    "/api/v1/settings/provider/keys/{channel}": {
         parameters: {
             query?: never;
             header?: never;
@@ -124,10 +124,27 @@ export interface paths {
         };
         get?: never;
         /** Put Provider Key */
-        put: operations["put_provider_key_api_v1_settings_provider_key_put"];
+        put: operations["put_provider_key_api_v1_settings_provider_keys__channel__put"];
         post?: never;
         /** Delete Provider Key */
-        delete: operations["delete_provider_key_api_v1_settings_provider_key_delete"];
+        delete: operations["delete_provider_key_api_v1_settings_provider_keys__channel__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/settings/provider/keys/image/reuse-chat": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reuse Chat Provider Key */
+        post: operations["reuse_chat_provider_key_api_v1_settings_provider_keys_image_reuse_chat_post"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -245,6 +262,23 @@ export interface paths {
         patch: operations["patch_draft_api_v1_drafts__draft_id__patch"];
         trace?: never;
     };
+    "/api/v1/drafts/{draft_id}/replace-photo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Replace Draft Photo */
+        post: operations["replace_draft_photo_api_v1_drafts__draft_id__replace_photo_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/drafts/{draft_id}/convert-to-blueprint": {
         parameters: {
             query?: never;
@@ -256,6 +290,26 @@ export interface paths {
         put?: never;
         /** Convert To Blueprint */
         post: operations["convert_to_blueprint_api_v1_drafts__draft_id__convert_to_blueprint_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/drafts/{draft_id}/blueprint/local-visuals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Apply Blueprint Local Visuals
+         * @description 0-token: compose the preview locally from the user's 16x16 pixel icon.
+         */
+        post: operations["apply_blueprint_local_visuals_api_v1_drafts__draft_id__blueprint_local_visuals_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -318,10 +372,8 @@ export interface paths {
          * Generate Draft
          * @description Start Ask Gus generation and stream NDJSON GenerationEvent lines.
          *
-         *     The optional JSON body carries the user's regeneration instruction for an
-         *     explicit full regeneration (M13 Task 59); an absent or empty body keeps
-         *     the historical behavior. The instruction is trimmed, capped at 500
-         *     characters, and never written into the draft's original contextText.
+         *     Ask Gus previews are opt-in. The optional regeneration instruction is
+         *     trimmed, capped at 500 characters, and kept separate from contextText.
          */
         post: operations["generate_draft_api_v1_drafts__draft_id__generate_post"];
         delete?: never;
@@ -408,6 +460,23 @@ export interface paths {
         post?: never;
         /** Delete Cookbook Dish */
         delete: operations["delete_cookbook_dish_api_v1_cookbook__dish_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cookbook/{dish_id}/clone-blueprint": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Clone Cookbook Dish To Blueprint */
+        post: operations["clone_cookbook_dish_to_blueprint_api_v1_cookbook__dish_id__clone_blueprint_post"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -549,10 +618,477 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/exports/{export_id}/install-status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Inspect Installed Export */
+        get: operations["inspect_installed_export_api_v1_exports__export_id__install_status_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/exports/{export_id}/install-to-mods": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Install Export To Mods */
+        post: operations["install_export_to_mods_api_v1_exports__export_id__install_to_mods_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/stardew/environment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Inspect Environment */
+        get: operations["inspect_environment_api_v1_stardew_environment_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/stardew/install-path": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Set Install Path */
+        put: operations["set_install_path_api_v1_stardew_install_path_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/stardew/resolve-shortcut": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Resolve Shortcut */
+        post: operations["resolve_shortcut_api_v1_stardew_resolve_shortcut_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/stardew/open-mods-folder": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Open Mods Folder */
+        post: operations["open_mods_folder_api_v1_stardew_open_mods_folder_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/stardew/launch-game": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Launch Game */
+        post: operations["launch_game_api_v1_stardew_launch_game_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pixel-studio/manifest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Manifest */
+        get: operations["get_manifest_api_v1_pixel_studio_manifest_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pixel-studio/sprites/{category}/{item_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Sprite */
+        get: operations["get_sprite_api_v1_pixel_studio_sprites__category___item_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/fishing/stats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Fishing Stats */
+        get: operations["get_fishing_stats_api_v1_fishing_stats_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/fishing/catches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record Fishing Catch */
+        post: operations["record_fishing_catch_api_v1_fishing_catches_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/fishing/shop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Willy Shop */
+        get: operations["get_willy_shop_api_v1_fishing_shop_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/fishing/shop/purchase": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Purchase Willy Badge */
+        post: operations["purchase_willy_badge_api_v1_fishing_shop_purchase_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/menu-templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Menu Templates */
+        get: operations["list_menu_templates_api_v1_menu_templates_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/menu-templates/{template_id}/{asset_kind}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Menu Template Asset */
+        get: operations["get_menu_template_asset_api_v1_menu_templates__template_id___asset_kind__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/menus": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Menus */
+        get: operations["list_menus_api_v1_menus_get"];
+        put?: never;
+        /** Create Menu */
+        post: operations["create_menu_api_v1_menus_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/menus/import-package": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Import Menu Package */
+        post: operations["import_menu_package_api_v1_menus_import_package_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/menus/{menu_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Menu */
+        get: operations["get_menu_api_v1_menus__menu_id__get"];
+        /** Update Menu */
+        put: operations["update_menu_api_v1_menus__menu_id__put"];
+        post?: never;
+        /** Delete Menu */
+        delete: operations["delete_menu_api_v1_menus__menu_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/menus/{menu_id}/export-package": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Export Menu Package */
+        get: operations["export_menu_package_api_v1_menus__menu_id__export_package_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/menus/{menu_id}/export-mod": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Export Menu Mod */
+        post: operations["export_menu_mod_api_v1_menus__menu_id__export_mod_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/onboarding/precached-samples": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Precached Samples */
+        get: operations["list_precached_samples_api_v1_onboarding_precached_samples_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/onboarding/precached-samples/{sample_id}/photo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Precached Sample Photo */
+        get: operations["get_precached_sample_photo_api_v1_onboarding_precached_samples__sample_id__photo_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/onboarding/precached-samples/{sample_id}/create-draft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Precached Sample Draft */
+        post: operations["create_precached_sample_draft_api_v1_onboarding_precached_samples__sample_id__create_draft_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/onboarding/restore-samples": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Restore Samples */
+        post: operations["restore_samples_api_v1_onboarding_restore_samples_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/achievements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Achievements */
+        get: operations["get_achievements_api_v1_achievements_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AchievementView */
+        AchievementView: {
+            /** Id */
+            id: string;
+            /** Titlezh */
+            titleZh: string;
+            /** Titleen */
+            titleEn: string;
+            /** Hintzh */
+            hintZh: string;
+            /** Hinten */
+            hintEn: string;
+            /** Unlocked */
+            unlocked: boolean;
+            /** Unlockedat */
+            unlockedAt: string | null;
+            /**
+             * Rewardbonustrialquota
+             * @default 0
+             */
+            rewardBonusTrialQuota: number;
+            /** Rewardstickerid */
+            rewardStickerId: string | null;
+            /** Rewardstickerlabelzh */
+            rewardStickerLabelZh: string | null;
+            /** Rewardstickerlabelen */
+            rewardStickerLabelEn: string | null;
+            /** Rewardstickerspriteurl */
+            rewardStickerSpriteUrl: string | null;
+        };
+        /** AchievementsView */
+        AchievementsView: {
+            /** Unlockedcount */
+            unlockedCount: number;
+            /** Totalcount */
+            totalCount: number;
+            /** Achievements */
+            achievements: components["schemas"]["AchievementView"][];
+        };
         /**
          * ApiKeySource
          * @enum {string}
@@ -697,6 +1233,17 @@ export interface components {
             /** Catalogversion */
             catalogVersion: string;
         };
+        /**
+         * BlueprintLocalVisualsRequest
+         * @description 0-token Blueprint 2.0 visuals: the user's pixel icon plus a local preview.
+         */
+        BlueprintLocalVisualsRequest: {
+            /** Expectedrevision */
+            expectedRevision: number;
+            /** Icon16Pngbase64 */
+            icon16PngBase64: string;
+            language: components["schemas"]["Language"];
+        };
         /** BlueprintPresentationInput */
         BlueprintPresentationInput: {
             /** Displayname */
@@ -715,10 +1262,29 @@ export interface components {
             /** Edibility */
             edibility: number;
         };
+        /** Body_import_menu_package_api_v1_menus_import_package_post */
+        Body_import_menu_package_api_v1_menus_import_package_post: {
+            /**
+             * File
+             * Format: binary
+             * @description A .ptsmenu menu package
+             */
+            file: string;
+        };
+        /** Body_resolve_shortcut_api_v1_stardew_resolve_shortcut_post */
+        Body_resolve_shortcut_api_v1_stardew_resolve_shortcut_post: {
+            /**
+             * File
+             * Format: binary
+             * @description Stardew Valley .lnk or .url, up to 1 MiB
+             */
+            file: string;
+        };
         /** Body_upload_image_api_v1_assets_images_post */
         Body_upload_image_api_v1_assets_images_post: {
             /**
              * File
+             * Format: binary
              * @description Original dish photo
              */
             file: string;
@@ -810,14 +1376,28 @@ export interface components {
             archivedAt: string;
             /** Displayname */
             displayName: string;
-            /** Internalname */
-            internalName: string;
             /** Categorylabel */
             categoryLabel: string;
             /** Description */
             description: string;
             /** Tags */
             tags?: string[];
+            /** Originalimageassetid */
+            originalImageAssetId?: string | null;
+            /** Previewassetid */
+            previewAssetId?: string | null;
+            /** Icon16Assetid */
+            icon16AssetId?: string | null;
+            /**
+             * Origin
+             * @default LOCAL
+             * @enum {string}
+             */
+            origin: "LOCAL" | "IMPORTED" | "SEEDED";
+            /** Sellprice */
+            sellPrice?: number | null;
+            /** Internalname */
+            internalName: string;
             gameplay: components["schemas"]["GameplaySpec"];
             visuals: components["schemas"]["CookbookVisuals"];
         };
@@ -838,6 +1418,20 @@ export interface components {
             description: string;
             /** Tags */
             tags?: string[];
+            /** Originalimageassetid */
+            originalImageAssetId?: string | null;
+            /** Previewassetid */
+            previewAssetId?: string | null;
+            /** Icon16Assetid */
+            icon16AssetId?: string | null;
+            /**
+             * Origin
+             * @default LOCAL
+             * @enum {string}
+             */
+            origin: "LOCAL" | "IMPORTED" | "SEEDED";
+            /** Sellprice */
+            sellPrice?: number | null;
         };
         /** CookbookVisuals */
         CookbookVisuals: {
@@ -853,6 +1447,30 @@ export interface components {
             sourceRevision: number;
             /** Promptversion */
             promptVersion: string;
+        };
+        /** CreateMenuRequest */
+        CreateMenuRequest: {
+            /** Title */
+            title?: string | null;
+            /** Subtitle */
+            subtitle?: string | null;
+            /** Authorname */
+            authorName?: string | null;
+            /** Templateid */
+            templateId?: string | null;
+            layoutPreset?: components["schemas"]["MenuLayoutPreset"] | null;
+            /** Dishids */
+            dishIds?: string[];
+        };
+        /** CreateSampleDraftRequest */
+        CreateSampleDraftRequest: {
+            /** @default zh-CN */
+            language: components["schemas"]["Language"];
+            /**
+             * Generatepreview
+             * @default false
+             */
+            generatePreview: boolean;
         };
         /** DishAnalysis */
         DishAnalysis: {
@@ -881,11 +1499,8 @@ export interface components {
         };
         /** DraftCreateSource */
         DraftCreateSource: {
-            /**
-             * Originalimageassetid
-             * Format: uuid
-             */
-            originalImageAssetId: string;
+            /** Originalimageassetid */
+            originalImageAssetId?: string | null;
             /** Contexttext */
             contextText?: string | null;
         };
@@ -969,11 +1584,10 @@ export interface components {
             updatedAt: string;
             /** Displayname */
             displayName: string;
-            /**
-             * Originalimageassetid
-             * Format: uuid
-             */
-            originalImageAssetId: string;
+            /** Originalimageassetid */
+            originalImageAssetId?: string | null;
+            /** Icon16Assetid */
+            icon16AssetId?: string | null;
         };
         /** DraftView */
         DraftView: {
@@ -1090,6 +1704,51 @@ export interface components {
          * @enum {string}
          */
         FieldAuthority: "AGENT_ASSIGNED" | "USER_ASSIGNED" | "SYSTEM_GENERATED" | "TEMPLATE_DEFAULT" | "CACHE_REUSED";
+        /** FishCatchRequest */
+        FishCatchRequest: {
+            /**
+             * Speciesid
+             * @enum {string}
+             */
+            speciesId: "sunfish" | "carp" | "sardine" | "rainbow-trout" | "largemouth-bass" | "pufferfish" | "lava-eel" | "legend";
+            /** Goldearned */
+            goldEarned: number;
+            /** Perfect */
+            perfect: boolean;
+        };
+        /** FishCatchResultView */
+        FishCatchResultView: {
+            stats: components["schemas"]["FishingStatsView"];
+            /** Newlyunlockedstickerids */
+            newlyUnlockedStickerIds: string[];
+        };
+        /** FishingStatsView */
+        FishingStatsView: {
+            /** Schemaversion */
+            schemaVersion: number;
+            /** Totalfishcaught */
+            totalFishCaught: number;
+            /** Totalgoldearned */
+            totalGoldEarned: number;
+            /** Bestcatchgold */
+            bestCatchGold: number;
+            /** Bestcatchspeciesid */
+            bestCatchSpeciesId: ("sunfish" | "carp" | "sardine" | "rainbow-trout" | "largemouth-bass" | "pufferfish" | "lava-eel" | "legend") | null;
+            /** Caughtspeciesids */
+            caughtSpeciesIds: ("sunfish" | "carp" | "sardine" | "rainbow-trout" | "largemouth-bass" | "pufferfish" | "lava-eel" | "legend")[];
+            /** Unlockedstickerids */
+            unlockedStickerIds: string[];
+            /** Goldspent */
+            goldSpent: number;
+            /** Goldbalance */
+            goldBalance: number;
+            /** Speciescatchcounts */
+            speciesCatchCounts: {
+                [key: string]: number;
+            };
+            /** Purchasedstickerids */
+            purchasedStickerIds: string[];
+        };
         /** GameIngredient */
         GameIngredient: {
             /** Itemid */
@@ -1145,6 +1804,8 @@ export interface components {
              * @default 1
              */
             totalStages: number;
+            /** Generatepreview */
+            generatePreview?: boolean;
             /**
              * Startedat
              * Format: date-time
@@ -1185,7 +1846,7 @@ export interface components {
          * GenerationSource
          * @enum {string}
          */
-        GenerationSource: "FRESH_GENERATION" | "USER_AUTHORED" | "CANONICAL_REUSED";
+        GenerationSource: "FRESH_GENERATION" | "USER_AUTHORED" | "CANONICAL_REUSED" | "CACHE_REUSED";
         /**
          * GenerationStage
          * @enum {string}
@@ -1247,6 +1908,11 @@ export interface components {
             /** Total */
             total: number;
         };
+        /** InstallPathRequest */
+        InstallPathRequest: {
+            /** Path */
+            path: string;
+        };
         /**
          * Language
          * @enum {string}
@@ -1262,10 +1928,277 @@ export interface components {
          * @enum {string}
          */
         MediaType: "image/png" | "image/jpeg" | "image/webp" | "application/zip";
+        /** MenuDetailView */
+        MenuDetailView: {
+            /**
+             * Importeddishcount
+             * @default 0
+             */
+            importedDishCount: number;
+            /**
+             * Reuseddishcount
+             * @default 0
+             */
+            reusedDishCount: number;
+            /**
+             * Menuid
+             * Format: uuid
+             */
+            menuId: string;
+            /** Menuslug */
+            menuSlug: string;
+            /** Title */
+            title: string;
+            /** Subtitle */
+            subtitle: string | null;
+            /** Authorname */
+            authorName: string | null;
+            /** Effectiveauthorname */
+            effectiveAuthorName: string;
+            /** Defaultauthorname */
+            defaultAuthorName: string;
+            /** Templateid */
+            templateId: string;
+            layoutPreset: components["schemas"]["MenuLayoutPreset"];
+            /** Pagecount */
+            pageCount: number;
+            /** Items */
+            items: components["schemas"]["MenuItemView"][];
+            /**
+             * Origin
+             * @enum {string}
+             */
+            origin: "LOCAL" | "IMPORTED" | "SEEDED";
+            /** Importedfromauthor */
+            importedFromAuthor: string | null;
+            /** Createdat */
+            createdAt: string;
+            /** Updatedat */
+            updatedAt: string;
+        };
+        /** MenuDishView */
+        MenuDishView: {
+            /**
+             * Dishid
+             * Format: uuid
+             */
+            dishId: string;
+            /** Displayname */
+            displayName: string;
+            /** Categorylabel */
+            categoryLabel: string;
+            /** Description */
+            description: string;
+            /** Sellprice */
+            sellPrice: number;
+            /** Isdrink */
+            isDrink: boolean;
+            /** Originalimageassetid */
+            originalImageAssetId: string | null;
+            /** Previewassetid */
+            previewAssetId: string | null;
+            /** Icon16Assetid */
+            icon16AssetId: string | null;
+        };
+        /** MenuExportModRequest */
+        MenuExportModRequest: {
+            /** @default zh-CN */
+            language: components["schemas"]["Language"];
+        };
+        /**
+         * MenuImageDisplayMode
+         * @enum {string}
+         */
+        MenuImageDisplayMode: "PREVIEW" | "ORIGINAL" | "PIXEL_ICON" | "NONE";
+        /** MenuItemInput */
+        MenuItemInput: {
+            /** Blockid */
+            blockId?: string | null;
+            /**
+             * Dishid
+             * Format: uuid
+             */
+            dishId: string;
+            /** @default ORIGINAL */
+            displayMode: components["schemas"]["MenuImageDisplayMode"];
+            /** Titleoverride */
+            titleOverride?: string | null;
+            /** Blurboverride */
+            blurbOverride?: string | null;
+            /** Pricelabeloverride */
+            priceLabelOverride?: string | null;
+            /**
+             * Pageindex
+             * @default 0
+             */
+            pageIndex: number;
+            /** Sellpriceoverride */
+            sellPriceOverride?: number | null;
+            /**
+             * Hideblurb
+             * @default false
+             */
+            hideBlurb: boolean;
+            /** X */
+            x?: number | null;
+            /** Y */
+            y?: number | null;
+            /** W */
+            w?: number | null;
+            /** H */
+            h?: number | null;
+        };
+        /** MenuItemView */
+        MenuItemView: {
+            /**
+             * Blockid
+             * Format: uuid
+             */
+            blockId: string;
+            /**
+             * Dishid
+             * Format: uuid
+             */
+            dishId: string;
+            displayMode: components["schemas"]["MenuImageDisplayMode"];
+            /** Titleoverride */
+            titleOverride: string | null;
+            /** Blurboverride */
+            blurbOverride: string | null;
+            /** Pricelabeloverride */
+            priceLabelOverride: string | null;
+            /** Orderindex */
+            orderIndex: number;
+            /** Pageindex */
+            pageIndex: number;
+            /** Sellpriceoverride */
+            sellPriceOverride: number | null;
+            /** Hideblurb */
+            hideBlurb: boolean;
+            /** X */
+            x: number | null;
+            /** Y */
+            y: number | null;
+            /** W */
+            w: number | null;
+            /** H */
+            h: number | null;
+            /** Title */
+            title: string;
+            /** Blurb */
+            blurb: string;
+            /** Pricelabel */
+            priceLabel: string;
+            /** Effectivesellprice */
+            effectiveSellPrice: number | null;
+            dish: components["schemas"]["MenuDishView"] | null;
+        };
+        /**
+         * MenuLayoutPreset
+         * @enum {string}
+         */
+        MenuLayoutPreset: "TWO_HERO" | "FOUR_GRID" | "SIX_COLUMNS" | "FREEFORM" | "CLASSIC_LIST";
+        /** MenuListView */
+        MenuListView: {
+            /** Items */
+            items: components["schemas"]["MenuSummaryView"][];
+        };
+        /** MenuRectView */
+        MenuRectView: {
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+            /** Width */
+            width: number;
+            /** Height */
+            height: number;
+        };
+        /** MenuSummaryView */
+        MenuSummaryView: {
+            /**
+             * Menuid
+             * Format: uuid
+             */
+            menuId: string;
+            /** Menuslug */
+            menuSlug: string;
+            /** Title */
+            title: string;
+            /** Subtitle */
+            subtitle: string | null;
+            /** Authorname */
+            authorName: string | null;
+            /** Effectiveauthorname */
+            effectiveAuthorName: string;
+            /** Templateid */
+            templateId: string;
+            layoutPreset: components["schemas"]["MenuLayoutPreset"];
+            /** Pagecount */
+            pageCount: number;
+            /** Itemcount */
+            itemCount: number;
+            /**
+             * Origin
+             * @enum {string}
+             */
+            origin: "LOCAL" | "IMPORTED" | "SEEDED";
+            /** Icon16Assetids */
+            icon16AssetIds: string[];
+            /** Updatedat */
+            updatedAt: string;
+        };
+        /** MenuTemplateView */
+        MenuTemplateView: {
+            /** Templateid */
+            templateId: string;
+            /** Labelzh */
+            labelZh: string;
+            /** Labelen */
+            labelEn: string;
+            /** Primarytextcolor */
+            primaryTextColor: string;
+            /** Secondarytextcolor */
+            secondaryTextColor: string;
+            /** Cardbackgroundcolor */
+            cardBackgroundColor: string;
+            headerSafeRect: components["schemas"]["MenuRectView"];
+            bodySafeRect: components["schemas"]["MenuRectView"];
+            /** Paperurl */
+            paperUrl: string;
+            /** Thumburl */
+            thumbUrl: string;
+        };
+        /** MenuTemplatesView */
+        MenuTemplatesView: {
+            /** Canvaswidth */
+            canvasWidth: number;
+            /** Canvasheight */
+            canvasHeight: number;
+            /** Defaulttemplateid */
+            defaultTemplateId: string;
+            /** Templates */
+            templates: components["schemas"]["MenuTemplateView"][];
+        };
         /** MetaOption */
         MetaOption: {
             /** Value */
             value: string;
+        };
+        /** ModInstallResultView */
+        ModInstallResultView: {
+            /** Installedpath */
+            installedPath: string;
+            /** Packfoldername */
+            packFolderName: string;
+            /** Replacedexisting */
+            replacedExisting: boolean;
+            environment: components["schemas"]["StardewEnvironmentView"];
+        };
+        /** ModInstallStatusView */
+        ModInstallStatusView: {
+            /** Installed */
+            installed: boolean;
         };
         /** Page[CookbookDishSummary] */
         Page_CookbookDishSummary_: {
@@ -1284,6 +2217,78 @@ export interface components {
             nextCursor?: string | null;
             /** Total */
             total: number;
+        };
+        /** PixelLayerCategoryView */
+        PixelLayerCategoryView: {
+            /** Id */
+            id: string;
+            /** Labelzh */
+            labelZh: string;
+            /** Labelen */
+            labelEn: string;
+            /** Items */
+            items: components["schemas"]["PixelSpriteView"][];
+        };
+        /** PixelSpriteView */
+        PixelSpriteView: {
+            /** Id */
+            id: string;
+            /** Labelzh */
+            labelZh: string;
+            /** Labelen */
+            labelEn: string;
+            /** Spriteurl */
+            spriteUrl: string;
+        };
+        /** PixelStickerView */
+        PixelStickerView: {
+            /** Id */
+            id: string;
+            /** Labelzh */
+            labelZh: string;
+            /** Labelen */
+            labelEn: string;
+            /** Spriteurl */
+            spriteUrl: string;
+            /** Unlocked */
+            unlocked: boolean;
+            /** Unlockhintzh */
+            unlockHintZh: string;
+            /** Unlockhinten */
+            unlockHintEn: string;
+        };
+        /** PixelStudioManifestView */
+        PixelStudioManifestView: {
+            /** Schemaversion */
+            schemaVersion: number;
+            /** Canvassize */
+            canvasSize: number;
+            /** Recommendedpalette */
+            recommendedPalette: string[];
+            /** Categories */
+            categories: components["schemas"]["PixelLayerCategoryView"][];
+            /** Unlockedstickers */
+            unlockedStickers: components["schemas"]["PixelStickerView"][];
+        };
+        /** PrecachedSampleView */
+        PrecachedSampleView: {
+            /** Sampleid */
+            sampleId: string;
+            /** Displayname */
+            displayName: string;
+            /** Categorylabel */
+            categoryLabel: string;
+            /** Description */
+            description: string;
+            /** Haspreview */
+            hasPreview: boolean;
+            /** Photourl */
+            photoUrl: string;
+        };
+        /** PrecachedSamplesView */
+        PrecachedSamplesView: {
+            /** Items */
+            items: components["schemas"]["PrecachedSampleView"][];
         };
         /** PresentationSpec */
         PresentationSpec: {
@@ -1359,10 +2364,15 @@ export interface components {
             /** @default OPENAI_COMPATIBLE */
             providerKind: components["schemas"]["ProviderKind"];
             /**
-             * Baseurl
+             * Chatbaseurl
              * @default https://totokens.cc/v1
              */
-            baseUrl: string;
+            chatBaseUrl: string;
+            /**
+             * Imagebaseurl
+             * @default https://totokens.cc/v1
+             */
+            imageBaseUrl: string;
             /** Visionmodel */
             visionModel: string;
             /** Textmodel */
@@ -1390,10 +2400,15 @@ export interface components {
             /** @default OPENAI_COMPATIBLE */
             providerKind: components["schemas"]["ProviderKind"];
             /**
-             * Baseurl
+             * Chatbaseurl
              * @default https://totokens.cc/v1
              */
-            baseUrl: string;
+            chatBaseUrl: string;
+            /**
+             * Imagebaseurl
+             * @default https://totokens.cc/v1
+             */
+            imageBaseUrl: string;
             /**
              * Visionmodel
              * @default gpt-5.6-terra
@@ -1424,9 +2439,12 @@ export interface components {
              * @default 2
              */
             maxAutomaticRetries: number;
-            /** Apikeyconfigured */
-            apiKeyConfigured: boolean;
-            apiKeySource: components["schemas"]["ApiKeySource"];
+            /** Chatapikeyconfigured */
+            chatApiKeyConfigured: boolean;
+            chatApiKeySource: components["schemas"]["ApiKeySource"];
+            /** Imageapikeyconfigured */
+            imageApiKeyConfigured: boolean;
+            imageApiKeySource: components["schemas"]["ApiKeySource"];
         };
         /**
          * RecipeUnlock
@@ -1453,19 +2471,25 @@ export interface components {
              */
             calculationVersion: string;
         };
-        /**
-         * RegenerationInstructionsRequest
-         * @description Optional body of the full-regeneration request (M13 Task 59).
-         *
-         *     ``regenerationInstructions`` is the user's free-text requirement for the
-         *     next complete regeneration round. It is capped at 500 characters after
-         *     trimming and never replaces the draft's original ``contextText``; an
-         *     empty body (or one with only whitespace) means "no instruction", keeping
-         *     historical clients' restart behavior unchanged.
-         */
-        RegenerationInstructionsRequest: {
-            /** Regenerationinstructions */
-            regenerationInstructions?: string | null;
+        /** ReplaceDraftPhotoRequest */
+        ReplaceDraftPhotoRequest: {
+            /**
+             * Originalimageassetid
+             * Format: uuid
+             */
+            originalImageAssetId: string;
+        };
+        /** RestoreSamplesRequest */
+        RestoreSamplesRequest: {
+            /** @default zh-CN */
+            language: components["schemas"]["Language"];
+        };
+        /** RestoreSamplesView */
+        RestoreSamplesView: {
+            /** Restoreddishcount */
+            restoredDishCount: number;
+            /** Restoredmenucount */
+            restoredMenuCount: number;
         };
         /** SemanticIngredient */
         SemanticIngredient: {
@@ -1480,11 +2504,8 @@ export interface components {
         };
         /** SourceInput */
         SourceInput: {
-            /**
-             * Originalimageassetid
-             * Format: uuid
-             */
-            originalImageAssetId: string;
+            /** Originalimageassetid */
+            originalImageAssetId?: string | null;
             /** Contexttext */
             contextText?: string | null;
             language: components["schemas"]["Language"];
@@ -1506,6 +2527,49 @@ export interface components {
          * @enum {string}
          */
         StageStatus: "PENDING" | "RUNNING" | "SUCCEEDED" | "FAILED" | "CANCELLED" | "SKIPPED";
+        /** StardewEnvironmentView */
+        StardewEnvironmentView: {
+            /** Detected */
+            detected: boolean;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "SAVED" | "ENV" | "STEAM" | "GOG" | "DEFAULT" | "NONE";
+            /** Gamedir */
+            gameDir: string | null;
+            /** Modsdir */
+            modsDir: string | null;
+            /** Gameexefound */
+            gameExeFound: boolean;
+            /** Smapiinstalled */
+            smapiInstalled: boolean;
+            /** Contentpatcherinstalled */
+            contentPatcherInstalled: boolean;
+            /** Contentpatcherversion */
+            contentPatcherVersion: string | null;
+            /** Contentpatcheroutdated */
+            contentPatcherOutdated: boolean;
+        };
+        /**
+         * StartGenerationRequest
+         * @description Choose the optional preview for a new round of generation.
+         *
+         *     ``regenerationInstructions`` is the user's free-text requirement for the
+         *     next complete regeneration round. It is capped at 500 characters after
+         *     trimming and never replaces the draft's original ``contextText``; an
+         *     empty body (or one with only whitespace) means "no instruction", keeping
+         *     historical clients' restart behavior unchanged.
+         */
+        StartGenerationRequest: {
+            /**
+             * Generatepreview
+             * @default false
+             */
+            generatePreview: boolean;
+            /** Regenerationinstructions */
+            regenerationInstructions?: string | null;
+        };
         /** TrialPreferenceUpdate */
         TrialPreferenceUpdate: {
             mode: components["schemas"]["TrialProviderPreference"];
@@ -1533,6 +2597,27 @@ export interface components {
             remaining: number;
             /** @default TRIAL_FIRST */
             providerPreference: components["schemas"]["TrialProviderPreference"];
+        };
+        /** UpdateMenuRequest */
+        UpdateMenuRequest: {
+            /** Menuslug */
+            menuSlug: string;
+            /** Title */
+            title: string;
+            /** Subtitle */
+            subtitle?: string | null;
+            /** Authorname */
+            authorName?: string | null;
+            /** Templateid */
+            templateId: string;
+            layoutPreset: components["schemas"]["MenuLayoutPreset"];
+            /**
+             * Pagecount
+             * @default 1
+             */
+            pageCount: number;
+            /** Items */
+            items?: components["schemas"]["MenuItemInput"][];
         };
         /** ValidationError */
         ValidationError: {
@@ -1596,6 +2681,58 @@ export interface components {
             sourceRevision: number;
             /** Promptversion */
             promptVersion: string;
+        };
+        /** WillyShopItemView */
+        WillyShopItemView: {
+            /** Stickerid */
+            stickerId: string;
+            /** Labelzh */
+            labelZh: string;
+            /** Labelen */
+            labelEn: string;
+            /** Descriptionzh */
+            descriptionZh: string;
+            /** Descriptionen */
+            descriptionEn: string;
+            /** Spriteurl */
+            spriteUrl: string;
+            /** Pricegold */
+            priceGold: number;
+            /** Owned */
+            owned: boolean;
+            /** Canafford */
+            canAfford: boolean;
+        };
+        /** WillyShopPurchaseRequest */
+        WillyShopPurchaseRequest: {
+            /** Stickerid */
+            stickerId: string;
+        };
+        /** WillyShopPurchaseView */
+        WillyShopPurchaseView: {
+            /** Purchasedstickerid */
+            purchasedStickerId: string;
+            shop: components["schemas"]["WillyShopView"];
+            stats: components["schemas"]["FishingStatsView"];
+        };
+        /** WillyShopView */
+        WillyShopView: {
+            /** Goldbalance */
+            goldBalance: number;
+            /** Totalgoldearned */
+            totalGoldEarned: number;
+            /** Goldspent */
+            goldSpent: number;
+            /** Totalfishcaught */
+            totalFishCaught: number;
+            /** Caughtspeciesids */
+            caughtSpeciesIds: ("sunfish" | "carp" | "sardine" | "rainbow-trout" | "largemouth-bass" | "pufferfish" | "lava-eel" | "legend")[];
+            /** Speciescatchcounts */
+            speciesCatchCounts: {
+                [key: string]: number;
+            };
+            /** Items */
+            items: components["schemas"]["WillyShopItemView"][];
         };
     };
     responses: never;
@@ -1768,11 +2905,13 @@ export interface operations {
             };
         };
     };
-    put_provider_key_api_v1_settings_provider_key_put: {
+    put_provider_key_api_v1_settings_provider_keys__channel__put: {
         parameters: {
             query?: never;
             header?: never;
-            path?: never;
+            path: {
+                channel: "chat" | "image";
+            };
             cookie?: never;
         };
         requestBody: {
@@ -1801,7 +2940,38 @@ export interface operations {
             };
         };
     };
-    delete_provider_key_api_v1_settings_provider_key_delete: {
+    delete_provider_key_api_v1_settings_provider_keys__channel__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                channel: "chat" | "image";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProviderKeyStatus"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reuse_chat_provider_key_api_v1_settings_provider_keys_image_reuse_chat_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -2111,6 +3281,41 @@ export interface operations {
             };
         };
     };
+    replace_draft_photo_api_v1_drafts__draft_id__replace_photo_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                draft_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReplaceDraftPhotoRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DraftView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     convert_to_blueprint_api_v1_drafts__draft_id__convert_to_blueprint_post: {
         parameters: {
             query?: never;
@@ -2124,6 +3329,41 @@ export interface operations {
         responses: {
             /** @description Successful Response */
             201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DraftView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    apply_blueprint_local_visuals_api_v1_drafts__draft_id__blueprint_local_visuals_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                draft_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BlueprintLocalVisualsRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2217,7 +3457,7 @@ export interface operations {
         };
         requestBody?: {
             content: {
-                "application/json": components["schemas"]["RegenerationInstructionsRequest"] | null;
+                "application/json": components["schemas"]["StartGenerationRequest"] | null;
             };
         };
         responses: {
@@ -2371,6 +3611,37 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    clone_cookbook_dish_to_blueprint_api_v1_cookbook__dish_id__clone_blueprint_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dish_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DraftView"];
+                };
             };
             /** @description Validation Error */
             422: {
@@ -2637,6 +3908,799 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    inspect_installed_export_api_v1_exports__export_id__install_status_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                export_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModInstallStatusView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    install_export_to_mods_api_v1_exports__export_id__install_to_mods_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                export_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModInstallResultView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    inspect_environment_api_v1_stardew_environment_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StardewEnvironmentView"];
+                };
+            };
+        };
+    };
+    set_install_path_api_v1_stardew_install_path_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InstallPathRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StardewEnvironmentView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    resolve_shortcut_api_v1_stardew_resolve_shortcut_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_resolve_shortcut_api_v1_stardew_resolve_shortcut_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StardewEnvironmentView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    open_mods_folder_api_v1_stardew_open_mods_folder_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    launch_game_api_v1_stardew_launch_game_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_manifest_api_v1_pixel_studio_manifest_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PixelStudioManifestView"];
+                };
+            };
+        };
+    };
+    get_sprite_api_v1_pixel_studio_sprites__category___item_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                category: string;
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/png": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_fishing_stats_api_v1_fishing_stats_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FishingStatsView"];
+                };
+            };
+        };
+    };
+    record_fishing_catch_api_v1_fishing_catches_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FishCatchRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FishCatchResultView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_willy_shop_api_v1_fishing_shop_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WillyShopView"];
+                };
+            };
+        };
+    };
+    purchase_willy_badge_api_v1_fishing_shop_purchase_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WillyShopPurchaseRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WillyShopPurchaseView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_menu_templates_api_v1_menu_templates_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MenuTemplatesView"];
+                };
+            };
+        };
+    };
+    get_menu_template_asset_api_v1_menu_templates__template_id___asset_kind__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                template_id: string;
+                asset_kind: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/png": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_menus_api_v1_menus_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MenuListView"];
+                };
+            };
+        };
+    };
+    create_menu_api_v1_menus_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateMenuRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MenuDetailView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    import_menu_package_api_v1_menus_import_package_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_import_menu_package_api_v1_menus_import_package_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MenuDetailView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_menu_api_v1_menus__menu_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                menu_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MenuDetailView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_menu_api_v1_menus__menu_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                menu_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateMenuRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MenuDetailView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_menu_api_v1_menus__menu_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                menu_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    export_menu_package_api_v1_menus__menu_id__export_package_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                menu_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    export_menu_mod_api_v1_menus__menu_id__export_mod_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string | null;
+            };
+            path: {
+                menu_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["MenuExportModRequest"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExportRecordView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_precached_samples_api_v1_onboarding_precached_samples_get: {
+        parameters: {
+            query?: {
+                language?: components["schemas"]["Language"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrecachedSamplesView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_precached_sample_photo_api_v1_onboarding_precached_samples__sample_id__photo_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sample_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/png": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_precached_sample_draft_api_v1_onboarding_precached_samples__sample_id__create_draft_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sample_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateSampleDraftRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DraftView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    restore_samples_api_v1_onboarding_restore_samples_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["RestoreSamplesRequest"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RestoreSamplesView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_achievements_api_v1_achievements_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AchievementsView"];
                 };
             };
         };

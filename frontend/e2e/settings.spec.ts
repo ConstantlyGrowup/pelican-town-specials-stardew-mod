@@ -39,15 +39,18 @@ function trialStatus(overrides: Partial<TrialStatus> = {}): TrialStatus {
 
 const settingsView = {
   providerKind: "OPENAI_COMPATIBLE",
-  baseUrl: "https://yibuapi.com/v1",
+  chatBaseUrl: "https://yibuapi.com/v1",
+  imageBaseUrl: "https://images.example.test/v1",
   visionModel: "vision-model",
   textModel: "text-model",
   imageModel: "image-model",
   chatTimeoutSeconds: 120,
   imageTimeoutSeconds: 300,
   maxAutomaticRetries: 2,
-  apiKeyConfigured: false,
-  apiKeySource: "ENVIRONMENT",
+  chatApiKeyConfigured: false,
+  chatApiKeySource: "NONE",
+  imageApiKeyConfigured: false,
+  imageApiKeySource: "NONE",
 };
 
 async function installSettingsRoutes(
@@ -55,6 +58,13 @@ async function installSettingsRoutes(
   state: { trial: TrialStatus; configured?: boolean },
 ): Promise<void> {
   const configured = state.configured ?? false;
+  let provider = {
+    ...settingsView,
+    chatApiKeyConfigured: configured,
+    chatApiKeySource: configured ? "ENVIRONMENT" : "NONE",
+    imageApiKeyConfigured: configured,
+    imageApiKeySource: configured ? "ENVIRONMENT" : "NONE",
+  };
   await page.route("/session/bootstrap", (route: Route) => {
     void route.fulfill({ status: 204, headers: { "X-PTS-CSRF": CSRF } });
   });
@@ -72,17 +82,25 @@ async function installSettingsRoutes(
     });
   });
   await page.route("/api/v1/settings/provider", (route: Route) => {
+    if (route.request().method() === "PUT") {
+      provider = { ...provider, ...route.request().postDataJSON() };
+    }
     void route.fulfill({
       status: 200,
       contentType: "application/json",
-      body: JSON.stringify({ ...settingsView, apiKeyConfigured: configured }),
+      body: JSON.stringify(provider),
     });
   });
-  await page.route("/api/v1/settings/provider/key", (route: Route) => {
+  await page.route("/api/v1/settings/provider/keys/*", (route: Route) => {
+    const saved = route.request().method() === "PUT";
+    const source = saved ? "ENVIRONMENT" : "NONE";
+    provider = route.request().url().endsWith("/chat")
+      ? { ...provider, chatApiKeyConfigured: saved, chatApiKeySource: source }
+      : { ...provider, imageApiKeyConfigured: saved, imageApiKeySource: source };
     void route.fulfill({
       status: 200,
       contentType: "application/json",
-      body: JSON.stringify({ apiKeyConfigured: true, apiKeySource: "ENVIRONMENT" }),
+      body: JSON.stringify({ apiKeyConfigured: saved, apiKeySource: source }),
     });
   });
   await page.route("/api/v1/settings/provider/trial", (route: Route) => {
@@ -110,6 +128,52 @@ async function installSettingsRoutes(
     });
   });
 }
+
+test("copies the chat URL and typed key and lets the image channel save independent values", async ({ page }) => {
+  await installSettingsRoutes(page, { trial: trialStatus() });
+  await page.goto("/settings", { waitUntil: "networkidle" });
+
+  const chat = page.getByRole("region", { name: "对话与识图" });
+  const image = page.getByRole("region", { name: "图像生成" });
+  await chat.getByLabel("对话服务地址").fill("https://talk.example.test/v1");
+  await chat.getByLabel("对话密钥").fill("fixture-chat-key");
+  await image.getByRole("button", { name: "沿用对话服务设置" }).click();
+
+  const imageUrl = image.getByLabel("生图服务地址");
+  const imageModel = image.getByLabel("生图模型");
+  const imageTimeout = page.getByLabel("图像超时（秒）");
+  await expect(imageTimeout).toBeHidden();
+  await page.getByText("高级连接参数").click();
+  await expect(imageTimeout).toBeVisible();
+  const imageKey = image.getByLabel("生图密钥");
+  await expect(imageUrl).toHaveValue("https://talk.example.test/v1");
+  await expect(imageKey).toHaveValue("fixture-chat-key");
+  await imageUrl.fill("https://draw.example.test/v2");
+  await imageModel.fill("independent-image-model");
+  await imageTimeout.fill("180");
+  await imageKey.fill("fixture-image-key");
+
+  const saveKey = page.waitForRequest((request) =>
+    request.url().endsWith("/settings/provider/keys/image") && request.method() === "PUT"
+  );
+  await image.getByRole("button", { name: "保存生图密钥" }).click();
+  expect((await saveKey).postDataJSON()).toEqual({ apiKey: "fixture-image-key" });
+  await expect(imageKey).toHaveValue("");
+  await expect(imageKey).toHaveAccessibleDescription("已配置");
+  await expect(chat.getByLabel("对话密钥")).toHaveAccessibleDescription("未配置");
+
+  const saveSettings = page.waitForRequest((request) =>
+    request.url().endsWith("/settings/provider") && request.method() === "PUT"
+  );
+  await page.getByRole("button", { name: "保存设置" }).click();
+  expect((await saveSettings).postDataJSON()).toMatchObject({
+    chatBaseUrl: "https://talk.example.test/v1",
+    imageBaseUrl: "https://draw.example.test/v2",
+    imageModel: "independent-image-model",
+    imageTimeoutSeconds: 180,
+  });
+  await expect(imageUrl).toHaveValue("https://draw.example.test/v2");
+});
 
 test.describe("settings trial entry", () => {
   test("enables the trial, shows the quota status, then exits", async ({ page }) => {

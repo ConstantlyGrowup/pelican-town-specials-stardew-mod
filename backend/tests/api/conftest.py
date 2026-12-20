@@ -97,7 +97,7 @@ def services(tmp_path: Path) -> ApiServices:
 
     trial_service = TrialAccessService(
         workspace,
-        key_provider=lambda: "sk-test-trial",
+        key_provider=lambda _channel: "sk-test-trial",
     )
 
     security = SecurityState(

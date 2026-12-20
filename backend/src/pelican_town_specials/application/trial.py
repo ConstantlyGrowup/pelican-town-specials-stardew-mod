@@ -1,10 +1,9 @@
 """Local soft-quota trial access service (Task 30).
 
 A lightweight, local-only newcomer trial: a hidden trial profile with a soft
-local quota (``app-state/trial-state.json``) and a frozen provider preset. The
-trial API key is delivered as a gitignored resource file injected from the CI
-secret ``PTS_TRIAL_API_KEY``; when the resource is absent the trial reports
-``available=false`` and other functionality is unaffected.
+local quota (``app-state/trial-state.json``) and a frozen provider preset.
+The chat and image keys are delivered as gitignored resource files. A
+missing key makes the trial unavailable.
 
 This module intentionally does not extend the core domain layer (R-08): the
 trial state/status models and preset constants live here in the application
@@ -16,6 +15,7 @@ from __future__ import annotations
 import threading
 from collections.abc import Callable, Mapping
 from enum import Enum
+from functools import cached_property
 from pathlib import Path
 from typing import Literal
 from uuid import UUID, uuid4
@@ -32,11 +32,12 @@ from pelican_town_specials.domain.errors import (
     AppError,
     trial_unavailable_error,
 )
+from pelican_town_specials.observability.redaction import redact_text
 from pelican_town_specials.persistence.atomic import (
     atomic_write_json,
     read_json_with_backup,
 )
-from pelican_town_specials.persistence.secret_store import ApiKeySource
+from pelican_town_specials.persistence.secret_store import ApiKeySource, ProviderChannel
 from pelican_town_specials.persistence.workspace import WorkspacePaths
 from pelican_town_specials.providers.contracts import (
     AskGusDesignRequest,
@@ -53,11 +54,14 @@ from pelican_town_specials.providers.contracts import (
     ModelGateway,
 )
 
-TRIAL_GENERATION_LIMIT = 5
-TRIAL_BASE_URL = "https://totokens.cc/v1"
-TRIAL_VISION_MODEL = "gpt-5.6-terra"
-TRIAL_TEXT_MODEL = "gpt-5.6-terra"
-TRIAL_IMAGE_MODEL = "gpt-image-2"
+# The grand finale grants one more generation on top of the base quota.
+TRIAL_GENERATION_LIMIT = 2
+_LEGACY_TRIAL_LIMITS = {1: 2, 2: 5, 3: 5}
+TRIAL_CHAT_BASE_URL = "https://totokens.cc/v1"
+TRIAL_IMAGE_BASE_URL = "https://totokens.cc/v1"
+TRIAL_VISION_MODEL = "gpt-6.2-sol"
+TRIAL_TEXT_MODEL = "gpt-6.2-sol"
+TRIAL_IMAGE_MODEL = "gpt-image-2.6"
 TRIAL_CHAT_TIMEOUT_SECONDS = 120
 TRIAL_IMAGE_TIMEOUT_SECONDS = 300
 TRIAL_MAX_AUTOMATIC_RETRIES = 2
@@ -78,7 +82,9 @@ class TrialState(StrictModel):
     fixed ``remainingAfterCommit`` snapshot for idempotent retries.
     """
 
-    schema_version: Literal[3] = 3
+    schema_version: Literal[5] = 5
+    bonus_attempts: int = Field(default=0, alias="bonusAttempts", ge=0)
+    bonus_grants: list[str] = Field(default_factory=list, alias="bonusGrants")
     enabled: bool = False
     consumed_attempts: int = Field(default=0, ge=0)
     reservations: list[str] = Field(default_factory=list)
@@ -116,38 +122,59 @@ class TrialStatus(StrictModel):
 
 
 class FileTrialKeyProvider:
-    """Read the trial API key from a gitignored resource file, caching the result.
+    """Read and cache the gitignored trial key resources.
 
-    Any read failure (missing file, unreadable path, empty value) degrades to
-    ``None`` so the trial simply reports unavailable instead of crashing.
+    The legacy file is shared only when both channel files are absent.
     """
 
-    def __init__(self, path: Path) -> None:
-        self._path = path
-        self._cached: str | None = None
-        self._read = False
+    def __init__(self, directory: Path) -> None:
+        self._directory = directory
 
-    def __call__(self) -> str | None:
-        if not self._read:
-            self._read = True
-            try:
-                value = self._path.read_text(encoding="ascii").strip()
-            except OSError:
-                value = ""
-            self._cached = value or None
-        return self._cached
+    def __call__(self, channel: ProviderChannel) -> str | None:
+        return self._keys[channel]
+
+    @cached_property
+    def _keys(self) -> dict[ProviderChannel, str | None]:
+        paths = {
+            ProviderChannel.CHAT: self._directory / "trial_chat_api_key.txt",
+            ProviderChannel.IMAGE: self._directory / "trial_image_api_key.txt",
+        }
+        if all(self._is_missing(path) for path in paths.values()):
+            legacy = self._read(self._directory / "trial_api_key.txt")
+            return dict.fromkeys(paths, legacy)
+        return {channel: self._read(path) for channel, path in paths.items()}
+
+    @staticmethod
+    def _is_missing(path: Path) -> bool:
+        try:
+            path.lstat()
+        except FileNotFoundError:
+            return True
+        except OSError:
+            return False
+        return False
+
+    @staticmethod
+    def _read(path: Path) -> str | None:
+        try:
+            return path.read_text(encoding="ascii").strip() or None
+        except (OSError, UnicodeError):
+            return None
 
 
 class StaticSecretStore:
-    """A minimal SecretStore fixed to the trial key and an ENVIRONMENT source."""
+    """Read-only store for the two resolved trial keys."""
 
-    def __init__(self, api_key: str) -> None:
-        self._api_key = SecretStr(api_key)
+    def __init__(self, *, chat_key: str, image_key: str) -> None:
+        self._keys = {
+            ProviderChannel.CHAT: SecretStr(chat_key),
+            ProviderChannel.IMAGE: SecretStr(image_key),
+        }
 
-    def get_api_key(self) -> SecretStr | None:
-        return self._api_key
+    def get_channel_api_key(self, channel: ProviderChannel) -> SecretStr:
+        return self._keys[channel]
 
-    def get_source(self) -> ApiKeySource:
+    def get_channel_source(self, channel: ProviderChannel) -> ApiKeySource:
         return ApiKeySource.ENVIRONMENT
 
 
@@ -155,16 +182,13 @@ class TrialSafeGateway:
     """ModelGateway wrapper that strips provider internals from trial errors.
 
     The trial preset (Base URL, model ID, API key) must never reach the client.
-    Any ``AppError`` raised by the inner gateway is re-raised with empty
-    ``details`` while preserving ``code`` / ``message`` / ``http_status`` /
-    ``retryable``; successful results and non-``AppError`` exceptions pass
-    through unchanged. This wrapper is applied only on the trial path (see the
-    app's ``_trial_gateway_factory``); the personal provider path keeps its
-    full diagnostics.
+    Strip error details and scrub the message before the error reaches
+    generation or diagnostics.
     """
 
-    def __init__(self, inner: ModelGateway) -> None:
+    def __init__(self, inner: ModelGateway, *, sensitive_values: tuple[str, ...] = ()) -> None:
         self._inner = inner
+        self._sensitive_values = sensitive_values
 
     async def analyze_dish(
         self, request: DishAnalysisRequest, *, json_only: bool = False
@@ -172,7 +196,7 @@ class TrialSafeGateway:
         try:
             return await self._inner.analyze_dish(request, json_only=json_only)
         except AppError as exc:
-            raise _trial_safe_error(exc) from exc
+            raise self._safe_error(exc) from None
 
     async def design_ask_gus(
         self, request: AskGusDesignRequest, *, json_only: bool = False
@@ -180,7 +204,7 @@ class TrialSafeGateway:
         try:
             return await self._inner.design_ask_gus(request, json_only=json_only)
         except AppError as exc:
-            raise _trial_safe_error(exc) from exc
+            raise self._safe_error(exc) from None
 
     async def verify_ingredient_candidates(
         self, request: IngredientVerifierRequest
@@ -188,7 +212,7 @@ class TrialSafeGateway:
         try:
             return await self._inner.verify_ingredient_candidates(request)
         except AppError as exc:
-            raise _trial_safe_error(exc) from exc
+            raise self._safe_error(exc) from None
 
     async def match_canonical(
         self,
@@ -199,7 +223,7 @@ class TrialSafeGateway:
         try:
             return await self._inner.match_canonical(request, json_only=json_only)
         except AppError as exc:
-            raise _trial_safe_error(exc) from exc
+            raise self._safe_error(exc) from None
 
     async def compare_canonical_icon(
         self,
@@ -212,28 +236,22 @@ class TrialSafeGateway:
                 request, json_only=json_only
             )
         except AppError as exc:
-            raise _trial_safe_error(exc) from exc
+            raise self._safe_error(exc) from None
 
     async def generate_image(self, request: ImageGenerationRequest) -> GeneratedImage:
         try:
             return await self._inner.generate_image(request)
         except AppError as exc:
-            raise _trial_safe_error(exc) from exc
+            raise self._safe_error(exc) from None
 
-
-def _trial_safe_error(error: AppError) -> AppError:
-    """Rebuild an AppError with empty details for the trial path.
-
-    Preserves the error contract (code/message/http_status/retryable) while
-    dropping ``details`` that may echo the trial Base URL, model ID or key.
-    """
-    return AppError(
-        code=error.code,
-        message=error.message,
-        http_status=error.http_status,
-        details={},
-        retryable=error.retryable,
-    )
+    def _safe_error(self, error: AppError) -> AppError:
+        return AppError(
+            code=error.code,
+            message=redact_text(error.message, sensitive_values=self._sensitive_values),
+            http_status=error.http_status,
+            details={},
+            retryable=error.retryable,
+        )
 
 
 class TrialAccessService:
@@ -252,7 +270,7 @@ class TrialAccessService:
         self,
         workspace: WorkspacePaths,
         *,
-        key_provider: Callable[[], str | None],
+        key_provider: Callable[[ProviderChannel], str | None],
         limit: int = TRIAL_GENERATION_LIMIT,
     ) -> None:
         self._workspace = workspace
@@ -267,8 +285,11 @@ class TrialAccessService:
 
     @property
     def available(self) -> bool:
-        key = self._key_provider()
-        return bool(key and key.strip())
+        return all(self._key(channel) for channel in ProviderChannel)
+
+    def _key(self, channel: ProviderChannel) -> str:
+        value = self._key_provider(channel)
+        return value.strip() if value else ""
 
     def is_active(self) -> bool:
         with self._lock:
@@ -287,6 +308,23 @@ class TrialAccessService:
             return False
         with self._lock:
             return self._capacity_available(self._state)
+
+    def grant_bonus_attempt(self, grant_id: str, amount: int = 1) -> bool:
+        if not grant_id.strip() or type(amount) is not int or amount <= 0:
+            raise ValueError("A bonus needs a grant ID and positive integer amount")
+        with self._lock:
+            if grant_id in self._state.bonus_grants:
+                return False
+            granted = self._state.model_copy(update={
+                "bonus_grants": [*self._state.bonus_grants, grant_id],
+                "bonus_attempts": self._state.bonus_attempts + amount,
+            })
+            self._save(granted)
+            self._state = granted
+            return True
+
+    def _effective_limit(self, state: TrialState) -> int:
+        return self._limit + state.bonus_attempts
 
     def reserve_attempt(self, attempt_id: UUID) -> bool:
         """Atomically reserve one attempt, without consuming quota.
@@ -331,7 +369,7 @@ class TrialAccessService:
             if key not in self._state.reservations:
                 return None
             consumed = self._state.consumed_attempts + 1
-            remaining = max(self._limit - consumed, 0)
+            remaining = max(self._effective_limit(self._state) - consumed, 0)
             committed_state = self._state.model_copy(
                 update={
                     "consumed_attempts": consumed,
@@ -431,7 +469,8 @@ class TrialAccessService:
 
     def trial_provider_settings(self) -> ProviderSettings:
         return ProviderSettings(
-            base_url=TRIAL_BASE_URL,
+            chat_base_url=TRIAL_CHAT_BASE_URL,
+            image_base_url=TRIAL_IMAGE_BASE_URL,
             vision_model=TRIAL_VISION_MODEL,
             text_model=TRIAL_TEXT_MODEL,
             image_model=TRIAL_IMAGE_MODEL,
@@ -441,23 +480,34 @@ class TrialAccessService:
         )
 
     def trial_secret_store(self) -> SecretStore:
-        key = self._key_provider()
-        if not key:
+        chat_key = self._key(ProviderChannel.CHAT)
+        image_key = self._key(ProviderChannel.IMAGE)
+        if not chat_key or not image_key:
             raise trial_unavailable_error()
-        return StaticSecretStore(key)
+        return StaticSecretStore(chat_key=chat_key, image_key=image_key)
+
+    def sensitive_values(self) -> tuple[str, ...]:
+        return (
+            TRIAL_CHAT_BASE_URL,
+            TRIAL_IMAGE_BASE_URL,
+            TRIAL_VISION_MODEL,
+            TRIAL_TEXT_MODEL,
+            TRIAL_IMAGE_MODEL,
+            *(self._key(channel) for channel in ProviderChannel),
+        )
 
     def _to_status(self, state: TrialState) -> TrialStatus:
         return TrialStatus(
             available=self.available,
             enabled=state.enabled,
             claimed_attempts=state.claimed_attempts,
-            limit=self._limit,
-            remaining=max(self._limit - state.claimed_attempts, 0),
+            limit=self._effective_limit(state),
+            remaining=max(self._effective_limit(state) - state.claimed_attempts, 0),
             provider_preference=state.provider_preference,
         )
 
     def _capacity_available(self, state: TrialState) -> bool:
-        return state.consumed_attempts + len(state.reservations) < self._limit
+        return state.consumed_attempts + len(state.reservations) < self._effective_limit(state)
 
     def _load(self) -> TrialState:
         try:
@@ -476,6 +526,7 @@ class TrialAccessService:
             return TrialState()
 
     def _normalize_state_payload(self, payload: object) -> tuple[TrialState, bool]:
+        """Cap pre-v4 balances, preserve v4 spending and recover v5 grants."""
         if not isinstance(payload, Mapping):
             raise TypeError("trial state must be an object")
         schema_version = payload.get("schemaVersion", payload.get("schema_version"))
@@ -498,37 +549,17 @@ class TrialAccessService:
             if isinstance(claimed, bool) or claimed < 0:
                 raise ValueError("invalid v1 claimed attempts")
             return (
-                TrialState(enabled=enabled),
+                _migrated(TrialState(enabled=enabled), old_consumed=claimed, schema_version=1),
                 True,
             )
-        if schema_version == 2:
-            normalized = dict(payload)
-            normalized.pop("schema_version", None)
-            normalized["schemaVersion"] = 3
-            preference = normalized.get(
-                "providerPreference", normalized.get("provider_preference")
-            )
-            if isinstance(preference, str):
-                normalized[
-                    "providerPreference"
-                ] = TrialProviderPreference(preference)
-            normalized.pop("provider_preference", None)
-            state = TrialState.model_validate(normalized)
-            return (
-                state.model_copy(
-                    update={
-                        "consumed_attempts": 0,
-                        "reservations": [],
-                        "committed_attempts": {},
-                    }
-                ),
-                True,
-            )
-        if schema_version != 3:
+        if schema_version not in (2, 3, 4, 5):
             raise ValueError("unknown trial state schema")
         normalized = dict(payload)
         normalized.pop("schema_version", None)
-        normalized["schemaVersion"] = 3
+        normalized["schemaVersion"] = 5
+        if schema_version != 5:
+            for key in ("bonusAttempts", "bonusGrants", "bonus_attempts", "bonus_grants"):
+                normalized.pop(key, None)
         preference = normalized.get(
             "providerPreference", normalized.get("provider_preference")
         )
@@ -538,6 +569,16 @@ class TrialAccessService:
             ] = TrialProviderPreference(preference)
         normalized.pop("provider_preference", None)
         state = TrialState.model_validate(normalized)
+        if schema_version in (2, 3):
+            return (
+                _migrated(state, old_consumed=state.consumed_attempts, schema_version=schema_version),
+                True,
+            )
+        if schema_version == 4:
+            return state.model_copy(update={
+                "consumed_attempts": min(state.consumed_attempts, TRIAL_GENERATION_LIMIT),
+                "reservations": [],
+            }), True
         if state.reservations:
             return state.model_copy(update={"reservations": []}), True
         return state, False
@@ -549,10 +590,27 @@ class TrialAccessService:
         )
 
 
+def _migrated(state: TrialState, *, old_consumed: int, schema_version: int) -> TrialState:
+    old_remaining = max(_LEGACY_TRIAL_LIMITS[schema_version] - old_consumed, 0)
+    new_remaining = min(old_remaining, TRIAL_GENERATION_LIMIT)
+    return state.model_copy(
+        update={
+            "consumed_attempts": TRIAL_GENERATION_LIMIT - new_remaining,
+            "reservations": [],
+            # Old commit snapshots recorded remainders under the old limit.
+            "committed_attempts": {
+                attempt: min(remaining, new_remaining)
+                for attempt, remaining in state.committed_attempts.items()
+            },
+        }
+    )
+
+
 __all__ = [
-    "TRIAL_BASE_URL",
+    "TRIAL_CHAT_BASE_URL",
     "TRIAL_CHAT_TIMEOUT_SECONDS",
     "TRIAL_GENERATION_LIMIT",
+    "TRIAL_IMAGE_BASE_URL",
     "TRIAL_IMAGE_MODEL",
     "TRIAL_IMAGE_TIMEOUT_SECONDS",
     "TRIAL_MAX_AUTOMATIC_RETRIES",

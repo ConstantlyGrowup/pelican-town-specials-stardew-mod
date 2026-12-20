@@ -9,6 +9,7 @@
 # version-drift gate (scripts/check_release_version.ps1) fails the build if the
 # requested version does not match packaging/pyinstaller/version_info.txt, so a
 # Release can never carry a mislabeled artifact.
+# v2.0.0 (2026-12-20): Desktop window, pixel tavern GUI, Menu Studio and one-click mod install.
 # v1.5.7 (2026-09-24): Ingredient mapping ships the local RAG path by default.
 # v1.5.3 (2026-09-02): Task 47 — public trial uses gpt-image-2 with five
 # opportunities; legacy trial state resets once on upgrade and personal settings stay unchanged.
@@ -20,9 +21,9 @@ on:
   workflow_call:
     inputs:
       version:
-        description: Release version without a leading v (e.g. 1.5.7)
+        description: Release version without a leading v (e.g. 2.0.0)
         required: false
-        default: '1.5.7'
+        default: '2.0.0'
         type: string
       telemetry_host:
         description: HTTPS origin for the public Release telemetry capture endpoint; empty keeps telemetry disabled.
@@ -40,8 +41,14 @@ on:
         default: false
         type: boolean
     secrets:
+      PTS_TRIAL_CHAT_API_KEY:
+        description: Key for the bundled chat and vision trial channel.
+        required: false
+      PTS_TRIAL_IMAGE_API_KEY:
+        description: Key for the bundled image generation trial channel.
+        required: false
       PTS_TRIAL_API_KEY:
-        description: Trial API key injected into the gitignored resources/trial/trial_api_key.txt bundle resource.
+        description: Compatibility fallback for trial channels without a dedicated secret.
         required: false
 
 permissions:
@@ -112,14 +119,26 @@ jobs:
       - name: Playwright fake E2E
         run: pnpm --dir frontend e2e
 
-      - name: Inject trial API key resource
+      - name: Inject trial API key resources
         shell: pwsh
         run: |
-          if ($env:PTS_TRIAL_API_KEY) {
-            New-Item -ItemType Directory -Force resources/trial | Out-Null
-            Set-Content -Path resources/trial/trial_api_key.txt -Value $env:PTS_TRIAL_API_KEY -NoNewline -Encoding ascii
+          $trialKeys = @{
+            'trial_chat_api_key.txt' = $env:PTS_TRIAL_CHAT_API_KEY
+            'trial_image_api_key.txt' = $env:PTS_TRIAL_IMAGE_API_KEY
+          }
+          foreach ($file in $trialKeys.Keys) {
+            $key = $trialKeys[$file]
+            if ([string]::IsNullOrWhiteSpace($key)) {
+              $key = $env:PTS_TRIAL_API_KEY
+            }
+            if (-not [string]::IsNullOrWhiteSpace($key)) {
+              New-Item -ItemType Directory -Force resources/trial | Out-Null
+              Set-Content -LiteralPath (Join-Path 'resources/trial' $file) -Value $key -NoNewline -Encoding ascii
+            }
           }
         env:
+          PTS_TRIAL_CHAT_API_KEY: ${{ secrets.PTS_TRIAL_CHAT_API_KEY }}
+          PTS_TRIAL_IMAGE_API_KEY: ${{ secrets.PTS_TRIAL_IMAGE_API_KEY }}
           PTS_TRIAL_API_KEY: ${{ secrets.PTS_TRIAL_API_KEY }}
 
       - name: Build Windows bundle

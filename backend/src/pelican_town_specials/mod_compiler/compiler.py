@@ -72,8 +72,14 @@ class ContentPatcherCompiler:
         spec: ExportSpec,
         dishes: list[ArchivedDish],
         staging: Path,
+        *,
+        display_author: str | None = None,
     ) -> ExportArtifact:
-        """Compile a content pack into an already-created staging directory."""
+        """Compile a content pack into an already-created staging directory.
+
+        ``display_author`` only fills the manifest's readable ``Author``; every
+        ID keeps the compiler's ASCII author name.
+        """
         report = validate_export_structure(spec, dishes)
         if not report.valid:
             raise ExportValidationError(report)
@@ -91,6 +97,7 @@ class ContentPatcherCompiler:
             pack_slug=pack_slug,
             version=spec.version,
             description=spec.description,
+            display_author=display_author,
         )
         content = build_content(
             author_name=self._author_name,

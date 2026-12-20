@@ -6,12 +6,13 @@
 # the notes always match the artifacts they describe.
 #
 # Run from anywhere; the script locates the repo root via $PSScriptRoot.
-#   pwsh -NoProfile -File scripts/generate_release_notes.ps1 -Version 1.5.7 -OutputFile RELEASE_NOTES.md
+#   pwsh -NoProfile -File scripts/generate_release_notes.ps1 -Version 2.0.0 -OutputFile RELEASE_NOTES.md
+# v2.0.0 (2026-12-20): Desktop window, pixel tavern GUI, Menu Studio and one-click mod install.
 # v1.5.7 (2026-09-24): Ingredient mapping ships the local RAG path by default.
 # v1.5.3 (2026-09-02): Task 47 public trial model/quota hotfix; personal settings unchanged.
 
 param(
-    [string]$Version = "1.5.7",
+    [string]$Version = "2.0.0",
     [string]$OutputFile = ""
 )
 
@@ -25,7 +26,17 @@ $body = @"
 感谢使用「鹈鹕镇新菜单」！这是一个本地运行、为《星露谷物语》生成自定义食谱
 内容包的桌面工具。
 
-## v$normalized / 原料映射升级
+## v$normalized / 像素酒馆大版本
+
+- 独立桌面窗口与全新像素酒馆界面，首页三主题轮播。
+- 问问 Gus 与料理蓝图 2.0：支持纯像素图菜品、蓝图画布拖拽与变换、Gus 原地换图。
+- 菜单工坊：纸张模板、多页翻书效果、菜单作者署名、海报导出与 .ptsmenu 分享。
+- 带进游戏：自动查找游戏目录，一键装进 Mods，并可直接用 SMAPI 启动；附七页图文手册。
+- 钓鱼等待区、鱼类图鉴、威利的徽章商店与成就奖励。
+- 对话/视觉与生图服务可分别配置。
+- 公共试用调整为 2 次基础额度，解锁「鹈鹕镇的致谢」后再获赠 1 次；开箱自带示范菜品与菜单。
+
+## v1.5.7 / 原料映射升级
 
 - 原料映射默认启用新的「本地检索 + 模型校验」链路，显著减少原料定位错误。
 - 检索资源不可用时自动回退到原有链路，不影响生成与打包。

@@ -1,17 +1,22 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
-import { apiClient, assetUrl, getCsrfToken } from "../../api/client";
-import { DownloadableImage } from "../../components/DownloadableImage";
+import { useLocation, useNavigate, useParams } from "react-router-dom";
+import { apiClient, getCsrfToken } from "../../api/client";
+import { isSupportedPhoto, uploadImage } from "../../api/uploadImage";
+import { DishVisuals } from "../../components/DishVisuals";
+import { PreviewOptionToggle } from "../../components/PreviewOptionToggle";
 import { GameObjectIcon } from "../../components/ui/GameAssetIcon";
 import { PixelModal } from "../../components/ui/PixelModal";
 import type { components } from "../../api/generated/schema";
 import { useCopy } from "../../i18n/locale";
+import { FishingWaitingSection, type GenerationOutcome } from "../fishing/FishingWaitingSection";
 import { GenerationError } from "../generation/GenerationError";
 import { GenerationProgress } from "../generation/GenerationProgress";
 import { GenerationTimingBadge } from "../generation/GenerationTimingBadge";
 import { TrialUsageBadge } from "../generation/TrialUsageBadge";
 import { useGeneration } from "../generation/useGeneration";
+import { ParchmentSkeleton } from "../../components/ui/ParchmentSkeleton";
+import { useCheckAchievements } from "../achievements/useAchievementWatcher";
 
 type DraftView = components["schemas"]["DraftView"];
 
@@ -25,6 +30,8 @@ type DraftView = components["schemas"]["DraftView"];
 // The transient action error stores a catalog key so a live message
 // re-localizes when the user switches the UI language (M7-T25-I18N-001).
 type ReviewMessageKey =
+  | "uploadHint"
+  | "uploadFailed"
   | "archiveFailed"
   | "discardFailed"
   | "providerPreferenceFailed";
@@ -33,7 +40,14 @@ export function AskGusReviewPage() {
   const { draftId } = useParams<{ draftId: string }>();
   const copy = useCopy();
   const navigate = useNavigate();
+  const { state: createChoice, pathname } = useLocation();
+  const initialPreview = createChoice?.generatePreview === true;
+  // Tech Pack T4D: /create hands over with autoStart so Gus starts right away.
+  const autoStart = createChoice?.autoStart === true;
+  const autoStartedDraftRef = useRef<string | null>(null);
+  const [startPreview, setStartPreview] = useState(initialPreview);
   const queryClient = useQueryClient();
+  const checkAchievements = useCheckAchievements();
   const [busy, setBusy] = useState(false);
   const [preferenceBusy, setPreferenceBusy] = useState(false);
   const [actionError, setActionError] = useState<ReviewMessageKey | null>(null);
@@ -42,6 +56,10 @@ export function AskGusReviewPage() {
   // is restored from the latest FAILED attempt (refresh / failed round) and
   // cleared when a round starts without one.
   const [regenerationInstructions, setRegenerationInstructions] = useState("");
+  const [regenerationPreview, setRegenerationPreview] = useState(false);
+  const photoInput = useRef<HTMLInputElement>(null);
+  const resultRef = useRef<HTMLDivElement>(null);
+  const errorRef = useRef<HTMLDivElement>(null);
 
   const query = useQuery({
     queryKey: ["draft", draftId],
@@ -100,15 +118,41 @@ export function AskGusReviewPage() {
       // in the controlled textarea would silently reuse it on the next
       // explicit full regeneration.
       setRegenerationInstructions("");
+      setRegenerationPreview(false);
       startedRoundDraftRef.current = null;
       restoredRoundRef.current = true;
     }
   }, [draftId, generation.phase]);
 
+  // A failed round rolls the draft back server-side (FAILED / previous result):
+  // refetch it so the status chip and the retry entries match.
+  const failedAttempt = generation.phase === "error" ? (generation.attemptId ?? "unknown") : null;
+  useEffect(() => {
+    if (failedAttempt && draftId) {
+      void queryClient.invalidateQueries({ queryKey: ["draft", draftId] });
+    }
+  }, [failedAttempt, draftId, queryClient]);
+
+  // Start the generation the create page asked for, exactly once: the ref
+  // guards StrictMode's double effects, and replacing the history entry drops
+  // the autoStart flag so a refresh never starts (or bills) a second round.
+  const loadedStatus = query.data?.status;
+  useEffect(() => {
+    if (!autoStart || !draftId || loadedStatus !== "DRAFT" || generation.phase !== "idle") {
+      return;
+    }
+    if (autoStartedDraftRef.current === draftId) {
+      return;
+    }
+    autoStartedDraftRef.current = draftId;
+    navigate(pathname, { replace: true, state: { generatePreview: initialPreview } });
+    generation.begin(undefined, initialPreview);
+  }, [autoStart, draftId, loadedStatus, generation, initialPreview, navigate, pathname]);
+
   function onRegenerate() {
     const instructions = regenerationInstructions.trim();
     startedRoundDraftRef.current = draftId ?? null;
-    generation.restart(instructions || undefined);
+    generation.restart(instructions || undefined, regenerationPreview);
     // This round owns its instruction from now on: do not re-restore an old
     // failed attempt's wording when the new round finishes.
     restoredRoundRef.current = true;
@@ -136,7 +180,10 @@ export function AskGusReviewPage() {
     // Keep the same checkpoint after a recoverable provider failure. The
     // explicit full-regenerate action below remains the restart=true path.
     startedRoundDraftRef.current = draftId ?? null;
-    generation.begin(instructions || undefined);
+    generation.begin(
+      instructions || undefined,
+      generation.generatePreview ?? initialPreview,
+    );
     restoredRoundRef.current = true;
   }
 
@@ -154,11 +201,11 @@ export function AskGusReviewPage() {
 
   /** Retry a failed round with the same wording (empty keeps old behavior). */
   function onRetry() {
-    if (generation.phase === "error") {
+    if (generation.phase === "error" || generation.phase === "cancelled") {
       retryCurrentRound();
       return;
     }
-    generation.begin();
+    generation.begin(undefined, initialPreview);
   }
 
   async function onArchive() {
@@ -178,6 +225,7 @@ export function AskGusReviewPage() {
       setActionError("archiveFailed");
       return;
     }
+    void checkAchievements();
     navigate(`/cookbook/${data.dishId}`);
   }
 
@@ -204,10 +252,7 @@ export function AskGusReviewPage() {
 
   if (query.isLoading) {
     return (
-      <main>
-        <h1>{copy.askGusReviewTitle}</h1>
-        <p>{copy.loading}</p>
-      </main>
+      <ParchmentSkeleton title={copy.askGusReviewTitle} />
     );
   }
 
@@ -230,19 +275,143 @@ export function AskGusReviewPage() {
     draft.status === "READY" ||
     draft.status === "FAILED";
   const canRetry = canGenerate || draft.status === "REVIEWABLE";
+  // A stream that already settled outranks a draft snapshot that has not been
+  // refetched yet (T4D: otherwise a failed round still reads as "running").
+  const streamSettled =
+    generation.phase === "error" || generation.phase === "success" || generation.phase === "cancelled";
   const running =
-    draft.status === "GENERATING" || draft.status === "REGENERATING";
+    (draft.status === "GENERATING" || draft.status === "REGENERATING") && !streamSettled;
   const terminal = draft.status === "ARCHIVED" || draft.status === "DISCARDED";
-  const previewUrl = assetUrl(draft.visuals?.previewAssetId);
-  const iconUrl = assetUrl(draft.visuals?.icon16AssetId);
   const visualName = draft.presentation?.displayName ?? copy.draftTitle;
-  const waitingForResult = !draft.presentation && !terminal;
+  // Tech Pack T4D: "Gus is looking" only while a round really runs; an idle,
+  // never-started draft gets a clear start card instead.
+  const activelyGenerating = streaming || running;
+  const autoStartPending = autoStart && autoStartedDraftRef.current !== draftId && draft.status === "DRAFT";
+  const waitingForResult = !draft.presentation && !terminal && activelyGenerating;
+  const idleUnstarted =
+    !terminal &&
+    !activelyGenerating &&
+    !autoStartPending &&
+    canGenerate &&
+    generation.phase !== "error";
+  // T3B: the new dish counts as served once the stream succeeded (the draft
+  // refetch may lag a moment) or, after a refresh, once the draft is reviewable.
+  const generationOutcome: GenerationOutcome = activelyGenerating
+    ? "running"
+    : generation.phase === "success" || (generation.phase === "idle" && draft.status === "REVIEWABLE")
+      ? "success"
+      : generation.phase === "error"
+        ? "error"
+        : generation.phase === "cancelled"
+          ? "cancelled"
+          : "idle";
+
+  // Tech Pack T7A: a failure with no earlier dish becomes Gus's kitchen notice
+  // inside the result panel; a failed regeneration keeps the old dish in view
+  // and shows a slim banner above it.
+  const failure = generation.phase === "error" ? generation.error : null;
+  const errorInPanel = Boolean(failure) && !draft.presentation;
+  const canReplace = draft.mode === "ASK_GUS" && !activelyGenerating &&
+    (draft.status === "DRAFT" || draft.status === "FAILED" || draft.status === "REVIEWABLE");
+  const choosePhoto = () => photoInput.current?.click();
+  const errorActions = {
+    onReplacePhoto: canReplace ? choosePhoto : undefined,
+    onRetry: canRetry ? onRetry : undefined,
+    onTakeover: canRetry ? onTakeoverPersonal : undefined,
+    onConfigure: canRetry ? onConfigurePersonal : undefined,
+    onDiscard: () => setConfirmingDiscard(true),
+    actionPending: busy || preferenceBusy,
+  };
+
+  async function replacePhoto(file?: File) {
+    if (!file || !draftId || !canReplace || busy || preferenceBusy) return;
+    if (!isSupportedPhoto(file)) {
+      setActionError("uploadHint");
+      return;
+    }
+    setBusy(true);
+    setActionError(null);
+    try {
+      const asset = await uploadImage(file);
+      const { data, error } = await apiClient.POST("/api/v1/drafts/{draft_id}/replace-photo", {
+        params: { path: { draft_id: draftId } },
+        body: { originalImageAssetId: asset.assetId },
+      });
+      if (error || !data) {
+        setActionError("uploadFailed");
+        return;
+      }
+      // A late refetch of the failed round must not overwrite the new source.
+      const queryKey = ["draft", draftId];
+      await queryClient.cancelQueries({ queryKey });
+      queryClient.setQueryData(queryKey, data);
+      void queryClient.invalidateQueries({ queryKey: ["drafts"] });
+      setRegenerationInstructions("");
+      restoredRoundRef.current = true;
+      startedRoundDraftRef.current = draftId;
+      const preview = generation.generatePreview ??
+        (draft.status === "REVIEWABLE" ? regenerationPreview : startPreview);
+      generation.restart(undefined, preview);
+    } catch {
+      setActionError("uploadFailed");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function onStart() {
+    if (generation.phase === "cancelled") {
+      retryCurrentRound();
+      return;
+    }
+    generation.begin(undefined, startPreview);
+  }
+
+  // Tech Pack T9B: Gus's progress sits beside the river in the waiting hub,
+  // which is on the page for exactly as long as a round runs.
+  const progressPanel = streaming ? (
+    <GenerationProgress
+      variant="panel"
+      currentStage={generation.currentStage}
+      succeededStages={generation.succeededStages}
+      skippedStages={generation.skippedStages}
+      totalStages={generation.totalStages}
+      preparingLabel={copy.preparingNewResult}
+      onCancel={generation.cancel}
+    />
+  ) : running ? (
+    <div className="status-banner status-warning">
+      <p>{copy.generationInProgress}</p>
+      <div className="status-banner__actions">
+        <button
+          className="btn"
+          type="button"
+          onClick={() => void queryClient.invalidateQueries({ queryKey: ["draft", draftId] })}
+        >
+          {copy.refreshDraft}
+        </button>
+        <button className="btn" type="button" onClick={() => void generation.cancel()}>
+          {copy.cancelGeneration}
+        </button>
+      </div>
+    </div>
+  ) : undefined;
 
   return (
     <main className="gus-page">
+      <input
+        ref={photoInput}
+        type="file"
+        hidden
+        accept="image/jpeg,image/png,image/webp"
+        onChange={(event) => {
+          const file = event.currentTarget.files?.[0];
+          event.currentTarget.value = "";
+          void replacePhoto(file);
+        }}
+      />
       <div className="page-header gus-page-header">
         <div>
-          <p className="eyebrow">{copy.eyebrowGusReview}</p>
           <h1>{copy.askGusReviewTitle}</h1>
         </div>
         <div className="gus-status-cluster">
@@ -255,91 +424,52 @@ export function AskGusReviewPage() {
           </div>
         </div>
       </div>
-      <p className="gus-subtitle">
-        {copy.draftSubtitleLine
-          .replace("{mode}", copy.modeLabel)
-          .replace("{modeValue}", copy.askGus)
-          .replace("{status}", copy.statusLabel)
-          .replace(
-            "{statusValue}",
-            copy.draftStatusLabels[draft.status] ?? draft.status,
-          )
-          .replace("{revision}", copy.revisionLabel)
-          .replace("{revisionValue}", String(draft.revision))}
-      </p>
 
-      {streaming && (
-        <GenerationProgress
-          currentStage={generation.currentStage}
-          succeededStages={generation.succeededStages}
-          totalStages={generation.totalStages}
-          preparingLabel={copy.preparingNewResult}
-          onCancel={generation.cancel}
-        />
-      )}
-      {generation.phase === "error" && generation.error && (
-        <GenerationError
-          error={generation.error}
-          onRetry={canRetry ? onRetry : undefined}
-          onTakeover={canRetry ? onTakeoverPersonal : undefined}
-          onConfigure={canRetry ? onConfigurePersonal : undefined}
-          onDiscard={() => setConfirmingDiscard(true)}
-          actionPending={busy || preferenceBusy}
-        />
+      {failure && !errorInPanel && (
+        <div ref={errorRef}>
+          <GenerationError error={failure} variant="banner" {...errorActions} />
+        </div>
       )}
       {generation.phase === "cancelled" && (
         <p className="status-banner status-warning">{copy.generationCancelled}</p>
       )}
-      {running && generation.phase !== "streaming" && (
-        <div className="status-banner status-warning">
-          <p>{copy.generationInProgress}</p>
-          <button
-            className="btn"
-            type="button"
-            onClick={() =>
-              void queryClient.invalidateQueries({ queryKey: ["draft", draftId] })
-            }
-          >
-            {copy.refreshDraft}
-          </button>
-          <button className="btn" type="button" onClick={() => void generation.cancel()}>
-            {copy.cancelGeneration}
-          </button>
-        </div>
-      )}
 
-      <div className="gus-layout">
+      <FishingWaitingSection
+        generationOutcome={generationOutcome}
+        progressPanel={progressPanel}
+        onShowResult={() =>
+          (generation.phase === "error" ? errorRef : resultRef).current?.scrollIntoView?.({
+            behavior: "smooth",
+            block: "start",
+          })
+        }
+        onRetryGeneration={canRetry ? onRetry : undefined}
+      />
+
+      {actionError && <div role="alert" className="status-banner status-error">{copy[actionError]}</div>}
+      <div className="gus-layout" ref={resultRef}>
         <section className="gus-preview" aria-label={copy.previewResourceAria.replace("{name}", visualName)}>
-          <div className="gus-preview__main">
-            {previewUrl ? (
-              <DownloadableImage
-                src={previewUrl}
-                alt={copy.previewImageAlt.replace("{name}", visualName)}
-                downloadName={`${visualName}${copy.previewDownloadSuffix}`}
-                style={{ maxWidth: "100%", height: "auto", display: "block" }}
-              />
-            ) : (
-              <img src="/assets/ui/unknown-dish.png" alt={copy.waitingPreviewAlt} />
-            )}
-          </div>
-          {iconUrl && (
-            <div className="gus-preview__icon">
-              <img
-                src={iconUrl}
-                alt={copy.iconImageAlt.replace("{name}", visualName)}
-                width={64}
-                height={64}
-              />
-              <span>{copy.iconMeta16}</span>
-            </div>
-          )}
+          <DishVisuals
+            name={visualName}
+            originalId={draft.source.originalImageAssetId}
+            previewId={draft.visuals?.previewAssetId}
+            iconId={draft.visuals?.icon16AssetId}
+            frameClass="gus-preview__main"
+          />
         </section>
 
-      <section className={`paper-panel gus-result-panel${waitingForResult ? " is-waiting" : ""}`}>
-        <div className="gus-result-heading">
-          <p className="eyebrow">{copy.eyebrowGusNotes}</p>
-          <img src="/assets/ui/gus-portrait-1.png" alt={copy.gusPortraitAlt} />
-        </div>
+      <section
+        className={`paper-panel gus-result-panel${waitingForResult ? " is-waiting" : ""}${idleUnstarted ? " is-unstarted" : ""}${errorInPanel ? " has-error" : ""}`}
+      >
+        {failure && errorInPanel ? (
+          <div ref={errorRef}>
+            <GenerationError error={failure} variant="card" {...errorActions} />
+          </div>
+        ) : (
+          <div className="gus-result-heading">
+            <img src="/assets/ui/gus-portrait-1.png" alt={copy.gusPortraitAlt} />
+          </div>
+        )}
         {draft.presentation && (
           <>
             <h2 className="result-title">{draft.presentation.displayName}</h2>
@@ -359,6 +489,29 @@ export function AskGusReviewPage() {
           }
         />
         <TrialUsageBadge fact={generation.trialUsage} />
+        {draft.provenance?.generationSource === "CACHE_REUSED" && (
+          <p className="sample-draft-badge">{copy.sampleDraftBadge}</p>
+        )}
+        {idleUnstarted && (
+          <div className="gus-start-card" role="region" aria-labelledby="gus-start-title">
+            <img src="/assets/ui/gus-portrait-2.png" alt="" />
+            <h2 id="gus-start-title">
+              {draft.status === "FAILED" ? copy.gusStartRetryTitle : copy.gusStartTitle}
+            </h2>
+            <p>{draft.status === "FAILED" ? copy.gusStartRetryMessage : copy.gusStartMessage}</p>
+            {draft.status !== "FAILED" && (
+              <PreviewOptionToggle checked={startPreview} onChange={setStartPreview} disabled={busy} />
+            )}
+            <button className="btn btn-primary gus-start-card__button" type="button" onClick={onStart} disabled={busy}>
+              {draft.status === "FAILED" ? copy.retryGeneration : copy.startGeneration}
+            </button>
+            {canReplace && draft.status === "FAILED" && (
+              <button className="btn" type="button" onClick={choosePhoto} disabled={busy || preferenceBusy}>
+                {copy.replacePhoto}
+              </button>
+            )}
+          </div>
+        )}
         {waitingForResult && (
           <div className="gus-waiting-note" role="status" aria-live="polite">
             <img src="/assets/ui/gus-portrait-1.png" alt={copy.gusName} />
@@ -396,25 +549,13 @@ export function AskGusReviewPage() {
         </p>
       )}
 
-      {canGenerate && (
-        <button
-          className="btn btn-primary"
-          type="button"
-          onClick={generation.begin}
-          disabled={streaming || busy}
-        >
-          {draft.status === "FAILED" ? copy.retryGeneration : copy.startGeneration}
-        </button>
-      )}
-
       {draft.status === "REVIEWABLE" && (
         <div className="card gus-actions">
-          <div className="gus-regenerate-instructions">
-            <label htmlFor="regeneration-instructions">
-              {copy.regenerationInstructionsLabel}
-            </label>
+          <details className="gus-regenerate-instructions more-options">
+            <summary>{copy.regenerationInstructionsLabel}</summary>
             <textarea
               id="regeneration-instructions"
+              aria-label={copy.regenerationInstructionsLabel}
               value={regenerationInstructions}
               maxLength={500}
               rows={2}
@@ -424,10 +565,12 @@ export function AskGusReviewPage() {
               }
               disabled={busy || streaming}
             />
-            <small className="gus-regenerate-instructions__hint">
-              {copy.regenerationInstructionsHint}
-            </small>
-          </div>
+          </details>
+          <PreviewOptionToggle
+            checked={regenerationPreview}
+            onChange={setRegenerationPreview}
+            disabled={busy || streaming}
+          />
           <div className="gus-actions__row">
             <button
               className="btn btn-primary"
@@ -452,7 +595,6 @@ export function AskGusReviewPage() {
         </div>
       )}
 
-      {actionError && <div className="status-banner status-error">{copy[actionError]}</div>}
       {confirmingDiscard && (
         <PixelModal
           title={copy.rejectDraftTitle}

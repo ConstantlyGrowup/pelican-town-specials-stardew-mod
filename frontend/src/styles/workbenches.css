@@ -1,0 +1,1992 @@
+/* The portal, scene selector and in-game card use the existing tavern tokens. */
+.home-page {
+  max-width: min(1240px, max(900px, 139vh));
+}
+
+.home-portal-grid,
+.scene-switch,
+.blueprint-start {
+  display: grid;
+  gap: 14px;
+}
+
+.home-portal-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 14px 0 28px;
+}
+
+.home-portal-grid a,
+.scene-switch button {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+  color: var(--pts-ink);
+  font-family: var(--pts-font-pixel);
+  text-decoration: none;
+  /* T7A: solid malt paper with a fine wood edge instead of a glossy gradient. */
+  background: #fbf1df;
+  border: 1.5px solid rgba(103, 45, 27, 0.24);
+  border-radius: var(--pts-radius-card);
+  box-shadow: inset 0 1px 0 rgba(255, 252, 245, 0.7), 0 3px 0 #c9a47c, var(--pts-shadow-soft);
+  transition: transform var(--pts-motion-fast), border-color var(--pts-motion-fast), box-shadow var(--pts-motion-fast);
+}
+
+.home-portal-grid a {
+  padding: 16px 10px;
+  font-size: 16px;
+  line-height: 1.5;
+  color: var(--pts-wood-deep);
+}
+
+.home-portal-grid img,
+.scene-switch img,
+.cookbook-tab img,
+.coachmark img {
+  image-rendering: pixelated;
+}
+
+.home-portal-grid strong {
+  display: block;
+  font-size: clamp(20px, 2.2vw, 27px);
+  color: var(--pts-ink);
+  line-height: 1.25;
+}
+
+.home-portal-grid a:is(:hover, :focus-visible) {
+  transform: translateY(-2px);
+  background: #fdecc8;
+  border-color: #9a5524;
+  box-shadow: inset 0 1px 0 rgba(255, 252, 245, 0.7), 0 3px 0 #8a4a1e, 0 6px 16px rgba(53, 24, 16, 0.12);
+}
+
+/* T7A: the chosen scene is a warm gold wooden sign. */
+.scene-switch button[aria-pressed="true"] {
+  transform: translateY(-2px);
+  background: #f9e4b2;
+  border: 2px solid #9a5524;
+  box-shadow: inset 0 1px 0 rgba(255, 252, 245, 0.7), 0 3px 0 #8a4a1e;
+}
+
+.draft-card-main > span:last-child {
+  min-width: 0;
+}
+
+.icon-remove {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid var(--pts-line-strong);
+  border-radius: 50%;
+  background: var(--pts-surface);
+  font: 20px/1 var(--pts-font-pixel);
+  color: var(--pts-wood-deep);
+}
+
+.icon-remove:is(:hover, :focus-visible) {
+  background: var(--pts-danger-bg);
+  color: var(--pts-danger);
+}
+
+@media (hover: hover) {
+  .draft-card:not(:hover, :focus-within) .icon-remove,
+  .cookbook-slot-item:not(:hover, :focus-within) .cookbook-select:not(:checked),
+  .sample-card:not(:hover, :focus-visible) .sample-card__cta {
+    opacity: 0;
+  }
+}
+
+/* Creation counter */
+.create-page { max-width: 1040px; }
+.creation-heading { text-align: center; margin-bottom: 22px; }
+.creation-heading h1 {
+  margin: 0 0 16px;
+  font: 26px/1.2 var(--pts-font-pixel);
+}
+.scene-switch {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  max-width: 570px;
+  margin: auto;
+}
+.scene-switch button {
+  gap: 10px;
+  padding: 8px 12px;
+  font-size: 21px;
+}
+.scene-switch button[aria-pressed="false"] {
+  background: #fbf1df;
+  border-color: rgba(103, 45, 27, 0.24);
+  box-shadow: inset 0 1px 0 rgba(255, 252, 245, 0.7), 0 2px 0 #d8bd98;
+}
+.scene-switch button:hover { border-color: var(--pts-honey); }
+.gus-tray,
+.blueprint-start { margin-bottom: 18px; }
+.blueprint-start { grid-template-columns: 1.2fr 1fr; }
+.blueprint-start__draw,
+.photo-tray {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 14px;
+  min-width: 0;
+  min-height: clamp(220px, 32vh, 340px);
+  padding: 14px;
+  text-align: center;
+}
+/* T7A: A6 16-bit icons at a whole 2x scale (32px art -> 64px). */
+.blueprint-start__icon,
+.photo-tray__icon {
+  width: 64px;
+  height: 64px;
+  image-rendering: pixelated;
+  transition: transform var(--pts-motion-fast) ease-out;
+}
+.blueprint-start__draw:hover .blueprint-start__icon,
+.photo-tray:is(:hover, :focus-within) .photo-tray__icon {
+  transform: translateY(-3px);
+}
+.photo-tray {
+  position: relative;
+  border: 2px dashed var(--pts-wood-mid);
+  border-radius: var(--pts-radius-card);
+  background: var(--pts-paper);
+  cursor: pointer;
+  transition: box-shadow var(--pts-motion-fast);
+}
+.photo-tray > * { pointer-events: none; }
+.photo-tray:is(:hover, :focus-within, [data-dragging="true"]) {
+  border-color: var(--pts-sage-border);
+  box-shadow: var(--pts-focus-ring);
+  background: var(--pts-highlight);
+}
+.photo-tray strong {
+  font: 22px/1.3 var(--pts-font-pixel);
+  overflow-wrap: anywhere;
+}
+.photo-tray img {
+  max-width: 100%;
+  max-height: 30vh;
+  border-radius: var(--pts-radius-control);
+  object-fit: contain;
+}
+.tray-actions,
+.sample-strip__heading,
+.collection-top,
+.codex-ledger {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.tray-actions { margin-top: 16px; }
+.tray-actions .preview-option { margin: 0; }
+.tray-actions .btn-primary { margin-left: auto; }
+.gus-note {
+  margin-top: 12px;
+  width: 100%;
+  min-height: 0;
+  animation: slide-in 180ms ease-out;
+}
+.sample-strip__list { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.sample-card {
+  position: relative;
+  display: block;
+  padding: 0;
+  overflow: hidden;
+  aspect-ratio: 1.9;
+  isolation: isolate;
+}
+.sample-card img {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  transition: transform var(--pts-motion-game);
+}
+.sample-card:is(:hover, :focus-visible) { outline: 3px solid var(--pts-honey); }
+.sample-card:is(:hover, :focus-visible) img { transform: scale(1.04); }
+.sample-card__body {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  position: absolute;
+  inset: auto 0 0;
+  padding: 28px 12px 12px;
+  color: white;
+  background: linear-gradient(transparent, #341a10f2);
+  font: 18px/1.35 var(--pts-font-display);
+}
+.sample-card__cta {
+  background: var(--pts-sage-deep);
+  font-size: 15px;
+  border-radius: var(--pts-radius-round);
+  transition: opacity var(--pts-motion-fast);
+}
+
+/* One short hint, then all the space goes back to the canvas. */
+.coachmark {
+  display: flex;
+  align-items: center;
+  justify-self: start;
+  gap: 8px;
+  width: fit-content;
+  max-width: 100%;
+  padding: 4px 8px;
+  color: var(--pts-ink);
+  background: var(--pts-highlight);
+  border: 1px solid var(--pts-honey);
+  border-radius: 20px;
+  box-shadow: var(--pts-shadow-pixel-small);
+  transition: opacity 160ms, transform 160ms;
+}
+.pixel-canvas:focus-visible .pixel-cell[data-cursor] {
+  outline: 2px solid #fff;
+  outline-offset: -3px;
+  box-shadow: inset 0 0 0 4px var(--pts-wood-deep);
+}
+.pixel-studio > .coachmark { margin-bottom: 12px; }
+@media (min-width: 840px) {
+  /* Share the step tabs' row so dismissing the hint never shifts a brush stroke. */
+  .blueprint-step--draw { position: relative; }
+  .blueprint-step--draw .coachmark {
+    position: absolute;
+    bottom: calc(100% + 18px);
+    right: 0;
+    margin: 0;
+  }
+}
+.coachmark[data-leaving="true"] { opacity: 0; transform: translateY(-5px); pointer-events: none; }
+.coachmark .icon-remove { width: 24px; height: 24px; font-size: 16px; }
+.stardew-dish {
+  min-width: 0;
+  padding: 18px;
+  overflow-wrap: anywhere;
+  background: linear-gradient(140deg, #ffe7b5, #f7d393);
+  color: #522914;
+  border: 3px solid #6c361b;
+  border-radius: 13px;
+  box-shadow: inset 0 0 0 3px #d48e47, inset 0 0 0 5px #fff1c5, 0 4px 0 #713e2538;
+  font: 18px/1.4 var(--pts-font-pixel);
+}
+.stardew-dish header,
+.stardew-dish__stats,
+.stardew-dish ul {
+  display: flex;
+  align-items: center;
+  gap: 8px 16px;
+}
+.stardew-dish header { padding-bottom: 10px; border-bottom: 2px solid #b96d374d; }
+.stardew-dish h2 { margin: 0; font: 24px/1.25 var(--pts-font-pixel); }
+.stardew-dish header div span { color: #45662b; }
+.stardew-dish__slot {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 72px;
+  height: 72px;
+  border-radius: 10px;
+  background: #b96d371f;
+  box-shadow: inset 0 2px 0 #6c361b40;
+  image-rendering: pixelated;
+}
+.stardew-dish p { margin: 12px 0; white-space: pre-line; }
+.stardew-dish__stats,
+.stardew-dish ul { flex-wrap: wrap; margin: 10px 0 0; }
+.stardew-dish ul { padding: 10px 0 0; border-top: 2px solid #b96d374d; list-style: none; }
+.stardew-dish__stats > span,
+.stardew-dish li { display: inline-flex; gap: 6px; align-items: center; }
+.blueprint-sidebar { min-width: 0; gap: 12px; }
+.blueprint-sidebar .preview-frame { padding: 8px; }
+.blueprint-sidebar .blueprint-dish-visual img { max-height: 150px; object-fit: contain; }
+.blueprint-sidebar .dish-visuals__thumbs { gap: 6px; }
+.blueprint-sidebar .dish-visuals__thumb {
+  width: auto;
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 4px;
+  overflow-wrap: anywhere;
+}
+.blueprint-sidebar .dish-visuals__thumb img { height: 48px; }
+.blueprint-visual-paths .btn { width: 100%; white-space: normal; }
+.blueprint-form .field textarea { min-height: 68px; }
+.blueprint-form .recipe-ingredients li { padding-block: 4px; }
+.recipe-ingredients li > span { min-width: 0; overflow-wrap: anywhere; }
+.blueprint-form .recipe-ingredients input[type="number"] { width: 68px; }
+.more-options summary {
+  cursor: pointer;
+  color: var(--pts-wood-deep);
+  font: 17px/1.4 var(--pts-font-pixel);
+}
+.more-options[open] summary { margin-bottom: 12px; }
+
+/* Collections */
+.collection-top { margin-bottom: 16px; justify-content: space-between; }
+.cookbook-tabs { margin: 0; }
+.cookbook-tab {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: 19px;
+}
+.cookbook-slot-item .dish-slot { width: 100%; }
+.cookbook-slot-item .dish-slot__name { font-size: 17px; }
+.cookbook-feature { min-height: 0; }
+.cookbook-slot-item input.cookbook-select {
+  appearance: none;
+  position: absolute;
+  z-index: 1;
+  inset: 6px auto auto 6px;
+  width: 25px;
+  height: 25px;
+  min-height: 0;
+  padding: 0;
+  margin: 0;
+  cursor: pointer;
+  background: var(--pts-paper);
+  border: 2px solid var(--pts-wood-mid);
+  border-radius: 50%;
+  box-shadow: var(--pts-shadow-pixel-small);
+  transition: opacity var(--pts-motion-fast);
+}
+.cookbook-slot-item input.cookbook-select:checked {
+  background: var(--pts-sage);
+  border-color: var(--pts-sage-border);
+}
+.cookbook-select:checked::after {
+  content: "";
+  display: block;
+  width: 6px;
+  height: 11px;
+  margin: 2px 6px;
+  border: solid white;
+  border-width: 0 3px 3px 0;
+  transform: rotate(45deg);
+}
+.cookbook-page:has(.selection-bar) { padding-bottom: 110px; }
+.selection-bar {
+  position: fixed;
+  inset: auto 0 18px;
+  z-index: 15;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  width: fit-content;
+  max-width: calc(100% - 24px);
+  margin: auto;
+  padding: 10px 16px;
+  border: 2px solid var(--pts-wood-mid);
+  border-radius: var(--pts-radius-round);
+  box-shadow: var(--pts-shadow-raised);
+  background: var(--pts-ivory);
+  animation: slide-in var(--pts-motion-game) ease-out;
+}
+.selection-bar strong { font: 18px/1.3 var(--pts-font-pixel); margin-inline: 8px; }
+.selection-bar [role="alert"] { color: var(--pts-danger); }
+@keyframes slide-in {
+  from { transform: translateY(12px); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}
+.codex-fish__grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.codex-fish__card { padding: 0; }
+.codex-fish__card > .game-tooltip-anchor { width: 100%; }
+.codex-fish__card .fish-specimen {
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 6px;
+  width: 100%;
+  padding: 12px 6px;
+  border-radius: inherit;
+  font: 18px/1.2 var(--pts-font-pixel);
+  cursor: help;
+}
+.fish-specimen:is(:hover, :focus-visible) { background: var(--pts-highlight); }
+.codex-fish__card .fish-specimen > span { font-size: 16px; }
+.codex-ledger { margin-bottom: 14px; font: 18px/1.2 var(--pts-font-pixel); }
+.codex-ledger h2 { margin: 0; }
+.codex-ledger .codex-summary__gold { margin-left: auto; }
+
+/* Menu studio */
+.menu-summary__open { grid-template-columns: minmax(72px, 32%) minmax(0, 1fr); }
+.menu-summary__thumb { width: 100%; }
+.menu-summary__open:hover strong { color: var(--pts-wood-deep); text-decoration: underline; }
+.menu-editor-header { align-items: center; }
+.menu-editor-header h1,
+.menu-summary strong { overflow-wrap: anywhere; }
+.menu-export { position: relative; }
+.menu-export__options {
+  position: absolute;
+  z-index: 12;
+  top: calc(100% + 6px);
+  right: 0;
+  display: grid;
+  min-width: max-content;
+  padding: 6px;
+  border: 1px solid var(--pts-line-strong);
+  border-radius: var(--pts-radius-control);
+  background: var(--pts-ivory);
+  box-shadow: var(--pts-shadow-raised);
+}
+.menu-export__options button {
+  padding: 10px 12px;
+  text-align: left;
+  color: var(--pts-ink);
+  background: transparent;
+  border: 0;
+  border-radius: var(--pts-radius-small);
+  font: 16px/1.3 var(--pts-font-display);
+}
+.menu-export__options button:is(:hover, :focus-visible) { background: var(--pts-inset); }
+.menu-export__options button:disabled { opacity: .5; }
+.menu-gestures {
+  display: grid;
+  gap: 12px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+  font: 18px/1.4 var(--pts-font-pixel);
+}
+.menu-gestures li { display: flex; align-items: center; gap: 12px; }
+.menu-gestures span {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  color: var(--pts-wood-deep);
+  background: var(--pts-inset);
+  border-radius: 10px;
+  font-size: 24px;
+}
+.menu-card > .game-tooltip-anchor {
+  position: absolute;
+  top: -18px;
+  right: -18px;
+  z-index: 3;
+}
+.menu-card .menu-card__remove {
+  position: static;
+  display: block;
+  opacity: 0;
+}
+.menu-card:is(:hover, .is-selected, :focus-within) .menu-card__remove { opacity: 1; }
+.settings-provider-actions .more-options { flex: 1 1 auto; min-width: 0; margin-bottom: 12px; }
+.settings-channel .settings-key-status { font-size: 14px; }
+.settings-channel .panel-section-heading { flex-wrap: wrap; gap: 8px; }
+.settings-language-panel { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; }
+.settings-language-panel .panel-section-heading { margin: 0; }
+@media (min-width: 920px) {
+  .settings-page form {
+    display: grid;
+    gap: 16px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .settings-channel { margin-bottom: 0; display: flex; flex-direction: column; }
+  .settings-key-field { margin-top: auto; }
+  .settings-provider-actions {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    grid-column: 1 / -1;
+  }
+  .settings-provider-actions .more-options { margin: 0; }
+  .settings-provider-actions .settings-form { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .settings-channel .settings-form .field:first-child { grid-column: 1 / -1; }
+  .settings-reuse-button { align-self: start; }
+}
+@media (min-width: 841px) and (max-width: 1120px) {
+  .blueprint-layout { grid-template-columns: minmax(290px, 1fr) minmax(0, 1.55fr); }
+  .cookbook-layout { grid-template-columns: 1.5fr 1fr; }
+}
+@media (max-width: 840px) {
+  .sample-card { aspect-ratio: 1.15; }
+  .home-portal-grid a { gap: 8px; flex-direction: column; text-align: center; }
+  .menu-editor { grid-template-columns: minmax(0, 1fr); }
+  .menu-panel { max-height: none; }
+  .menu-side { position: static; }
+  .menu-editor-header { flex-direction: column; align-items: start; gap: 12px; }
+  .menu-toolbar { justify-content: start; }
+  .menu-gestures { display: flex; flex-wrap: wrap; }
+  .codex-fish__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 640px) {
+  .home-portal-grid,
+  .blueprint-start,
+  .sample-strip__list { grid-template-columns: minmax(0, 1fr); }
+  .home-portal-grid a {
+    justify-content: start;
+    flex-direction: row;
+    gap: 18px;
+    padding: 8px 14px;
+    text-align: start;
+  }
+  .home-portal-grid img { width: 48px; height: 48px; }
+  .scene-switch { gap: 8px; }
+  .scene-switch button { font-size: 18px; flex-direction: column; gap: 4px; padding-inline: 4px; }
+  .scene-switch img { width: 36px; height: 36px; }
+  .sample-card { aspect-ratio: 2; }
+  .tray-actions { justify-content: center; }
+  .tray-actions .btn-primary { width: 100%; margin: 0; }
+  .tray-actions .preview-option { justify-content: center; }
+  .photo-tray { min-height: 180px; }
+  .blueprint-start .photo-tray { min-height: 140px; }
+  .cookbook-tabs { width: 100%; }
+  .cookbook-tab { flex: 1; padding: 6px; font-size: 16px; flex-direction: column; }
+  .selection-bar { border-radius: var(--pts-radius-card); gap: 6px; padding: 10px; }
+  .selection-bar strong { width: 100%; text-align: center; }
+  .selection-bar .btn { padding: 6px; min-width: 0; font-size: 15px; }
+  .menu-toolbar { position: relative; }
+  .menu-export { position: static; }
+  .menu-export__options { right: auto; left: 0; }
+  .menu-panel, .menu-stage, .menu-fieldset, .menu-toolbar { min-width: 0; max-width: 100%; }
+  .blueprint-form .recipe-ingredients li { flex-wrap: wrap; gap: 6px; }
+  .settings-channel .settings-key-actions .btn { white-space: normal; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .selection-bar, .gus-note { animation: none; }
+  .coachmark, .home-portal-grid a, .sample-card img { transition: none; }
+}
+
+/* ==========================================================================
+   Tech Pack T7A: tactile pixel wood-sign buttons and notices.
+   Every .btn has a 2px top light, a 3px solid base and sinks 2px on press.
+   Loaded after global.css, so these settle the button family.
+   ========================================================================== */
+.btn {
+  border: 1.5px solid #b78c63;
+  border-radius: 8px;
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.72), 0 3px 0 #b78c63, 0 5px 12px rgba(53, 24, 16, 0.08);
+  transition:
+    background var(--pts-motion-fast) ease-out,
+    box-shadow 90ms ease-out,
+    transform 90ms ease-out;
+}
+
+.btn:hover:not(:disabled),
+.btn:focus-visible:not(:disabled) {
+  background: #fdecc8;
+  transform: translateY(-1px);
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.72), 0 4px 0 #b78c63, 0 7px 14px rgba(53, 24, 16, 0.12);
+}
+
+.btn:focus-visible {
+  outline: 2px solid var(--pts-honey);
+  outline-offset: 3px;
+}
+
+.btn-primary {
+  color: #ffffff;
+  background: #4e8a37;
+  border: 1.5px solid #2f5a1f;
+  box-shadow: inset 0 2px 0 rgba(196, 242, 168, 0.36), 0 3px 0 #2f5a1f, 0 5px 14px rgba(47, 90, 31, 0.22);
+}
+
+.btn-primary:hover:not(:disabled),
+.btn-primary:focus-visible:not(:disabled) {
+  background: #599a40;
+  box-shadow: inset 0 2px 0 rgba(196, 242, 168, 0.36), 0 4px 0 #2f5a1f, 0 7px 16px rgba(47, 90, 31, 0.26);
+}
+
+.btn-secondary {
+  color: #ffffff;
+  background: #b85d32;
+  border: 1.5px solid #783516;
+  box-shadow: inset 0 2px 0 rgba(255, 214, 178, 0.32), 0 3px 0 #783516;
+}
+
+.btn-secondary:hover:not(:disabled),
+.btn-secondary:focus-visible:not(:disabled) {
+  color: #ffffff;
+  background: #c4693c;
+  box-shadow: inset 0 2px 0 rgba(255, 214, 178, 0.32), 0 4px 0 #783516;
+}
+
+.btn-danger {
+  color: #ffffff;
+  background: #b53d32;
+  border: 1.5px solid #752019;
+  box-shadow: inset 0 2px 0 rgba(255, 200, 194, 0.3), 0 3px 0 #752019;
+}
+
+.btn-danger:hover:not(:disabled),
+.btn-danger:focus-visible:not(:disabled) {
+  color: #ffffff;
+  background: #c2473b;
+  box-shadow: inset 0 2px 0 rgba(255, 200, 194, 0.3), 0 4px 0 #752019;
+}
+
+.btn-ai-assist {
+  color: var(--pts-ink);
+  background: #f6c76a;
+  border: 1.5px solid #9a5524;
+  box-shadow: inset 0 2px 0 rgba(255, 246, 214, 0.6), 0 3px 0 #9a5524;
+}
+
+.btn-ai-assist:hover:not(:disabled),
+.btn-ai-assist:focus-visible:not(:disabled) {
+  background: #f2b644;
+  box-shadow: inset 0 2px 0 rgba(255, 246, 214, 0.6), 0 4px 0 #9a5524;
+}
+
+/* Ghost buttons stay light: a soft hover wash, no solid base. */
+.btn-ghost,
+.btn-ghost:hover:not(:disabled),
+.btn-ghost:focus-visible:not(:disabled) {
+  border-color: transparent;
+  box-shadow: none;
+  transform: none;
+}
+
+.btn-ghost {
+  background: transparent;
+}
+
+.btn-ghost:hover:not(:disabled),
+.btn-ghost:focus-visible:not(:disabled) {
+  background: rgba(253, 236, 200, 0.7);
+}
+
+/* The click: sink 2px and squash the 3px base to 1px. */
+.btn:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.5), 0 1px 0 #b78c63;
+}
+
+.btn-primary:active:not(:disabled) {
+  box-shadow: inset 0 2px 0 rgba(196, 242, 168, 0.3), 0 1px 0 #2f5a1f;
+}
+
+.btn-secondary:active:not(:disabled) {
+  box-shadow: inset 0 2px 0 rgba(255, 214, 178, 0.28), 0 1px 0 #783516;
+}
+
+.btn-danger:active:not(:disabled) {
+  box-shadow: inset 0 2px 0 rgba(255, 200, 194, 0.26), 0 1px 0 #752019;
+}
+
+.btn-ai-assist:active:not(:disabled) {
+  box-shadow: inset 0 2px 0 rgba(255, 246, 214, 0.5), 0 1px 0 #9a5524;
+}
+
+.btn-ghost:active:not(:disabled) {
+  transform: none;
+  box-shadow: none;
+}
+
+.btn:disabled {
+  transform: none;
+  box-shadow: 0 1px 0 rgba(103, 45, 27, 0.18);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btn,
+  .btn:hover:not(:disabled),
+  .btn:focus-visible:not(:disabled),
+  .btn:active:not(:disabled),
+  .scene-switch button,
+  .home-portal-grid a {
+    transform: none;
+    transition: none;
+  }
+}
+
+/*
+ * Notices: copy first, actions on their own row, never squeezed into columns.
+ * A 4px inner colour bar replaces the thick left border that bent around
+ * the rounded corner.
+ */
+.status-banner {
+  --status-color: var(--pts-wood);
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  padding: 12px 16px 12px 20px;
+  overflow: hidden;
+  border: 1.5px solid rgba(103, 45, 27, 0.2);
+  border-radius: var(--pts-radius-card);
+  box-shadow: none;
+}
+
+.status-banner::before {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 4px;
+  content: "";
+  background: var(--status-color);
+}
+
+.status-banner > p,
+.status-banner > .generation-error__body {
+  flex: 1 1 260px;
+  min-width: 0;
+  margin: 0;
+}
+
+.status-banner__actions,
+.generation-error__actions {
+  display: flex;
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.status-warning {
+  --status-color: var(--pts-warning);
+  border-color: rgba(154, 100, 23, 0.32);
+}
+
+.status-error {
+  --status-color: var(--pts-danger);
+  border-color: rgba(163, 57, 44, 0.3);
+}
+
+.status-success {
+  --status-color: var(--pts-success);
+  border-color: rgba(77, 133, 56, 0.3);
+}
+
+.status-info {
+  --status-color: var(--pts-info);
+  border-color: rgba(58, 110, 140, 0.3);
+}
+
+.generation-error__body {
+  display: grid;
+  gap: 6px;
+}
+
+.generation-error__message {
+  margin: 0;
+  color: var(--pts-ink);
+  font-weight: 600;
+}
+
+.generation-error__saved {
+  justify-self: start;
+  margin: 0;
+  padding: 2px 10px;
+  color: var(--pts-success);
+  font-size: 13px;
+  background: var(--pts-success-bg);
+  border: 1px solid rgba(77, 133, 56, 0.3);
+  border-radius: var(--pts-radius-round);
+}
+
+/* Gus's kitchen notice: the failure card inside the result panel. */
+.generation-error--card {
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+  width: min(100%, 460px);
+  margin: 8px auto;
+  padding: 22px 22px 20px;
+  text-align: center;
+  background: var(--pts-paper);
+  border: 1.5px solid rgba(103, 45, 27, 0.24);
+  border-radius: var(--pts-radius-card);
+  box-shadow: inset 0 1px 0 rgba(255, 252, 245, 0.7), 0 3px 0 #e2c9a4;
+}
+
+.generation-error--card .generation-error__portrait {
+  width: 64px;
+  height: 64px;
+  image-rendering: pixelated;
+}
+
+.generation-error--card .generation-error__title {
+  margin: 0;
+  font-size: 18px;
+}
+
+.generation-error--card .generation-error__body {
+  justify-items: center;
+}
+
+.generation-error--card .generation-error__saved {
+  justify-self: center;
+}
+
+.generation-error--card .generation-error__actions {
+  justify-content: center;
+}
+
+.gus-result-panel.has-error {
+  display: grid;
+  align-content: center;
+  align-self: stretch;
+  min-height: clamp(280px, 40vh, 420px);
+}
+
+.menus-import__icon {
+  width: 32px;
+  height: 32px;
+  margin: -6px 0;
+  image-rendering: pixelated;
+}
+
+.menus-empty__icon {
+  width: 64px;
+  height: 64px;
+  image-rendering: pixelated;
+}
+
+/* ------------------------------------------------------------------------- *
+ * Tech Pack T7C: achievement toasts, menu unboxing, achievement wall,
+ * Menu Studio back link and a readable "saved" state.
+ * ------------------------------------------------------------------------- */
+
+/* Steam x Stardew unlock toast (bottom-right of the window). */
+.achievement-toast-region {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 1200;
+  display: grid;
+  justify-items: end;
+  pointer-events: none;
+}
+
+.achievement-toast {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  width: min(360px, calc(100vw - 40px));
+  color: #fff7ea;
+  background: #3a1b12;
+  border: 2px solid #dba858;
+  border-radius: 14px;
+  box-shadow:
+    inset 0 0 0 3px #3a1b12,
+    inset 0 0 0 4px rgba(219, 168, 88, 0.55),
+    0 12px 28px rgba(31, 10, 4, 0.28),
+    0 4px 0 #24100a;
+  pointer-events: auto;
+  animation: pts-toast-in 380ms cubic-bezier(0.2, 0.9, 0.3, 1.15) both;
+}
+
+.achievement-toast.is-leaving {
+  animation: pts-toast-out 260ms ease-in both;
+}
+
+.achievement-toast__card {
+  display: grid;
+  flex: 1;
+  grid-template-columns: 56px minmax(0, 1fr);
+  gap: 12px;
+  align-items: center;
+  min-width: 0;
+  padding: 12px 4px 12px 14px;
+  color: inherit;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  border-radius: 12px;
+}
+
+.achievement-toast__card:focus-visible {
+  outline: 2px solid #dba858;
+  outline-offset: -4px;
+}
+
+.achievement-toast__badge {
+  width: 48px;
+  height: 48px;
+  image-rendering: pixelated;
+  background: #5c2f1f;
+  border-radius: 10px;
+  box-shadow: 0 0 0 2px #dba858;
+  animation: pts-badge-bounce 640ms 180ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+.achievement-toast__text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.achievement-toast__kicker {
+  color: #dba858;
+  font: 13px/1.3 var(--pts-font-pixel);
+  letter-spacing: 0.04em;
+}
+
+.achievement-toast__title {
+  color: #fff7ea;
+  font: 19px/1.25 var(--pts-font-pixel);
+  overflow-wrap: anywhere;
+}
+
+.achievement-toast__reward {
+  color: #f4c870;
+  font-size: 13px;
+  line-height: 1.35;
+}
+
+.achievement-toast__close {
+  display: grid;
+  place-items: center;
+  align-self: start;
+  width: 26px;
+  height: 26px;
+  margin: 8px 8px 0 0;
+  padding: 0;
+  color: #dba858;
+  background: transparent;
+  border: 1px solid rgba(219, 168, 88, 0.5);
+  border-radius: 8px;
+  font: 18px/1 var(--pts-font-pixel);
+}
+
+.achievement-toast__close:hover,
+.achievement-toast__close:focus-visible {
+  background: rgba(219, 168, 88, 0.18);
+}
+
+@keyframes pts-toast-in {
+  from { opacity: 0; transform: translateX(calc(100% + 28px)); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes pts-toast-out {
+  to { opacity: 0; transform: translateX(calc(100% + 28px)); }
+}
+
+@keyframes pts-badge-bounce {
+  0% { transform: scale(0.4); }
+  60% { transform: scale(1.16); }
+  100% { transform: scale(1); }
+}
+
+/* Kairosoft-style menu unboxing. */
+.pixel-modal.import-unboxing {
+  width: min(680px, 100%);
+}
+
+/* Centred actions stay clear of the achievement toast in the corner. */
+.import-unboxing .pixel-modal__footer {
+  justify-content: center;
+}
+
+.import-unboxing__stage {
+  position: relative;
+  width: fit-content;
+  max-width: 100%;
+  margin: 0 auto 14px;
+  padding: 8px;
+  overflow: hidden;
+  background: #3a1b12;
+  border-radius: 18px;
+  box-shadow: inset 0 0 0 2px #dba858, 0 4px 0 #24100a;
+}
+
+/* Bunting across the top of the frame. */
+.import-unboxing__stage::before {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  top: 8px;
+  right: 24px;
+  left: 24px;
+  height: 10px;
+  background:
+    linear-gradient(135deg, transparent 50%, #3a1b12 50%) 0 0 / 16px 10px repeat-x,
+    linear-gradient(225deg, transparent 50%, #3a1b12 50%) 0 0 / 16px 10px repeat-x,
+    repeating-linear-gradient(90deg, #dba858 0 16px, #e9846b 16px 32px, #8cc265 32px 48px);
+  opacity: 0.92;
+}
+
+/* A soft glint that sweeps across the picture once. */
+.import-unboxing__stage::after {
+  content: "";
+  position: absolute;
+  inset: 8px;
+  border-radius: 12px;
+  background: linear-gradient(105deg, transparent 35%, rgba(255, 247, 234, 0.32) 50%, transparent 65%);
+  transform: translateX(-120%);
+  animation: pts-unbox-glint 1400ms 240ms ease-out both;
+  pointer-events: none;
+}
+
+.import-unboxing__scene {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  height: min(340px, 36vh);
+  margin: 0 auto;
+  aspect-ratio: 16 / 9;
+  object-fit: contain;
+  image-rendering: pixelated;
+  border-radius: 12px;
+}
+
+.import-unboxing__tray {
+  padding: 14px 12px 12px;
+  background: #ecd2a6;
+  border-radius: 14px;
+  box-shadow: inset 0 -6px 0 #c9a47c, inset 0 0 0 2px #b78c63;
+}
+
+.import-unboxing__dishes {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.import-unboxing__dish {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  width: 84px;
+  animation: pts-dish-pop-in 540ms var(--unbox-delay, 0ms) cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+.import-unboxing__plate {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  background: #fbf1df;
+  border: 2px solid #b78c63;
+  border-radius: 50%;
+  box-shadow: inset 0 2px 0 #fff, 0 3px 0 #c9a47c;
+}
+
+.import-unboxing__plate img {
+  width: 32px;
+  height: 32px;
+  image-rendering: pixelated;
+}
+
+.import-unboxing__name {
+  max-width: 84px;
+  color: var(--pts-ink);
+  font-size: 12px;
+  line-height: 1.25;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.import-unboxing__count {
+  margin: 12px 0 0;
+  color: var(--pts-wood-deep);
+  font: 17px/1.3 var(--pts-font-pixel);
+  text-align: center;
+  animation: pts-count-bump 460ms calc(var(--unbox-delay, 0ms) + 220ms) cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+@keyframes pts-dish-pop-in {
+  0% { opacity: 0; transform: translateY(-48px) scale(0.6); }
+  60% { opacity: 1; transform: translateY(6px) scale(1.08); }
+  80% { transform: translateY(-3px) scale(0.98); }
+  100% { opacity: 1; transform: none; }
+}
+
+@keyframes pts-count-bump {
+  0% { opacity: 0; transform: scale(0.7); }
+  70% { opacity: 1; transform: scale(1.12); }
+  100% { opacity: 1; transform: none; }
+}
+
+@keyframes pts-unbox-glint {
+  to { transform: translateX(120%); }
+}
+
+/* Cookbook tab 3: achievement wall and sticker cabinet. */
+.achievements-panel {
+  display: grid;
+  gap: 16px;
+}
+
+.achievements-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 0;
+}
+
+.achievements-stat {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 14px;
+  color: var(--pts-ink-soft);
+  background: var(--pts-paper);
+  border: 1.5px solid #b78c63;
+  border-radius: 999px;
+  box-shadow: 0 3px 0 #c9a47c;
+}
+
+.achievements-stat strong {
+  color: var(--pts-ink);
+  font: 18px/1 var(--pts-font-pixel);
+}
+
+.achievement-wall h2,
+.sticker-cabinet h2 {
+  margin: 0 0 12px;
+  font-family: var(--pts-font-display);
+}
+
+.achievement-wall__grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.achievement-card {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr);
+  gap: 10px;
+  align-items: start;
+  padding: 12px;
+  background: var(--pts-paper);
+  border: 1.5px solid #b78c63;
+  border-radius: 14px;
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.6), 0 3px 0 #c9a47c;
+}
+
+.achievement-card.is-unlocked {
+  background: #fff6e2;
+  border-color: #dba858;
+  box-shadow: inset 0 0 0 2px rgba(219, 168, 88, 0.35), 0 3px 0 #c08a3e;
+}
+
+.achievement-card.is-locked {
+  background: #efe6d4;
+}
+
+.achievement-card__badge {
+  width: 48px;
+  height: 48px;
+  image-rendering: pixelated;
+}
+
+.achievement-card.is-locked .achievement-card__badge {
+  filter: grayscale(1) brightness(0.35) opacity(0.55);
+}
+
+.achievement-card__body {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.achievement-card__title {
+  color: var(--pts-ink);
+  font: 16px/1.3 var(--pts-font-pixel);
+}
+
+.achievement-card.is-locked .achievement-card__title {
+  color: var(--pts-ink-soft);
+}
+
+.achievement-card__done {
+  justify-self: start;
+  padding: 1px 8px;
+  color: #6b4210;
+  background: #f6dd9c;
+  border-radius: 999px;
+  font-size: 12px;
+}
+
+.achievement-card__hint {
+  color: var(--pts-ink-soft);
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+
+.achievement-card.achievement-card--finale {
+  grid-column: 1 / -1;
+  grid-template-columns: 64px minmax(0, 1fr);
+  align-items: center;
+  gap: 16px;
+  padding: 16px;
+  border: 4px double #ae762a;
+  background: linear-gradient(115deg, #ffe2a1, #fffdf3 50%, #f5e2b4);
+  box-shadow: inset 0 0 0 3px #fff8de, 0 3px 0 #a67336;
+}
+
+.achievement-card--finale .achievement-card__badge {
+  width: 64px;
+  height: 64px;
+}
+
+.achievement-card--finale .achievement-card__title {
+  font-size: 19px;
+}
+
+.achievement-card__progress,
+.achievement-card__thanks {
+  color: #65401c;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.achievement-card__bonus {
+  justify-self: start;
+  padding: 3px 8px;
+  border: 1px solid #b37b25;
+  border-radius: 6px;
+  background: #ffe5a0;
+  color: #643407;
+  font-weight: 700;
+  font-size: 14px;
+}
+
+.achievement-card__reward {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  color: var(--pts-ink-soft);
+  font-size: 12.5px;
+}
+
+.achievement-card__reward img {
+  width: 16px;
+  height: 16px;
+  image-rendering: pixelated;
+}
+
+.achievement-card__reward a {
+  color: var(--pts-sage-deep);
+  font-weight: 600;
+}
+
+.sticker-cabinet__grid {
+  display: grid;
+  grid-template-columns: repeat(10, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sticker-cabinet__item .game-tooltip-anchor {
+  display: block;
+}
+
+.sticker-cabinet__slot {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  aspect-ratio: 1;
+  background: var(--pts-paper);
+  border: 1.5px solid #b78c63;
+  border-radius: 12px;
+  box-shadow: 0 3px 0 #c9a47c;
+}
+
+.sticker-cabinet__item.is-owned .sticker-cabinet__slot {
+  background: #fff6e2;
+  border-color: #dba858;
+}
+
+.sticker-cabinet__item.is-owned .sticker-cabinet__slot:hover {
+  transform: translateY(-2px);
+}
+
+.sticker-cabinet__slot img {
+  width: 32px;
+  height: 32px;
+  image-rendering: pixelated;
+}
+
+.sticker-cabinet__item.is-locked .sticker-cabinet__slot img {
+  filter: brightness(0) opacity(0.4);
+}
+
+@media (max-width: 1100px) {
+  .achievement-wall__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .sticker-cabinet__grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+}
+
+/* Menu Studio: a clear way back, and a "saved" label you can read. */
+.back-link.menu-back-link {
+  margin-bottom: 4px;
+  color: var(--pts-wood-deep);
+}
+
+.back-link.menu-back-link:hover {
+  text-decoration: underline;
+}
+
+.menu-save-state,
+.menu-origin-note {
+  color: var(--pts-ink-soft);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .achievement-toast,
+  .achievement-toast.is-leaving,
+  .achievement-toast__badge,
+  .import-unboxing__dish,
+  .import-unboxing__count,
+  .import-unboxing__stage::after {
+    animation: none !important;
+  }
+
+  .import-unboxing__stage::after {
+    display: none;
+  }
+
+  .sticker-cabinet__item.is-owned .sticker-cabinet__slot:hover {
+    transform: none;
+  }
+}
+
+/* ==========================================================================
+   Tech Pack T8: the home KV showcase in a carved Stardew oak frame.
+   Three 1200x500 scenes stack in a 2.4:1 window; the title art covers the
+   left 550/1200 of it, the theme button sits in the bottom-left space A8
+   kept clear, and the controls hang under the frame so nothing covers the
+   picture. Everything pixel stays pixelated.
+   ========================================================================== */
+.home-kv-hero {
+  position: relative;
+  margin: 4px 0 14px;
+  outline: none;
+}
+
+.home-kv-hero:focus-visible .home-kv-frame {
+  outline: 3px solid var(--pts-honey);
+  outline-offset: 3px;
+}
+
+/*
+ * The 144px nine-slice is drawn on a 3x grid, so a 12px edge shows every
+ * frame pixel at exactly one CSS pixel. Its innermost two pixels are clear:
+ * the dark walnut background shows through as the recessed inner line.
+ * The edges repeat ("round") so the grain marks stay instead of smearing.
+ */
+.home-kv-frame {
+  position: relative;
+  border: 12px solid transparent;
+  border-image: url("../assets/brand/kv/kv-wood-frame-9slice.png") 36 / 12px round;
+  border-radius: 2px;
+  background: #341a10;
+  box-shadow: 0 3px 0 rgba(88, 41, 22, 0.45), 0 12px 26px rgba(53, 24, 16, 0.22);
+  image-rendering: crisp-edges;
+  image-rendering: pixelated;
+}
+
+.home-kv-viewport {
+  position: relative;
+  overflow: hidden;
+  aspect-ratio: 1200 / 500;
+  background: #341a10;
+}
+
+/* A thin inset shade so the scene sits a step behind the oak. */
+.home-kv-viewport::after {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  content: "";
+  box-shadow: inset 0 2px 0 rgba(52, 26, 16, 0.55), inset 0 0 0 1px rgba(52, 26, 16, 0.4);
+  pointer-events: none;
+}
+
+/*
+ * The incoming slide fades in on top; the outgoing one stays solid beneath
+ * until the fade ends, so a switch never flashes the background.
+ */
+.home-kv-slide {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  visibility: hidden;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0s linear 240ms, visibility 0s linear 240ms;
+}
+
+.home-kv-slide.is-active {
+  z-index: 1;
+  visibility: visible;
+  opacity: 1;
+  pointer-events: auto;
+  transition: opacity 240ms ease-out, visibility 0s;
+}
+
+.home-kv-scene,
+.home-kv-title {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: block;
+  max-width: none;
+  height: 100%;
+  user-select: none;
+}
+
+/*
+ * The 1920x800 scenes are high-resolution paintings: smooth scaling keeps
+ * them clean at any window width, where nearest-neighbour at a fractional
+ * scale skipped rows. The title art and the oak frame stay pixelated.
+ */
+.home-kv-scene {
+  width: 100%;
+  image-rendering: auto;
+}
+
+/* 550 / 1200 = 45.8333% of the 2.4:1 window: the title art's own grid. */
+.home-kv-title {
+  width: 45.8333%;
+  pointer-events: none;
+  image-rendering: crisp-edges;
+  image-rendering: pixelated;
+  opacity: 0;
+  transform: translateY(4px);
+  transition: opacity 240ms ease-out 60ms, transform 240ms ease-out 60ms;
+}
+
+.is-active > .home-kv-title {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+/* The theme button: one compact line, a solid base, sinks on press. */
+.home-kv-cta {
+  --kv-cta-bg: #f2bd5b;
+  --kv-cta-bg-hover: #f6ca74;
+  --kv-cta-ink: #4a2315;
+  --kv-cta-edge: #4a2315;
+  --kv-cta-light: rgba(255, 246, 214, 0.7);
+  position: absolute;
+  bottom: 7.5%;
+  left: 4.5%;
+  z-index: 2;
+  padding: 8px 16px;
+  color: var(--kv-cta-ink);
+  font-family: var(--pts-font-pixel);
+  font-size: 16px;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  background: var(--kv-cta-bg);
+  border: 2px solid var(--kv-cta-edge);
+  border-radius: 6px;
+  box-shadow: inset 0 2px 0 var(--kv-cta-light), 0 3px 0 var(--kv-cta-edge), 0 6px 12px rgba(30, 12, 6, 0.3);
+  transition:
+    background var(--pts-motion-fast) ease-out,
+    box-shadow 90ms ease-out,
+    transform 90ms ease-out;
+}
+
+.home-kv-cta--menu {
+  --kv-cta-bg: #58255e;
+  --kv-cta-bg-hover: #67306e;
+  --kv-cta-ink: #fce7a8;
+  --kv-cta-edge: #2c0f30;
+  --kv-cta-light: rgba(222, 168, 230, 0.35);
+}
+
+.home-kv-cta--fishing {
+  --kv-cta-bg: #1f516b;
+  --kv-cta-bg-hover: #285f7c;
+  --kv-cta-ink: #f6d274;
+  --kv-cta-edge: #0e2a39;
+  --kv-cta-light: rgba(164, 214, 236, 0.35);
+}
+
+.home-kv-cta:hover,
+.home-kv-cta:focus-visible {
+  background: var(--kv-cta-bg-hover);
+  transform: translateY(-1px);
+  box-shadow: inset 0 2px 0 var(--kv-cta-light), 0 4px 0 var(--kv-cta-edge), 0 8px 14px rgba(30, 12, 6, 0.32);
+}
+
+.home-kv-cta:focus-visible {
+  outline: 2px solid #fce7a8;
+  outline-offset: 3px;
+}
+
+.home-kv-cta:active {
+  transform: translateY(2px);
+  box-shadow: inset 0 2px 0 var(--kv-cta-light), 0 1px 0 var(--kv-cta-edge);
+}
+
+/* The oak control dock hangs from the middle of the frame's bottom edge. */
+.home-kv-controls {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: fit-content;
+  height: 28px;
+  margin: -3px auto 0;
+  padding: 0 8px 2px;
+  background: #974622;
+  border: 2px solid #341a10;
+  border-top: 0;
+  border-radius: 0 0 8px 8px;
+  box-shadow: inset 0 2px 0 #582916, inset 0 -3px 0 #7a3920, 0 4px 10px rgba(53, 24, 16, 0.18);
+}
+
+.home-kv-arrow {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 20px;
+  padding: 0 0 2px;
+  color: #fce7a8;
+  font-family: var(--pts-font-pixel);
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+  background: #7a3920;
+  border: 1.5px solid #341a10;
+  border-radius: 4px;
+  box-shadow: inset 0 1px 0 rgba(244, 188, 104, 0.45), 0 2px 0 #341a10;
+  transition: background var(--pts-motion-fast) ease-out, transform 90ms ease-out, box-shadow 90ms ease-out;
+}
+
+.home-kv-arrow:hover,
+.home-kv-arrow:focus-visible {
+  background: #b85d32;
+  transform: translateY(-1px);
+  box-shadow: inset 0 1px 0 rgba(244, 188, 104, 0.55), 0 3px 0 #341a10;
+}
+
+.home-kv-arrow:active {
+  transform: translateY(1px);
+  box-shadow: inset 0 1px 0 rgba(244, 188, 104, 0.35), 0 1px 0 #341a10;
+}
+
+.home-kv-dots {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.home-kv-dot {
+  display: grid;
+  place-items: center;
+  min-width: 18px;
+  height: 20px;
+  padding: 0 4px;
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+  border-radius: 3px;
+}
+
+/* A square pixel lamp; the current slide stretches into a warm gold bar. */
+.home-kv-dot::before {
+  width: 10px;
+  height: 10px;
+  content: "";
+  background: #d88740;
+  border: 2px solid #341a10;
+  box-shadow: inset 0 2px 0 rgba(244, 188, 104, 0.5);
+  transition: width 240ms ease-out, background 240ms ease-out;
+}
+
+.home-kv-dot:hover::before {
+  background: #e5a250;
+}
+
+.home-kv-dot.is-active::before {
+  width: 26px;
+  background: #f4bc68;
+  box-shadow: inset 0 2px 0 rgba(255, 246, 214, 0.75), 0 0 6px rgba(246, 210, 116, 0.55);
+}
+
+.home-kv-arrow:focus-visible,
+.home-kv-dot:focus-visible {
+  outline: 2px solid #f6d274;
+  outline-offset: 2px;
+}
+
+@media (max-width: 640px) {
+  .home-kv-frame {
+    border-width: 8px;
+    border-image-width: 8px;
+  }
+
+  .home-kv-cta {
+    bottom: 6%;
+    left: 4%;
+    padding: 4px 10px;
+    font-size: 12px;
+    border-width: 1.5px;
+    border-radius: 4px;
+    box-shadow: inset 0 1px 0 var(--kv-cta-light), 0 2px 0 var(--kv-cta-edge), 0 3px 8px rgba(30, 12, 6, 0.28);
+  }
+
+  .home-kv-cta:hover,
+  .home-kv-cta:focus-visible {
+    box-shadow: inset 0 1px 0 var(--kv-cta-light), 0 3px 0 var(--kv-cta-edge);
+  }
+
+  .home-kv-controls {
+    gap: 6px;
+    height: 26px;
+  }
+}
+
+/* The narrowest phones: the button shrinks so it stays under the title art. */
+@media (max-width: 420px) {
+  .home-kv-cta {
+    bottom: 4%;
+    padding: 2px 8px;
+    border-width: 1px;
+  }
+}
+
+/* Reduced motion: slides still rotate on schedule, they just cut. */
+@media (prefers-reduced-motion: reduce) {
+  .home-kv-slide,
+  .home-kv-slide.is-active,
+  .home-kv-title,
+  .home-kv-cta,
+  .home-kv-arrow,
+  .home-kv-dot::before {
+    transition: none;
+  }
+
+  .home-kv-title,
+  .home-kv-cta:hover,
+  .home-kv-cta:focus-visible,
+  .home-kv-cta:active,
+  .home-kv-arrow:hover,
+  .home-kv-arrow:focus-visible,
+  .home-kv-arrow:active {
+    transform: none;
+  }
+}
+
+/* ==========================================================================
+   Tech Pack T9B: the Ask Gus waiting hub. One warm paper card in a wood edge:
+   the river fills the left column, Gus's progress the right one. When Gus has
+   news mid-cast, only the right column changes.
+   ========================================================================== */
+.gus-waiting-hub {
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(280px, 1fr);
+  align-items: stretch;
+  gap: 20px;
+  margin-bottom: 20px;
+  padding: 18px;
+  background: #fdf5e6;
+  border: 2px solid var(--pts-wood);
+  border-radius: var(--pts-radius-panel);
+  box-shadow: inset 0 0 0 3px rgba(219, 168, 88, 0.22), 0 4px 0 rgba(122, 57, 32, 0.28), var(--pts-shadow-soft);
+}
+
+.gus-waiting-hub.is-solo {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* Heading on top; the river (or the status strip) takes all the height left. */
+.gus-waiting-hub .fishing-corner {
+  grid-template-rows: auto 1fr;
+  border-radius: 0;
+}
+
+.gus-waiting-hub .fishing-corner__intro {
+  grid-template-rows: minmax(0, 1fr) auto;
+}
+
+.gus-waiting-hub .fishing-corner__game {
+  grid-template-rows: auto 1fr auto;
+}
+
+.gus-waiting-hub .fishing-river,
+.gus-waiting-hub .fishing-stage {
+  overflow: hidden;
+  border: 2px solid var(--pts-wood-deep);
+  border-radius: 10px;
+  box-shadow: none;
+}
+
+/* Never shorter than the whole scene; taller, it crops open water, not the jetty. */
+.gus-waiting-hub .fishing-river {
+  height: 100%;
+  min-height: 0;
+  aspect-ratio: 320 / 96;
+  object-fit: cover;
+  object-position: left center;
+}
+
+.gus-waiting-hub .fishing-status {
+  align-content: center;
+  min-height: 48px;
+  padding: 8px 14px;
+  background: #f8e9cf;
+  border-radius: 10px;
+}
+
+.gus-waiting-hub .fishing-stage[data-phase="BITE_WINDOW"] {
+  border-color: #c93b2b;
+  box-shadow: 0 0 0 3px #f6c76a;
+}
+
+.gus-waiting-hub .fishing-corner__intro .btn {
+  width: 100%;
+}
+
+.gus-waiting-hub .fishing-actions {
+  align-items: center;
+}
+
+.gus-waiting-hub__side {
+  display: grid;
+  min-width: 0;
+  padding: 16px;
+  background: #f8e9cf;
+  border: 1.5px solid rgba(103, 45, 27, 0.24);
+  border-radius: var(--pts-radius-card);
+}
+
+/* The settled card brings its own colour and frame. */
+.gus-waiting-hub__side.is-settled {
+  padding: 0;
+  background: none;
+  border: 0;
+}
+
+.gus-waiting-hub__side > .status-banner {
+  align-self: center;
+  margin: 0;
+}
+
+/* Gus's progress, compact: portrait, real percentage, a vertical step list. */
+.generation-card--panel {
+  display: grid;
+  grid-template-rows: auto auto auto 1fr auto;
+  gap: 10px;
+  overflow: visible;
+  background: transparent;
+}
+
+.generation-card--panel::before {
+  content: none;
+}
+
+.generation-panel__head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.generation-panel__head img {
+  width: 48px;
+  height: 48px;
+  image-rendering: pixelated;
+  background: var(--pts-paper);
+  border: 2px solid var(--pts-wood);
+  border-radius: 10px;
+}
+
+.generation-panel__head h2 {
+  flex: 1 1 auto;
+  margin: 0;
+  color: var(--pts-ink);
+  font-family: var(--pts-font-display);
+  font-size: 20px;
+  line-height: 1.2;
+}
+
+.generation-panel__percent {
+  color: var(--pts-wood-deep);
+  font-family: var(--pts-font-pixel);
+  font-size: 24px;
+  font-weight: 400;
+  line-height: 1;
+}
+
+.generation-panel__bar {
+  height: 14px;
+  padding: 2px;
+  background: #4a2315;
+  border-radius: 4px;
+}
+
+.generation-panel__bar span {
+  position: relative;
+  display: block;
+  height: 100%;
+  overflow: hidden;
+  background: #f2b644;
+  border-radius: 2px;
+  box-shadow: inset 0 2px 0 rgba(255, 246, 214, 0.65), inset 0 -2px 0 #c98526;
+  transition: width 360ms steps(6, end);
+}
+
+/* Passing light, so a long step still looks alive. */
+.generation-panel__bar span::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+  background: linear-gradient(90deg, transparent, rgba(255, 250, 230, 0.6), transparent) no-repeat -40px 0 / 40px 100%;
+  animation: generation-panel-glint 2.4s steps(24, end) infinite;
+}
+
+.generation-card--panel .generation-live {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px 12px;
+}
+
+.generation-panel__note {
+  margin: 0;
+  color: var(--pts-ink-soft);
+  font-size: 13px;
+}
+
+.generation-card--panel .generation-stage-list {
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 1px;
+  margin: 0;
+}
+
+.generation-card--panel .generation-stage {
+  min-height: 24px;
+  padding: 1px 8px 1px 3px;
+  background: transparent;
+  border: 0;
+  border-radius: 8px;
+  box-shadow: none;
+}
+
+.generation-card--panel .generation-stage.current {
+  background: #fbe3ab;
+}
+
+.generation-card--panel .generation-stage__marker {
+  width: 18px;
+  height: 18px;
+  flex-basis: 18px;
+  border-width: 1.5px;
+  border-radius: 5px;
+  font-size: 12px;
+  line-height: 1;
+}
+
+.generation-card--panel .generation-stage.current .generation-stage__marker {
+  animation: generation-panel-blink 1.2s steps(2, jump-none) infinite;
+}
+
+.generation-card--panel > .btn {
+  justify-self: start;
+}
+
+/* Gus settled while a cast is still under way. */
+.gus-settled {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 14px;
+  padding: 16px;
+  text-align: center;
+  border-radius: var(--pts-radius-card);
+  animation: gus-settled-in 280ms ease-out both;
+}
+
+.gus-settled img {
+  width: 96px;
+  height: 96px;
+  image-rendering: pixelated;
+  background: var(--pts-paper);
+  border: 3px solid var(--pts-wood);
+  border-radius: 14px;
+}
+
+.gus-settled h2 {
+  margin: 0 0 6px;
+  color: var(--pts-ink);
+  font-family: var(--pts-font-display);
+  font-size: 21px;
+  line-height: 1.3;
+}
+
+.gus-settled p {
+  margin: 0;
+  color: var(--pts-ink-soft);
+  font-size: 14px;
+}
+
+.gus-settled.is-success {
+  background: #ffe9ae;
+  box-shadow: inset 0 0 0 2px #e2a23a, 0 0 18px rgba(242, 182, 68, 0.45);
+}
+
+.gus-settled.is-success img {
+  border-color: #c98526;
+}
+
+.gus-settled.is-error {
+  background: #fbe0d3;
+  box-shadow: inset 0 0 0 2px #c9573f;
+}
+
+.gus-settled.is-error img {
+  border-color: #b53d32;
+}
+
+@keyframes generation-panel-glint {
+  to { background-position: calc(100% + 40px) 0; }
+}
+
+@keyframes generation-panel-blink {
+  from { opacity: 1; }
+  to { opacity: 0.55; }
+}
+
+@keyframes gus-settled-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (max-width: 900px) {
+  .gus-waiting-hub {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+    padding: 14px;
+  }
+
+  .gus-settled {
+    padding-block: 18px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .generation-panel__bar span,
+  .generation-panel__bar span::after,
+  .generation-card--panel .generation-stage.current .generation-stage__marker,
+  .gus-settled {
+    animation: none;
+    transition: none;
+  }
+
+  .generation-panel__bar span::after {
+    display: none;
+  }
+}

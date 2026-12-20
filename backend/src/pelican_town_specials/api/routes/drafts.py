@@ -9,6 +9,7 @@ from fastapi import APIRouter, Header, Query, Request, Response
 
 from pelican_town_specials.api.dependencies import draft_service
 from pelican_town_specials.application.drafts import (
+    BlueprintLocalVisualsRequest,
     DraftCreateRequest,
     DraftPage,
     DraftPatchRequest,
@@ -16,6 +17,7 @@ from pelican_town_specials.application.drafts import (
     DraftSortBy,
     DraftSortOrder,
     DraftView,
+    ReplaceDraftPhotoRequest,
 )
 from pelican_town_specials.domain.archive import CookbookDishDetail
 
@@ -81,6 +83,11 @@ def patch_draft(
     return DraftView.from_draft(_service(request).patch_draft(draft_id, body))
 
 
+@router.post("/drafts/{draft_id}/replace-photo", response_model=DraftView, response_model_by_alias=True)
+def replace_draft_photo(draft_id: UUID, body: ReplaceDraftPhotoRequest, request: Request) -> DraftView:
+    return DraftView.from_draft(_service(request).replace_photo(draft_id, body))
+
+
 @router.post(
     "/drafts/{draft_id}/convert-to-blueprint",
     status_code=201,
@@ -89,6 +96,20 @@ def patch_draft(
 )
 def convert_to_blueprint(draft_id: UUID, request: Request) -> DraftView:
     return DraftView.from_draft(_service(request).convert_to_blueprint(draft_id))
+
+
+@router.post(
+    "/drafts/{draft_id}/blueprint/local-visuals",
+    response_model=DraftView,
+    response_model_by_alias=True,
+)
+def apply_blueprint_local_visuals(
+    draft_id: UUID,
+    body: BlueprintLocalVisualsRequest,
+    request: Request,
+) -> DraftView:
+    """0-token: compose the preview locally from the user's 16x16 pixel icon."""
+    return DraftView.from_draft(_service(request).apply_local_visuals(draft_id, body))
 
 
 @router.post(

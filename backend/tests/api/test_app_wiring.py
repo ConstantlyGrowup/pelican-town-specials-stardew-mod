@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import io
+import logging
+import zipfile
 from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
@@ -10,9 +13,17 @@ from fastapi.testclient import TestClient
 from pelican_town_specials.api.app import _personal_provider_configured, create_app
 from pelican_town_specials.api.security import SecurityConfig, SecurityState
 from pelican_town_specials.application.telemetry import NoopTelemetryRecorder
+from pelican_town_specials.application.trial import (
+    TRIAL_CHAT_BASE_URL,
+    TRIAL_IMAGE_MODEL,
+    TrialAccessService,
+)
 from pelican_town_specials.domain.telemetry import TelemetryEvent
+from pelican_town_specials.observability.logging import LOG_FILE_NAME, log_event
 from pelican_town_specials.persistence.secret_store import (
-    API_KEY_ENVIRONMENT_VARIABLE,
+    CHAT_API_KEY_ENV_VAR,
+    IMAGE_API_KEY_ENV_VAR,
+    ProviderChannel,
     WindowsEnvironmentSecretStore,
 )
 from pelican_town_specials.persistence.workspace import WorkspacePaths
@@ -45,7 +56,8 @@ class FakeEnvironmentAdapter:
 def _valid_settings() -> dict[str, object]:
     return {
         "providerKind": "OPENAI_COMPATIBLE",
-        "baseUrl": "https://example.test/v1",
+        "chatBaseUrl": "https://example.test/v1",
+        "imageBaseUrl": "https://example.test/v1",
         "visionModel": "vision-model",
         "textModel": "text-model",
         "imageModel": "image-model",
@@ -97,17 +109,18 @@ def test_create_app_registers_settings_and_preserves_health(
     )
 
     assert settings_response.status_code == 200
-    assert settings_response.json()["apiKeyConfigured"] is False
+    assert settings_response.json()["chatApiKeyConfigured"] is False
+    assert settings_response.json()["imageApiKeyConfigured"] is False
 
     key = "sk-create-app-wiring-sentinel"
     put_key = client.put(
-        "/api/v1/settings/provider/key",
+        "/api/v1/settings/provider/keys/chat",
         json={"apiKey": key},
         headers=mutation_headers,
     )
     assert put_key.status_code == 200
     assert key not in put_key.text
-    assert adapter.current_user[API_KEY_ENVIRONMENT_VARIABLE] == key
+    assert adapter.current_user[CHAT_API_KEY_ENV_VAR] == key
 
     saved = client.put(
         "/api/v1/settings/provider",
@@ -120,8 +133,10 @@ def test_create_app_registers_settings_and_preserves_health(
         headers=session_headers,
     ).json() == {
         **_valid_settings(),
-        "apiKeyConfigured": True,
-        "apiKeySource": "ENVIRONMENT",
+        "chatApiKeyConfigured": True,
+        "chatApiKeySource": "ENVIRONMENT",
+        "imageApiKeyConfigured": False,
+        "imageApiKeySource": "NONE",
     }
 
 
@@ -167,37 +182,77 @@ def test_create_app_wires_task9_services_and_routes(tmp_path: Path) -> None:
     assert "/api/v1/settings/provider/trial/preference" in paths
 
 
-def test_personal_provider_configured_requires_safe_settings_read_and_key(
-    tmp_path: Path,
-) -> None:
+def test_personal_provider_configured_requires_both_keys_and_all_models() -> None:
     from pelican_town_specials.application.settings import ProviderSettingsView
     from pelican_town_specials.persistence.secret_store import ApiKeySource
 
     view = ProviderSettingsView(
         providerKind="OPENAI_COMPATIBLE",
-        baseUrl="https://example.test/v1",
+        chatBaseUrl="https://example.test/v1",
+        imageBaseUrl="https://example.test/v1",
         visionModel="vision-model",
         textModel="text-model",
         imageModel="image-model",
         chatTimeoutSeconds=120,
         imageTimeoutSeconds=300,
         maxAutomaticRetries=2,
-        apiKeyConfigured=True,
-        apiKeySource=ApiKeySource.ENVIRONMENT,
+        chatApiKeyConfigured=True,
+        chatApiKeySource=ApiKeySource.ENVIRONMENT,
+        imageApiKeyConfigured=True,
+        imageApiKeySource=ApiKeySource.ENVIRONMENT,
     )
 
     class Settings:
         def __init__(self, value: object) -> None:
             self.value = value
 
-        def get(self) -> object:
+        def get_provider_settings(self) -> object:
             if isinstance(self.value, BaseException):
                 raise self.value
             return self.value
 
     assert _personal_provider_configured(Settings(view))() is True
-    assert _personal_provider_configured(Settings(view.model_copy(update={"api_key_configured": False})))() is False
+    for field_name in ("chat_api_key_configured", "image_api_key_configured"):
+        partial = view.model_copy(update={field_name: False})
+        assert not _personal_provider_configured(Settings(partial))()
+    for field_name in ("text_model", "vision_model", "image_model"):
+        partial = view.model_copy(update={field_name: ""})
+        assert not _personal_provider_configured(Settings(partial))()
     assert _personal_provider_configured(Settings(RuntimeError("corrupt settings")))() is False
+
+
+def test_app_redacts_both_personal_and_trial_channels_from_observability(
+    tmp_path: Path, caplog,
+) -> None:
+    workspace = WorkspacePaths.create(tmp_path / "workspace")
+    personal_keys = {CHAT_API_KEY_ENV_VAR: "talk-value", IMAGE_API_KEY_ENV_VAR: "draw-value"}
+    trial_keys = {ProviderChannel.CHAT: "trial-talk-value", ProviderChannel.IMAGE: "trial-draw-value"}
+    trial_service = TrialAccessService(workspace, key_provider=trial_keys.get)
+    app = create_app(
+        workspace_paths=workspace,
+        secret_store=WindowsEnvironmentSecretStore(FakeEnvironmentAdapter(current_user=personal_keys)),
+        trial_access_service=trial_service,
+        telemetry_recorder=NoopTelemetryRecorder(),
+    )
+    secrets = (*personal_keys.values(), *trial_keys.values(), TRIAL_CHAT_BASE_URL, TRIAL_IMAGE_MODEL)
+    log_path = workspace.app_state_dir / "logs" / LOG_FILE_NAME
+    log_event(logging.INFO, stage="TEST", usage={"providerEcho": list(secrets)})
+    written = log_path.read_text(encoding="utf-8")
+    assert "[REDACTED]" in written
+
+    with caplog.at_level(logging.INFO, logger="httpx"):
+        logging.getLogger("httpx").info("Trial request: %s", TRIAL_CHAT_BASE_URL)
+
+    with log_path.open("a", encoding="utf-8") as handle:
+        handle.write("Legacy provider echo " + " ".join(secrets) + "\n")
+    bundle = app.state.diagnostics_builder.build("test-redaction")
+    with zipfile.ZipFile(io.BytesIO(bundle)) as archive:
+        exported = "\n".join(archive.read(name).decode("utf-8") for name in archive.namelist())
+
+    for secret in secrets:
+        assert secret not in written
+        assert secret not in exported
+        assert secret not in caplog.text
 
 
 def test_startup_sweep_recovers_orphaned_generating_draft(

@@ -99,13 +99,16 @@ class AssetRef(StrictModel):
 
 
 class SourceInput(StrictModel):
-    original_image_asset_id: UUID = Field(alias="originalImageAssetId")
+    # Tech Pack T4D: a blueprint may start without a photo (pixel icon only).
+    original_image_asset_id: UUID | None = Field(default=None, alias="originalImageAssetId")
     context_text: str | None = Field(default=None, alias="contextText")
     language: Language
 
     @field_validator("original_image_asset_id", mode="before")
     @classmethod
-    def _validate_original_image_asset_id(cls, value: UUID) -> UUID:
+    def _validate_original_image_asset_id(cls, value: UUID | None) -> UUID | None:
+        if value is None:
+            return None
         return ensure_uuid4(value)
 
     @field_validator("context_text", mode="before")

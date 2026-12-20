@@ -234,7 +234,7 @@ export function useGeneration({
   }, [running, draftId, queryClient, pollIntervalMs, readLatestProgress]);
 
   const start = useCallback(
-    (restart: boolean, regenerationInstructions?: string) => {
+    (restart: boolean, regenerationInstructions?: string, generatePreview?: boolean) => {
       progressReadSequenceRef.current += 1;
       notifiedAttemptRef.current = null;
       beginGeneration(draftId, onLocalSuccess, {
@@ -243,13 +243,14 @@ export function useGeneration({
       }, {
         restart,
         regenerationInstructions,
+        generatePreview,
       });
     },
     [draftId, onLocalSuccess, copy.generationStreamError, copy.cancelStreamError],
   );
 
   const begin = useCallback(
-    (regenerationInstructions?: unknown) => {
+    (regenerationInstructions?: unknown, generatePreview?: boolean) => {
       // The callback is also passed directly to legacy button onClick props;
       // React supplies a MouseEvent in that case. Only a string is a valid
       // Task59 instruction.
@@ -258,18 +259,20 @@ export function useGeneration({
         typeof regenerationInstructions === "string"
           ? regenerationInstructions
           : undefined,
+        generatePreview,
       );
     },
     [start],
   );
 
   const restart = useCallback(
-    (regenerationInstructions?: unknown) => {
+    (regenerationInstructions?: unknown, generatePreview?: boolean) => {
       start(
         true,
         typeof regenerationInstructions === "string"
           ? regenerationInstructions
           : undefined,
+        generatePreview,
       );
     },
     [start],
@@ -286,10 +289,12 @@ export function useGeneration({
     attemptId: state.attemptId,
     currentStage: state.currentStage,
     succeededStages: state.succeededStages,
+    skippedStages: state.skippedStages,
     totalStages: state.totalStages,
     timing: state.timing,
     trialUsage: state.trialUsage,
     regenerationInstructions: state.regenerationInstructions,
+    generatePreview: state.generatePreview,
     error: state.error,
     begin,
     restart,
