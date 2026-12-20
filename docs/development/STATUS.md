@@ -6,16 +6,22 @@
 
 | 字段 | 值 |
 |---|---|
-| overall_state | v2_t8_accepted |
-| project_phase | v2.0 桌面端 T1–T8 已整合至 `feat/mvp-implementation`；正式发布版本仍为 v1.5.7 |
+| overall_state | v2_0_0_released |
+| project_phase | v2.0.0 已正式发布（tag `v2.0.0` = `5fded25`，Release 含安装包、便携 ZIP、SHA256SUMS） |
 | product_implementation_started | true |
 | active_session_id | 无 |
 | active_session_state | 无 |
 | active_session_type | 无 |
-| current_task | 无；最近完成首页三主题 KV 轮播（A7/A8/T8） |
+| current_task | 无；最近完成 v2.0.0 发布 |
 | blocker | 无 |
-| next_action | 按 v2 总控方案确定下一任务包；main 合并、tag 与 Release 均未授权。 |
+| next_action | `main` 尚未同步 v2.0.0，需另行授权；宣发由用户处理。 |
 | collaboration_model | 2026-12-03 起启用「纯顶层规划会话（只给规划与任务包，不改代码、不亲自验收）+ 外部开发自跑测试 / 美术自查复看 + 用户亲自打开应用验收」范式（不再单独设 QA Agent，详见 `AGENTS.md`）；旧 Session 记录仅作历史 |
+
+### 2026-12-20 v2.0.0 正式发布
+
+- 经用户授权推送并打 tag；`release.yml` run `50610076670` 成功。首次 run 因发版环境 FastAPI 0.168.3 与本地 0.141.1 生成的契约不一致失败，重生成契约后经用户同意把未发布的 tag 移到 `5fded25`。重跑前一次端到端样菜提示用例失败，原样重跑通过，属待观察的偶发项。
+- 试用 Key 改用 `PTS_TRIAL_CHAT_API_KEY` / `PTS_TRIAL_IMAGE_API_KEY` 两个仓库 Secret。
+- 本地开发环境需升级 FastAPI，否则 OpenAPI 漂移检查会与仓库契约不一致。
 
 ### 2026-12-17 首页轮播图整合
 
