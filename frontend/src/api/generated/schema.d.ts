@@ -1266,6 +1266,7 @@ export interface components {
         Body_import_menu_package_api_v1_menus_import_package_post: {
             /**
              * File
+             * Format: binary
              * @description A .ptsmenu menu package
              */
             file: string;
@@ -1274,6 +1275,7 @@ export interface components {
         Body_resolve_shortcut_api_v1_stardew_resolve_shortcut_post: {
             /**
              * File
+             * Format: binary
              * @description Stardew Valley .lnk or .url, up to 1 MiB
              */
             file: string;
@@ -1282,6 +1284,7 @@ export interface components {
         Body_upload_image_api_v1_assets_images_post: {
             /**
              * File
+             * Format: binary
              * @description Original dish photo
              */
             file: string;
