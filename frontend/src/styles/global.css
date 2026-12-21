@@ -6,6 +6,8 @@
 
 html {
   min-width: 1024px;
+  /* Anything scrolled into view stops below the sticky title bar. */
+  scroll-padding-top: calc(var(--pts-titlebar-height) + 12px);
   background: var(--pts-page-deep);
 }
 

@@ -254,6 +254,25 @@ test.describe("Ask Gus fishing corner", () => {
     }
   });
 
+  test("a dish scrolled into view stays clear of the sticky title bar", async ({ page }) => {
+    await installRoutes(page, { finished: true, catches: [] });
+    await page.goto("/drafts/ask-gus");
+    await expect(page.getByRole("heading", { name: "南瓜汤" })).toBeVisible();
+    // Room to scroll, as a tall photo gives a real dish.
+    await page.addStyleTag({ content: ".app-shell { padding-bottom: 1200px !important; }" });
+
+    for (const width of [1280, 1024]) {
+      await page.setViewportSize({ width, height: 800 });
+      const gap = await page.locator(".gus-layout").evaluate((layout) => {
+        layout.scrollIntoView({ block: "start" });
+        const bar = document.querySelector(".app-titlebar")!.getBoundingClientRect();
+        return layout.getBoundingClientRect().top - bar.bottom;
+      });
+      expect(gap, `${width}px window`).toBeGreaterThanOrEqual(4);
+      expect(gap, `${width}px window`).toBeLessThanOrEqual(24);
+    }
+  });
+
   test("players who never fished go straight to the dish with no popup", async ({ page }) => {
     const pond: Pond = { finished: false, catches: [] };
     await installRoutes(page, pond);
